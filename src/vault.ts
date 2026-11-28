@@ -54,6 +54,7 @@ const TRASH_STAMP = /\.(\d{4}-\d{2}-\d{2}T[\d-]+Z(?:-\d+)?)(?=\.typ$|$)/u
 const TRASH_LISTING_LIMIT = 200
 const TRASH_LISTING_DEPTH = 8
 const MAX_FILENAME_BYTES = 120
+const MAX_SHARED_TYP_BYTES = 5 * 1024 * 1024
 const PDF_CACHE_MAX_COPIES = 24
 const PDF_CACHE_MAX_AGE = 86_400_000
 const excludedDirectories = new Set(['style', 'assets', 'packages', 'out', '.direnv', '.git'])
@@ -1017,6 +1018,92 @@ export async function createNote(
     title: extractTitle(source, filename),
     source,
     modifiedAt: modifiedAt(await entryInfo(uri)),
+  }
+}
+
+export function sharedTypName(value: string): string {
+  const name = value.normalize('NFC')
+  if (
+    !name ||
+    name !== name.trim() ||
+    name.startsWith('.') ||
+    /[/\\:*?"<>|\p{Cc}]/u.test(name) ||
+    !/\.typ$/iu.test(name) ||
+    encodeURIComponent(name).replace(/%[A-F\d]{2}/gu, '_').length > MAX_FILENAME_BYTES
+  ) {
+    throw new Error('Only a visible .typ file with a safe name can be imported.')
+  }
+  return name
+}
+
+export function sharedTypSource(bytes: Uint8Array): string {
+  if (!(bytes instanceof Uint8Array)) throw new Error('The shared file could not be read.')
+  if (!bytes.byteLength) throw new Error('The shared file is empty.')
+  if (bytes.byteLength > MAX_SHARED_TYP_BYTES) {
+    throw new Error(`The shared file is over ${MAX_SHARED_TYP_BYTES / (1024 * 1024)} MiB.`)
+  }
+  let source: string
+  try {
+    source = new TextDecoder('utf-8', { fatal: true }).decode(bytes)
+  } catch {
+    throw new Error('The shared file is not valid UTF-8 text.')
+  }
+  for (let index = 0; index < source.length; index++) {
+    const code = source.charCodeAt(index)
+    if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127) {
+      throw new Error('The shared file is not a plain text Typst document.')
+    }
+  }
+  return source
+}
+
+export async function importTypDocument(
+  vault: Vault,
+  directory: string,
+  filename: string,
+  bytes: Uint8Array
+): Promise<Note> {
+  const name = sharedTypName(filename)
+  const source = sharedTypSource(bytes)
+  const segments = noteDirectorySegments(directory)
+  if (!segments.length && name.toLowerCase() === 'template.typ') {
+    throw new Error(
+      'The name "template.typ" is reserved for the vault template. Choose another name.'
+    )
+  }
+  const parent = await resolveNoteDirectory(vault, segments, 'import into')
+  const existing = await listedEntries(
+    parent.uri,
+    parent.path || vault.name,
+    true,
+    'full',
+    (entry) => entry.toLowerCase() === name.toLowerCase()
+  )
+  if (existing.length) {
+    throw new Error(
+      `A file named "${existing[0].name}" already exists in "${parent.path || vault.name}". Choose another name.`
+    )
+  }
+  // A text/plain MIME type can cause Android providers to append an unwanted .txt extension.
+  const uri = await SAF.createFileAsync(parent.uri, name, 'application/octet-stream')
+  try {
+    if (!checkCreated(parent.uri, uri, name, existing).ok) {
+      throw new Error('The document provider did not create the requested new filename.')
+    }
+    await writeSource(uri, source)
+    if ((await FileSystem.readAsStringAsync(uri)) !== source) {
+      throw new Error('The imported copy could not be verified.')
+    }
+    return {
+      uri,
+      path: parent.path ? `${parent.path}/${name}` : name,
+      title: extractTitle(source, name),
+      source,
+      modifiedAt: modifiedAt(await entryInfo(uri)),
+    }
+  } catch (cause) {
+    await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {})
+    throw new Error(`Cannot import "${name}": ${message(cause)}`)
   }
 }
 

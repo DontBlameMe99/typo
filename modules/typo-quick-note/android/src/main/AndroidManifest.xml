@@ -61,5 +61,25 @@
         <data android:mimeType="text/plain" />
       </intent-filter>
     </activity>
+    <activity
+      android:name="expo.modules.typoquicknote.TypImportActivity"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize"
+      android:excludeFromRecents="true"
+      android:exported="true"
+      android:label="@string/typo_import_target"
+      android:screenOrientation="portrait"
+      android:taskAffinity=""
+      android:theme="@style/Theme.Typo.QuickNote"
+      android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="application/octet-stream" />
+        <data android:mimeType="application/x-typst" />
+        <data android:mimeType="application/typst" />
+        <data android:mimeType="text/typst" />
+        <data android:mimeType="text/x-typst" />
+      </intent-filter>
+    </activity>
   </application>
 </manifest>

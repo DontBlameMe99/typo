@@ -354,6 +354,9 @@ const {
   scanVault,
   scanVaultLibrary,
   createNote,
+  importTypDocument,
+  sharedTypName,
+  sharedTypSource,
   createFolder,
   moveNoteToFolder,
   saveNote,
@@ -907,6 +910,54 @@ test('new note collisions are checked in the chosen folder, not only the vault r
   expect(files.get(rootNote.uri)?.source).toBe(rootNote.source)
   expect(files.get(nestedNote.uri)?.source).toBe(nestedNote.source)
   expect(directories.get(notes)).toHaveLength(1)
+})
+
+test('shared .typ files import into the chosen folder without overwriting a note', async () => {
+  const notes = addDirectory('notes')
+  const bytes = new TextEncoder().encode('#title[Shared]\nImported body\n')
+  const note = await importTypDocument(vault, 'notes', 'Shared.typ', bytes)
+  expect(createFileAsync).toHaveBeenCalledWith(notes, 'Shared.typ', 'application/octet-stream')
+  expect(note.path).toBe('notes/Shared.typ')
+  expect(note.title).toBe('Shared')
+  expect(note.source).toBe('#title[Shared]\nImported body\n')
+  expect(files.get(note.uri)?.source).toBe(note.source)
+  await expect(importTypDocument(vault, 'notes', 'shared.TYP', bytes)).rejects.toThrow(
+    'already exists'
+  )
+  expect(createFileAsync).toHaveBeenCalledTimes(1)
+})
+
+test('shared .typ validation rejects unsafe names, binary text, and empty or oversized files', async () => {
+  for (const name of [
+    '',
+    ' .typ',
+    '.hidden.typ',
+    '../escape.typ',
+    'a/b.typ',
+    'a\\b.typ',
+    'note.txt',
+    'a\u0000b.typ',
+  ]) {
+    expect(() => sharedTypName(name)).toThrow('safe name')
+  }
+  expect(sharedTypName('Über.typ')).toBe('Über.typ')
+  expect(sharedTypSource(new TextEncoder().encode('= Safe\r\nText'))).toBe('= Safe\r\nText')
+  expect(() => sharedTypSource(new Uint8Array())).toThrow('empty')
+  expect(() => sharedTypSource(new Uint8Array([0xff, 0xfe]))).toThrow('UTF-8')
+  expect(() => sharedTypSource(new TextEncoder().encode('a\u0000b'))).toThrow('plain text')
+  expect(() => sharedTypSource(new Uint8Array(5 * 1024 * 1024 + 1))).toThrow('MiB')
+  const bytes = new TextEncoder().encode('= Shared')
+  await expect(importTypDocument(vault, '', 'template.typ', bytes)).rejects.toThrow('reserved')
+  expect(createFileAsync).not.toHaveBeenCalled()
+})
+
+test('a failed shared import removes the empty note it created', async () => {
+  const target = uriFor('failed.typ')
+  handleWriteError = new Error('Write failed')
+  await expect(
+    importTypDocument(vault, '', 'failed.typ', new TextEncoder().encode('= Failed'))
+  ).rejects.toThrow('Cannot import "failed.typ"')
+  expect(files.has(target)).toBe(false)
 })
 
 test('creation rejects traversal, reserved, missing, and hidden folders plus unsafe names', async () => {
