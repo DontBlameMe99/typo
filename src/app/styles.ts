@@ -849,6 +849,23 @@ function makeStyles(colors: ThemeColors) {
     moveCrumbCurrent: { fontFamily: 'DMSans_600SemiBold', color: colors.ink },
     moveScroll: { flexShrink: 1 },
     moveScrollContent: { paddingBottom: 4 },
+    trashSearch: {
+      flexDirection: 'row',
+      alignItems: 'center',
+      gap: 10,
+      height: 48,
+      paddingHorizontal: 14,
+      borderRadius: 24,
+      backgroundColor: colors.soft,
+      marginBottom: 6,
+    },
+    trashSearchInput: {
+      flex: 1,
+      padding: 0,
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 16,
+      color: colors.ink,
+    },
     moveRow: {
       flexDirection: 'row',
       alignItems: 'center',

@@ -32,10 +32,12 @@ import {
   useTheme,
 } from '../theme'
 import type { Note, Vault } from '../types'
+import type { TrashedItem } from '../vault'
 import { PillTabs, spring } from './motion'
 import { QuickAppendSheet } from './QuickAppendSheet'
 import { SWIPE_SPRING } from './shared'
 import { useStyles } from './styles'
+import { TrashSheet } from './TrashSheet'
 import { BottomSheet, Screen } from './ui'
 
 // The AMOLED track is 52 wide and the 24 thumb sits 4 from each edge.
@@ -64,6 +66,7 @@ export function Settings({
   onChangeFolder,
   onSaveQuickTarget,
   onClearQuickTarget,
+  onRestoreTrashed,
   onClose,
 }: {
   vault: Vault
@@ -74,12 +77,14 @@ export function Settings({
   onChangeFolder: () => void
   onSaveQuickTarget: (target: QuickAppendTarget) => void
   onClearQuickTarget: () => void
+  onRestoreTrashed: (item: TrashedItem) => Promise<void>
   onClose: () => void
 }) {
   const s = useStyles()
   const { settings, updateSettings, palette, colors, persistenceError } = useTheme()
   const [customOpen, setCustomOpen] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
+  const [trashOpen, setTrashOpen] = useState(false)
   const [tab, setTab] = useState<SettingsTab>('interface')
   const scroll = useRef<ScrollViewInstance>(null)
   const dismiss = useRef<(after?: () => void) => void>(() => {})
@@ -101,8 +106,13 @@ export function Settings({
   }))
   return (
     <>
-      <Screen onClose={onClose} swipeBack dismissRef={dismiss}>
-        <View style={s.screen}>
+      <Screen onClose={onClose} swipeBack={!trashOpen} dismissRef={dismiss}>
+        <View
+          style={s.screen}
+          pointerEvents={trashOpen ? 'none' : 'auto'}
+          accessibilityElementsHidden={trashOpen}
+          importantForAccessibility={trashOpen ? 'no-hide-descendants' : 'auto'}
+        >
           {persistenceError ? (
             <View style={s.errorInset}>
               <Text accessibilityLiveRegion="polite" style={[s.errorText, { flex: 0 }]}>
@@ -149,6 +159,21 @@ export function Settings({
                     <Text style={s.sheetRowTitle}>Quick append</Text>
                     <Text numberOfLines={1} style={s.sheetRowPath}>
                       {quickTarget ? quickAppendLabel(quickTarget) : 'Not set'}
+                    </Text>
+                  </View>
+                  <Icon name="chevronRight" size={18} color={colors.muted} />
+                </Pressable>
+                <Pressable
+                  accessibilityRole="button"
+                  accessibilityLabel="Trash. Browse deleted notes and folders"
+                  onPress={() => setTrashOpen(true)}
+                  style={({ pressed }) => [s.sheetRow, s.settingsRow, pressed && s.rowPressed]}
+                >
+                  <Icon name="trash" size={20} color={colors.muted} />
+                  <View style={s.sheetRowText}>
+                    <Text style={s.sheetRowTitle}>Trash</Text>
+                    <Text numberOfLines={1} style={s.sheetRowPath}>
+                      Restore deleted notes and folders
                     </Text>
                   </View>
                   <Icon name="chevronRight" size={18} color={colors.muted} />
@@ -350,6 +375,13 @@ export function Settings({
           onSave={(target) => void onSaveQuickTarget(target)}
           onClear={() => void onClearQuickTarget()}
           onClose={() => setQuickOpen(false)}
+        />
+      )}
+      {trashOpen && (
+        <TrashSheet
+          vault={vault}
+          onRestore={onRestoreTrashed}
+          onClose={() => setTrashOpen(false)}
         />
       )}
       {customOpen && (

@@ -25,6 +25,7 @@ import Maximize from 'lucide-react-native/icons/maximize'
 import Palette from 'lucide-react-native/icons/palette'
 import Pencil from 'lucide-react-native/icons/pencil'
 import Plus from 'lucide-react-native/icons/plus'
+import RotateCcw from 'lucide-react-native/icons/rotate-ccw'
 import Search from 'lucide-react-native/icons/search'
 import Share2 from 'lucide-react-native/icons/share-2'
 import Star from 'lucide-react-native/icons/star'
@@ -100,6 +101,7 @@ const icons = {
   check: Check,
   checkCircle: CircleCheck,
   star: Star,
+  restore: RotateCcw,
   trash: Trash2,
   trashOpen: OpenTrash,
   share: Share2,
