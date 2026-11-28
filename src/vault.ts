@@ -1,6 +1,6 @@
 import { Directory, File, FileMode } from 'expo-file-system'
 import * as FileSystem from 'expo-file-system/legacy'
-import { appendToSection } from './append'
+import { appendToEnd, appendToSection } from './append'
 import {
   buildNoteSource,
   DEFAULT_TEMPLATE,
@@ -1067,17 +1067,16 @@ export async function readNoteAtPath(vault: Vault, path: string): Promise<Note> 
   }
 }
 
-export async function appendToNoteAtPath(
+async function writeNoteAtPath(
   vault: Vault,
   path: string,
-  section: string,
-  text: string
+  transform: (source: string) => string
 ): Promise<Note> {
   try {
     const file = await noteFileAtPath(vault, path)
     return await withNoteWrite(file.uri, async () => {
       const source = await readNoteSource(file.uri, () => false)
-      const next = appendToSection(source, section, text)
+      const next = transform(source)
       await writeSource(file.uri, next)
       const stamp = await entryInfo(file.uri)
         .then(modifiedAt)
@@ -1087,6 +1086,23 @@ export async function appendToNoteAtPath(
   } catch (cause) {
     throw new Error(`Cannot append to "${path}": ${message(cause)}`)
   }
+}
+
+export async function appendToNoteAtPath(
+  vault: Vault,
+  path: string,
+  section: string,
+  text: string
+): Promise<Note> {
+  return writeNoteAtPath(vault, path, (source) => appendToSection(source, section, text))
+}
+
+export async function appendTextToNoteAtPath(
+  vault: Vault,
+  path: string,
+  text: string
+): Promise<Note> {
+  return writeNoteAtPath(vault, path, (source) => appendToEnd(source, text))
 }
 
 function notePathSegments(path: string): string[] {

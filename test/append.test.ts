@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { appendToSection, listHeadings } from '../src/append'
+import { appendToEnd, appendToSection, listHeadings } from '../src/append'
 
 const source = `#title[Ideas]
 
@@ -111,5 +111,38 @@ describe('quick append insertion', () => {
     expect(() => appendToSection(source, 'Quick Note', '  \n')).toThrow(
       'Write something to append first.'
     )
+  })
+})
+
+describe('share insertion', () => {
+  test('appends after the last line of a note', () => {
+    expect(appendToEnd(source, 'From a shared link')).toBe(`#title[Ideas]
+
+= Quick Note
+
+-
+
+= Hosting
+- Local AI via Framework desktop
+- From a shared link
+`)
+  })
+
+  test('fills a trailing empty bullet', () => {
+    expect(appendToEnd('= Ideas\n+ First\n+\n', 'Second')).toBe('= Ideas\n+ First\n+ Second\n')
+  })
+
+  test('indents shared continuation lines', () => {
+    expect(appendToEnd('= Ideas\n\n', 'Buy milk\nCall Ana')).toBe(
+      '= Ideas\n- Buy milk\n  Call Ana\n'
+    )
+  })
+
+  test('preserves CRLF line endings', () => {
+    expect(appendToEnd('= Ideas\r\n', 'Hi')).toBe('= Ideas\r\n- Hi\r\n')
+  })
+
+  test('rejects empty text', () => {
+    expect(() => appendToEnd('= Ideas\n', ' \n')).toThrow('Write something to append first.')
   })
 })

@@ -45,5 +45,21 @@
       android:theme="@style/Theme.Typo.QuickNote"
       android:turnScreenOn="true"
       android:windowSoftInputMode="adjustResize" />
+    <activity
+      android:name="expo.modules.typoquicknote.ShareTargetActivity"
+      android:configChanges="keyboard|keyboardHidden|orientation|screenSize|screenLayout|uiMode|smallestScreenSize"
+      android:excludeFromRecents="true"
+      android:exported="true"
+      android:label="@string/typo_share_target"
+      android:screenOrientation="portrait"
+      android:taskAffinity=""
+      android:theme="@style/Theme.Typo.QuickNote"
+      android:windowSoftInputMode="adjustResize">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+      </intent-filter>
+    </activity>
   </application>
 </manifest>

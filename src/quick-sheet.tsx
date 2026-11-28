@@ -62,6 +62,7 @@ export function QuickToolbar({
   saving,
   closeLabel,
   actionAccessibilityLabel,
+  actionIcon,
   onClose,
   onSubmit,
 }: {
@@ -72,6 +73,7 @@ export function QuickToolbar({
   saving: boolean
   closeLabel: string
   actionAccessibilityLabel: string
+  actionIcon?: React.ReactNode
   onClose: () => void
   onSubmit: () => void
 }) {
@@ -95,9 +97,12 @@ export function QuickToolbar({
         onPress={onSubmit}
         style={({ pressed }) => [s.action, pressed && s.pressed, !canSubmit && s.actionOff]}
       >
-        <Text style={[s.actionText, !canSubmit && s.actionTextOff]}>
-          {saving ? busyLabel : actionLabel}
-        </Text>
+        <View style={s.actionContent}>
+          {actionIcon}
+          <Text style={[s.actionText, !canSubmit && s.actionTextOff]}>
+            {saving ? busyLabel : actionLabel}
+          </Text>
+        </View>
       </Pressable>
     </View>
   )
@@ -152,6 +157,7 @@ function quickStyles(colors: ReturnType<typeof useTheme>['colors'], bottom: numb
       justifyContent: 'center',
     },
     actionOff: { backgroundColor: colors.surface },
+    actionContent: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     actionText: { fontFamily: 'DMSans_600SemiBold', fontSize: 16, color: colors.onAccent },
     actionTextOff: { color: colors.muted },
     pressed: { opacity: 0.6 },

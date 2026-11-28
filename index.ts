@@ -5,8 +5,8 @@ import { AppRegistry } from 'react-native'
 import App from './App'
 
 markStartup('bundle')
-// The quick note tile is rare, so its module graph loads only when the tile opens.
-// The quick tiles are rare, so their module graphs load only when a tile opens.
+// The quick sheets are rare, so their module graphs load only when they open.
 AppRegistry.registerComponent('quickNote', () => require('./src/QuickNote').default)
 AppRegistry.registerComponent('quickAppend', () => require('./src/QuickAppend').default)
+AppRegistry.registerComponent('shareTarget', () => require('./src/ShareTarget').default)
 registerRootComponent(App)

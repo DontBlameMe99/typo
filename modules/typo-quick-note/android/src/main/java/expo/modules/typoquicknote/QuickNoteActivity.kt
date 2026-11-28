@@ -7,20 +7,24 @@ import com.facebook.react.ReactActivity
 import java.lang.ref.WeakReference
 
 open class QuickNoteActivity : ReactActivity() {
+  protected open val wakeForSheet = true
+
   override fun getMainComponentName(): String = "quickNote"
 
   override fun onCreate(savedInstanceState: Bundle?) {
     super.onCreate(null)
     instance = WeakReference(this)
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
-      setShowWhenLocked(true)
-      setTurnScreenOn(true)
-    } else {
-      @Suppress("DEPRECATION")
-      window.addFlags(
-        WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
-          WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
-      )
+    if (wakeForSheet) {
+      if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+        setShowWhenLocked(true)
+        setTurnScreenOn(true)
+      } else {
+        @Suppress("DEPRECATION")
+        window.addFlags(
+          WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+            WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON
+        )
+      }
     }
   }
 
