@@ -115,7 +115,7 @@ describe('quick append insertion', () => {
 })
 
 describe('share insertion', () => {
-  test('appends after the last line of a note', () => {
+  test('appends plain text after the last line of a note', () => {
     expect(appendToEnd(source, 'From a shared link')).toBe(`#title[Ideas]
 
 = Quick Note
@@ -124,22 +124,21 @@ describe('share insertion', () => {
 
 = Hosting
 - Local AI via Framework desktop
-- From a shared link
+
+From a shared link
 `)
   })
 
-  test('fills a trailing empty bullet', () => {
-    expect(appendToEnd('= Ideas\n+ First\n+\n', 'Second')).toBe('= Ideas\n+ First\n+ Second\n')
+  test('fills a trailing empty bullet with plain text', () => {
+    expect(appendToEnd('= Ideas\n+ First\n+\n', 'Second')).toBe('= Ideas\n+ First\nSecond\n')
   })
 
-  test('indents shared continuation lines', () => {
-    expect(appendToEnd('= Ideas\n\n', 'Buy milk\nCall Ana')).toBe(
-      '= Ideas\n- Buy milk\n  Call Ana\n'
-    )
+  test('keeps shared continuation lines without adding bullets or indent', () => {
+    expect(appendToEnd('= Ideas\n\n', 'Buy milk\nCall Ana')).toBe('= Ideas\n\nBuy milk\nCall Ana\n')
   })
 
   test('preserves CRLF line endings', () => {
-    expect(appendToEnd('= Ideas\r\n', 'Hi')).toBe('= Ideas\r\n- Hi\r\n')
+    expect(appendToEnd('= Ideas\r\n', 'Hi')).toBe('= Ideas\r\n\r\nHi\r\n')
   })
 
   test('rejects empty text', () => {

@@ -102,7 +102,13 @@ export function appendToEnd(source: string, text: string): string {
   const lines = sourceLines(source)
   const newline = sourceNewline(source)
   while (lines.length > 0 && !lines[lines.length - 1].trim()) lines.pop()
-  insertEntry(lines, 0, lines.length, entryText(text))
+  const entry = entryText(text).split(/\r?\n/u)
+  const last = lines.length - 1
+  if (last >= 0 && EMPTY_BULLET.test(lines[last])) lines.splice(last, 1, ...entry)
+  else {
+    if (lines.length > 0) lines.push('')
+    lines.push(...entry)
+  }
   lines.push('')
   return lines.join(newline)
 }
