@@ -166,7 +166,10 @@ function ShareSheet({ text }: { text: string }) {
       const pending = template.current
       if (!pending) throw new Error('The note template is unavailable.')
       const result = await pending
-      if ('error' in result) throw result.error
+      if ('error' in result) {
+        template.current = null
+        throw result.error
+      }
       await invalidateVaultIndex(state.vault)
       await createNote(state.vault, title.trim(), escapeTypstText(body), '', result.source)
       if (alive.current) close()

@@ -151,6 +151,11 @@ From a shared link
       '= Ideas\n\n\\- item \\$5 \\/\\/ https:\\/\\/example.com\n'
     )
   })
+  test('escapes numbered list items in shared text', () => {
+    expect(appendToEnd('= Ideas\n', '1. First\n2. Second')).toBe(
+      '= Ideas\n\n\\1. First\n\\2. Second\n'
+    )
+  })
 
   test('rejects empty text', () => {
     expect(() => appendToEnd('= Ideas\n', ' \n')).toThrow('Write something to append first.')
