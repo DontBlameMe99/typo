@@ -12,7 +12,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { escapeTypstText, isRootTemplate } from './core'
+import { isRootTemplate } from './core'
 import { ErrorBanner } from './ErrorBanner'
 import { Icon } from './icons'
 import { invalidateVaultIndex, loadVaultIndexSync } from './library-cache'
@@ -27,6 +27,7 @@ import {
 } from './quick-sheet'
 import { useTheme } from './theme'
 import type { Note, Vault } from './types'
+import { escapeTypstText } from './typst-escape'
 import {
   appendTextToNoteAtPath,
   createNote,

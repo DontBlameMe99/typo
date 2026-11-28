@@ -3,7 +3,6 @@ import {
   buildNoteSource,
   createNoteSearch,
   DEFAULT_TEMPLATE,
-  escapeTypstText,
   extractTitle,
   foldersFromNotes,
   isRootTemplate,
@@ -62,9 +61,6 @@ describe('vault naming and templates', () => {
     )
     expect(source).not.toContain('style/lib.typ')
     expect(extractTitle(source, 'fallback.typ')).toBe('A [small] #note')
-  })
-  test('escapes Typst syntax in shared text', () => {
-    expect(escapeTypstText('- item $5 // a [link]')).toBe('\\- item \\$5 \\/\\/ a \\[link\\]')
   })
 
   test('applies portable templates with an escaped title, raw body, and one substitution pass', () => {

@@ -4,7 +4,7 @@ export type Heading = {
   line: number
 }
 
-import { escapeTypstText } from './core'
+import { escapeTypstText } from './typst-escape'
 
 const HEADING = /^\s*(={1,6})\s+(.+?)\s*$/u
 const EMPTY_BULLET = /^([ \t]*)([-+*])\s*$/u
