@@ -36,6 +36,11 @@ export function noteFilename(title: string): string {
   }
   return `${stem}.typ`
 }
+const TYPST_SPECIAL = /[\\/[\]{}#*_+=~`@<>$-]/gu
+
+export function escapeTypstText(value: string): string {
+  return value.replace(TYPST_SPECIAL, '\\$&')
+}
 
 export function buildNoteSource(title: string, body: string, template = DEFAULT_TEMPLATE): string {
   noteFilename(title)

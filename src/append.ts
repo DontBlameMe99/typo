@@ -4,6 +4,8 @@ export type Heading = {
   line: number
 }
 
+import { escapeTypstText } from './core'
+
 const HEADING = /^\s*(={1,6})\s+(.+?)\s*$/u
 const EMPTY_BULLET = /^([ \t]*)([-+*])\s*$/u
 const BULLET = /^([ \t]*)([-+*])\s+\S/u
@@ -102,10 +104,13 @@ export function appendToEnd(source: string, text: string): string {
   const lines = sourceLines(source)
   const newline = sourceNewline(source)
   while (lines.length > 0 && !lines[lines.length - 1].trim()) lines.pop()
-  const entry = entryText(text).split(/\r?\n/u)
+  const entry = escapeTypstText(entryText(text)).split(/\r?\n/u)
   const last = lines.length - 1
-  if (last >= 0 && EMPTY_BULLET.test(lines[last])) lines.splice(last, 1, ...entry)
-  else {
+  if (last >= 0 && EMPTY_BULLET.test(lines[last])) {
+    const previous = lines[last - 1]
+    const gap = previous?.trim() && !BULLET.test(previous) ? [''] : []
+    lines.splice(last, 1, ...gap, ...entry)
+  } else {
     if (lines.length > 0) lines.push('')
     lines.push(...entry)
   }

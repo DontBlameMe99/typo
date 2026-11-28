@@ -140,6 +140,17 @@ From a shared link
   test('preserves CRLF line endings', () => {
     expect(appendToEnd('= Ideas\r\n', 'Hi')).toBe('= Ideas\r\n\r\nHi\r\n')
   })
+  test('separates a snippet that replaces a trailing placeholder after prose', () => {
+    expect(appendToEnd('Existing paragraph\n-\n', 'Shared paragraph')).toBe(
+      'Existing paragraph\n\nShared paragraph\n'
+    )
+  })
+
+  test('escapes Typst markup in shared text', () => {
+    expect(appendToEnd('= Ideas\n', '- item $5 // https://example.com')).toBe(
+      '= Ideas\n\n\\- item \\$5 \\/\\/ https:\\/\\/example.com\n'
+    )
+  })
 
   test('rejects empty text', () => {
     expect(() => appendToEnd('= Ideas\n', ' \n')).toThrow('Write something to append first.')

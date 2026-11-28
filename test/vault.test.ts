@@ -377,7 +377,9 @@ const {
 } = await import('../src/vault')
 const { packageArchive } = await import('../src/compiler/packages')
 const { pdfStorage } = await import('../src/compiler/pdf-storage')
-const { loadVaultIndex, loadVaultIndexSync, storeVaultIndex } = await import('../src/library-cache')
+const { invalidateVaultIndex, loadVaultIndex, loadVaultIndexSync, storeVaultIndex } = await import(
+  '../src/library-cache'
+)
 const { loadFavorites, loadFavoritesSync, storeFavorites } = await import('../src/favorites')
 const { loadSortSync, storeSort } = await import('../src/sort')
 
@@ -733,6 +735,12 @@ test('library snapshots reopen without reading source files and remain isolated 
   expect(syncReads.length - reads).toBe(2)
   expect(syncReads.some((path) => path === uri)).toBe(false)
   expect(await loadVaultIndex({ ...vault, uri: `${root}-other` })).toBeNull()
+})
+test('a share-created note invalidates the cached library', async () => {
+  await storeVaultIndex(vault, { notes: [noteFor(addFile('old.typ'))], folders: [''] })
+  expect(loadVaultIndexSync(vault)).not.toBeNull()
+  await invalidateVaultIndex(vault)
+  expect(loadVaultIndexSync(vault)).toBeNull()
 })
 
 test('an interrupted cache write keeps the previous library readable', async () => {

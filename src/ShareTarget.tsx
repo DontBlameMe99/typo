@@ -12,10 +12,10 @@ import {
   TextInput,
   View,
 } from 'react-native'
-import { isRootTemplate } from './core'
+import { escapeTypstText, isRootTemplate } from './core'
 import { ErrorBanner } from './ErrorBanner'
 import { Icon } from './icons'
-import { loadVaultIndexSync } from './library-cache'
+import { invalidateVaultIndex, loadVaultIndexSync } from './library-cache'
 import { finishQuickNote } from './quick-note-native'
 import {
   QuickSheetRoot,
@@ -166,7 +166,8 @@ function ShareSheet({ text }: { text: string }) {
       if (!pending) throw new Error('The note template is unavailable.')
       const result = await pending
       if ('error' in result) throw result.error
-      await createNote(state.vault, title.trim(), body, '', result.source)
+      await invalidateVaultIndex(state.vault)
+      await createNote(state.vault, title.trim(), escapeTypstText(body), '', result.source)
       if (alive.current) close()
     } catch (cause) {
       failed(cause, 'Could not create the note.')
