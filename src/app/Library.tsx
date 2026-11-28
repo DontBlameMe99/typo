@@ -55,6 +55,7 @@ import {
   restoreFolder,
   restoreNote,
   scanVaultLibrary,
+  type TrashedItem,
   type TrashedNote,
   trashFolder,
   trashNote,
@@ -808,6 +809,18 @@ export function Library({
         undoingTrash.current = false
       })
   }, [index, trashUndo])
+  const restoreTrashed = useCallback(
+    async (item: TrashedItem) => {
+      const target = vaultRef.current
+      if (!target) throw new Error('No folder is open.')
+      stopIndex()
+      const trashed = { uri: item.uri, path: item.path }
+      if (item.directory) await restoreFolder(target, trashed, item.originalPath)
+      else await restoreNote(target, trashed, item.originalPath)
+      void index(target, { quiet: true })
+    },
+    [index, stopIndex]
+  )
   const settleBack = useCallback(
     (exit: boolean, drain = true) => {
       if (!backGate.begin(exit)) return
@@ -1610,6 +1623,7 @@ export function Library({
           notes={notes}
           quickTarget={quickTarget}
           picking={picking}
+          onRestoreTrashed={restoreTrashed}
           onChangeFolder={() => {
             closeSettings()
             // The picker and the vault setup have to be visible, and neither

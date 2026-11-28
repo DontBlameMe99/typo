@@ -50,6 +50,9 @@ const READ_RETRY_DELAY = 150
 const OUTPUT_LISTING_MAX_AGE = 15_000
 const OUTPUT_LISTING_CACHE_LIMIT = 64
 const UNIQUE_NAME_ATTEMPTS = 100
+const TRASH_STAMP = /\.(\d{4}-\d{2}-\d{2}T[\d-]+Z(?:-\d+)?)(?=\.typ$|$)/u
+const TRASH_LISTING_LIMIT = 200
+const TRASH_LISTING_DEPTH = 8
 const MAX_FILENAME_BYTES = 120
 const PDF_CACHE_MAX_COPIES = 24
 const PDF_CACHE_MAX_AGE = 86_400_000
@@ -474,7 +477,8 @@ function noteDirectorySegments(directory: string): string[] {
 async function resolveNoteDirectory(
   vault: Vault,
   segments: string[],
-  action = 'create a note in'
+  action = 'create a note in',
+  createMissing = false
 ): Promise<{ uri: string; path: string }> {
   let uri = vault.uri
   let path = ''
@@ -496,7 +500,20 @@ async function resolveNoteDirectory(
     }
     const match = matches[0]
     if (!match) {
-      throw new Error(`Cannot ${action} "${segments.join('/')}": the folder does not exist.`)
+      if (!createMissing) {
+        throw new Error(`Cannot ${action} "${segments.join('/')}": the folder does not exist.`)
+      }
+      const created = await SAF.makeDirectoryAsync(uri, segment)
+      const check = checkCreated(uri, created, segment, entries, true)
+      if (!check.ok) {
+        await FileSystem.deleteAsync(created, { idempotent: true }).catch(() => {})
+        throw new Error(
+          `Cannot ${action} "${segments.join('/')}": the document provider created "${check.actual}" instead of "${segment}".`
+        )
+      }
+      path = path ? `${path}/${check.actual}` : check.actual
+      uri = created
+      continue
     }
     path = path ? `${path}/${match.name}` : match.name
     uri = match.uri
@@ -1128,11 +1145,13 @@ async function uniqueOutputName(
   path: string,
   name: string,
   error: string,
-  variant: (stamp: string, attempt: number) => string
+  variant: (stamp: string, attempt: number) => string,
+  stampFirst = false
 ): Promise<{ name: string; matches: ListedEntry[] }> {
   const stamp = new Date().toISOString().replace(/[:.]/gu, '-')
   for (let attempt = 0; attempt < UNIQUE_NAME_ATTEMPTS; attempt++) {
-    const candidate = attempt === 0 ? name : variant(stamp, attempt)
+    const candidate =
+      attempt === 0 && !stampFirst ? name : variant(stamp, stampFirst ? attempt + 1 : attempt)
     const matches = await outputEntries(parent, candidate, `${path}/${candidate}`)
     if (!matches.length) return { name: candidate, matches }
   }
@@ -1306,7 +1325,8 @@ async function trashFolderName(parent: string, path: string, name: string): Prom
     path,
     name,
     `Cannot move this folder to trash: no available name in "${path}".`,
-    (stamp, attempt) => `${name}.${stamp}${attempt === 1 ? '' : `-${attempt}`}`
+    (stamp, attempt) => `${name}.${stamp}${attempt === 1 ? '' : `-${attempt}`}`,
+    true
   )
   return result.name
 }
@@ -1335,6 +1355,65 @@ export async function trashFolder(vault: Vault, path: string): Promise<TrashedNo
   return { uri: created, path: `${trashPath}/${destination}` }
 }
 
+export type TrashedItem = {
+  uri: string
+  path: string
+  name: string
+  originalPath: string
+  directory: boolean
+}
+
+export function trashedOriginalPath(path: string): string {
+  const segments = path.split('/').filter((part) => part && part.toLowerCase() !== '.trash')
+  if (!segments.length) return ''
+  segments[segments.length - 1] = segments[segments.length - 1].replace(TRASH_STAMP, '')
+  return segments.join('/')
+}
+
+export async function listTrashedItems(vault: Vault): Promise<TrashedItem[]> {
+  const roots = await listedEntries(
+    vault.uri,
+    vault.name,
+    false,
+    'full',
+    (name) => name.toLowerCase() === '.trash'
+  )
+  const root = roots.find((entry) => entry.info.isDirectory)
+  if (!root) return []
+
+  const found: TrashedItem[] = []
+  const walk = async (parent: string, path: string, depth: number): Promise<void> => {
+    if (depth > TRASH_LISTING_DEPTH || found.length >= TRASH_LISTING_LIMIT) return
+    const entries = await listedEntries(parent, path || '.trash', true, 'full')
+    for (const entry of entries) {
+      if (found.length >= TRASH_LISTING_LIMIT) break
+      if (entry.name.startsWith('.')) continue
+      const childPath = path ? `${path}/${entry.name}` : entry.name
+      const originalPath = trashedOriginalPath(childPath)
+      // A stamped folder is the trashed folder itself. Other folders mirror the
+      // original parent path and hold whatever was trashed from inside it.
+      const item =
+        entry.info.isDirectory && originalPath === childPath
+          ? null
+          : entry.info.isDirectory || /\.typ$/iu.test(entry.name)
+            ? {
+                uri: entry.uri,
+                path: childPath,
+                name: entry.name.replace(TRASH_STAMP, ''),
+                originalPath,
+                directory: entry.info.isDirectory,
+              }
+            : null
+      if (item) found.push(item)
+      else if (entry.info.isDirectory) await walk(entry.uri, childPath, depth + 1)
+    }
+  }
+  await walk(root.uri, '', 0)
+  return found.sort(
+    (a, b) => a.originalPath.localeCompare(b.originalPath) || a.path.localeCompare(b.path)
+  )
+}
+
 export async function restoreNote(
   vault: Vault,
   trashed: TrashedNote,
@@ -1342,7 +1421,12 @@ export async function restoreNote(
 ): Promise<Note> {
   const segments = notePathSegments(originalPath)
   const filename = segments.at(-1) ?? ''
-  const parent = await resolveNoteDirectory(vault, segments.slice(0, -1), 'restore a note into')
+  const parent = await resolveNoteDirectory(
+    vault,
+    segments.slice(0, -1),
+    'restore a note into',
+    true
+  )
   const existing = await listedEntries(
     parent.uri,
     parent.path || vault.name,
@@ -1386,7 +1470,12 @@ export async function restoreFolder(
 ): Promise<void> {
   const segments = folderPathSegments(originalPath)
   const name = segments.at(-1) ?? ''
-  const parent = await resolveNoteDirectory(vault, segments.slice(0, -1), 'restore a folder into')
+  const parent = await resolveNoteDirectory(
+    vault,
+    segments.slice(0, -1),
+    'restore a folder into',
+    true
+  )
   const existing = await listedEntries(
     parent.uri,
     parent.path || vault.name,

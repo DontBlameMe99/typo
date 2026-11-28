@@ -370,6 +370,8 @@ const {
   trashNote,
   trashFolder,
   restoreNote,
+  listTrashedItems,
+  trashedOriginalPath,
   restoreFolder,
   moveFolderToFolder,
 } = await import('../src/vault')
@@ -1181,9 +1183,9 @@ test('trashing a folder copies its tree into the hidden trash and removes the so
 
   const trashed = await trashFolder(vault, 'notes')
 
-  expect(trashed.path).toBe('.trash/notes')
-  expect(copiedText('.trash/notes/drafts/one.typ')).toBe('#title[One]\n')
-  expect(copiedText('.trash/notes/drafts/image.png')).toBe('image bytes')
+  expect(trashed.path).toMatch(/^\.trash\/notes\.[\dTZ-]+$/u)
+  expect(copiedText(`${trashed.path}/drafts/one.typ`)).toBe('#title[One]\n')
+  expect(copiedText(`${trashed.path}/drafts/image.png`)).toBe('image bytes')
   expect(directories.has(uriFor('notes'))).toBe(false)
   expect(await scanVault(vault)).toEqual([])
 })
@@ -1209,9 +1211,14 @@ test('a failed folder deletion keeps the trash copy of every child', async () =>
   // the test fails if a partial delete throws the copy away.
   deleteErrorFor = (target) => target === uriFor('notes')
 
-  await expect(trashFolder(vault, 'notes')).rejects.toThrow('Permission denied')
-  expect(files.get(uriFor('notes/one.typ'))?.source).toBe('#title[Still here]\n')
-  expect(copiedText('.trash/notes/one.typ')).toBe('#title[Still here]\n')
+  setSystemTime(new Date('2025-01-02T03:04:05.678Z'))
+  try {
+    await expect(trashFolder(vault, 'notes')).rejects.toThrow('Permission denied')
+    expect(files.get(uriFor('notes/one.typ'))?.source).toBe('#title[Still here]\n')
+    expect(copiedText('.trash/notes.2025-01-02T03-04-05-678Z/one.typ')).toBe('#title[Still here]\n')
+  } finally {
+    setSystemTime()
+  }
 })
 
 test('trash rejects unsafe folder paths before reading or writing', async () => {
@@ -1243,7 +1250,82 @@ test('restoring a note writes the original bytes back and removes the trashed co
   expect(files.get(uri)?.source).toBe('#title[Current]\nBody changed on disk')
   expect(files.has(trashed.uri)).toBe(false)
   expect((await scanVault(vault)).map((note) => note.path)).toEqual(['notes/note.typ'])
-  await expect(restoreNote(vault, trashed, 'missing/note.typ')).rejects.toThrow('does not exist')
+})
+
+test('restoring a note creates folders that disappeared from its original path', async () => {
+  const original = addDirectory('original')
+  const uri = addFile('original/note.typ', '#title[Found]\n', original)
+  const trashed = await trashNote(vault, {
+    ...noteFor(uri, '#title[Found]\n'),
+    path: 'original/note.typ',
+  })
+
+  await restoreNote(vault, trashed, 'new/deep/note.typ')
+
+  expect(files.get(uriFor('new/deep/note.typ'))?.source).toBe('#title[Found]\n')
+  expect(directories.has(uriFor('new'))).toBe(true)
+  expect(directories.has(uriFor('new/deep'))).toBe(true)
+  expect(files.has(trashed.uri)).toBe(false)
+})
+
+test('restoring a folder creates folders that disappeared from its original path', async () => {
+  const projects = addDirectory('projects')
+  const notes = addDirectory('projects/notes', projects)
+  addFile('projects/notes/one.typ', '#title[One]\n', notes)
+  const trashed = await trashFolder(vault, 'projects/notes')
+
+  await restoreFolder(vault, trashed, 'gone/notes')
+
+  expect(directories.has(uriFor('gone'))).toBe(true)
+  expect(copiedText('gone/notes/one.typ')).toBe('#title[One]\n')
+  expect(files.has(trashed.uri)).toBe(false)
+})
+
+test('trash listing finds trashed notes and folders with their original paths', async () => {
+  const trash = addDirectory('.trash')
+  const notes = addDirectory('.trash/notes', trash)
+  const stamp = '2025-01-02T03-04-05-678Z'
+  addFile('.trash/notes/copy.typ', '#title[Copy]\n', notes)
+  addFile(`.trash/notes/first.${stamp}.typ`, '#title[First]\n', notes)
+  const folder = addDirectory(`.trash/projects.${stamp}`, trash)
+  addFile(`.trash/projects.${stamp}/inner.typ`, '#title[Inner]\n', folder)
+  addDirectory(`.trash/projects.${stamp}/images`, folder)
+  addFile('.trash/.hidden.typ', '#title[Hidden]\n', trash)
+  const reports = addDirectory('reports')
+  addFile('reports/summary.typ', '#title[Summary]\n', reports)
+  const trashedReports = await trashFolder(vault, 'reports')
+
+  expect(trashedOriginalPath(`.trash/notes/first.${stamp}.typ`)).toBe('notes/first.typ')
+  expect(await listTrashedItems(vault)).toEqual([
+    {
+      uri: uriFor('.trash/notes/copy.typ'),
+      path: 'notes/copy.typ',
+      name: 'copy.typ',
+      originalPath: 'notes/copy.typ',
+      directory: false,
+    },
+    {
+      uri: uriFor(`.trash/notes/first.${stamp}.typ`),
+      path: `notes/first.${stamp}.typ`,
+      name: 'first.typ',
+      originalPath: 'notes/first.typ',
+      directory: false,
+    },
+    {
+      uri: uriFor(`.trash/projects.${stamp}`),
+      path: `projects.${stamp}`,
+      name: 'projects',
+      originalPath: 'projects',
+      directory: true,
+    },
+    {
+      uri: trashedReports.uri,
+      path: trashedReports.path.slice('.trash/'.length),
+      name: 'reports',
+      originalPath: 'reports',
+      directory: true,
+    },
+  ])
 })
 
 test('restoring a note rejects an existing destination name case-insensitively', async () => {
@@ -1284,7 +1366,7 @@ test('restoring a folder copies its tree back and removes the trashed folder', a
   expect(directories.has(trashed.uri)).toBe(false)
   expect(copiedText('projects/notes/drafts/one.typ')).toBe('#title[One]\n')
   expect(copiedText('projects/notes/drafts/image.png')).toBe('image bytes')
-  expect(files.has(uriFor('.trash/projects/notes/drafts/one.typ'))).toBe(false)
+  expect(files.has(uriFor(`${trashed.path}/drafts/one.typ`))).toBe(false)
   expect((await scanVault(vault)).map((note) => note.path)).toEqual([
     'projects/notes/drafts/one.typ',
   ])
@@ -1299,7 +1381,7 @@ test('restoring a folder rejects an existing destination name case-insensitively
   await expect(restoreFolder(vault, trashed, 'notes')).rejects.toThrow(
     'Cannot restore "notes": a folder with that name already exists.'
   )
-  expect(copiedText('.trash/notes/one.typ')).toBe('#title[One]\n')
+  expect(copiedText(`${trashed.path}/one.typ`)).toBe('#title[One]\n')
   expect(files.has(uriFor('notes/one.typ'))).toBe(false)
 })
 
@@ -1316,7 +1398,7 @@ test('a failed folder restore removes the partial folder and keeps the trash cop
     'Cannot restore "notes": Storage full'
   )
   expect(directories.has(uriFor('notes'))).toBe(false)
-  expect(copiedText('.trash/notes/drafts/one.typ')).toBe('#title[Keep me]\n')
+  expect(copiedText(`${trashed.path}/drafts/one.typ`)).toBe('#title[Keep me]\n')
 })
 
 function noteFor(uri: string, source = '#title[Old]\n'): Note {
