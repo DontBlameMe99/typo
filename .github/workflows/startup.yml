@@ -83,6 +83,10 @@ jobs:
             -gpu swiftshader_indirect -camera-back none -camera-front none
           script: |
             mkdir -p "$GITHUB_WORKSPACE/startup"
+            # Boot completion does not wait for Google setup, which can cover the picker.
+            adb shell settings put global device_provisioned 1
+            adb shell settings put secure user_setup_complete 1
+            adb shell am force-stop com.google.android.googlesdksetup
             adb install -r "$GITHUB_WORKSPACE/android/app/build/outputs/apk/release/app-release.apk"
             bun scripts/startup-seed.ts --notes 200
             bun scripts/startup.ts --runs 7 --json "$GITHUB_WORKSPACE/startup/head.json"
