@@ -26,12 +26,12 @@
       "updatedAt": "2026-11-29T14:24:49.127Z"
     },
     "compiler/20-pages/warm": {
-      "sha": "1295785112250704339f953e23017b2d771df6a9",
+      "sha": "923c2693aaf1c3d08611b3ec12fe98504aa3ed2b",
       "method": 2,
-      "medianMs": 3.1713780000000042,
-      "worstMedianMs": 3.3044529999997394,
+      "medianMs": 5.829391999999643,
+      "worstMedianMs": 5.844503999999688,
       "budgetMs": 33.4,
-      "updatedAt": "2026-11-20T02:19:45.823Z"
+      "updatedAt": "2026-11-29T15:50:02.461Z"
     },
     "compiler/initialize": {
       "sha": "f9c17843e73ccd9aa324e26d3f1620ebacdee7a8",
