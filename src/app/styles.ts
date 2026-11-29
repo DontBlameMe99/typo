@@ -1102,7 +1102,6 @@ function makeStyles(colors: ThemeColors) {
     modeText: {
       fontFamily: 'DMSans_600SemiBold',
       fontSize: 16,
-      lineHeight: 16,
       includeFontPadding: false,
       color: colors.ink,
     },
