@@ -403,6 +403,9 @@ export function NoteDetail({
     transform: [{ translateY: (1 - failureReveal.value) * 8 }],
   }))
 
+  const pdfActionDisabled = mode === 'pdf' && (openingPdf || !!autoPdf.error || !!pdfError)
+  const shareDisabled = opening || sharing || (mode === 'pdf' && (!!autoPdf.error || !!pdfError))
+
   return (
     <Screen
       onClose={close}
@@ -557,17 +560,13 @@ export function NoteDetail({
                       style={s.noteSegments}
                       itemStyle={s.noteSegment}
                       textStyle={s.noteSegmentText}
-                      pillStyle={{ backgroundColor: colors.accent, borderRadius: 22 }}
-                      inset={0}
-                      activeColor={colors.onAccent}
-                      idleColor={colors.ink}
                     />
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={
                         mode === 'pdf' ? 'Open PDF in the device viewer' : 'Find in note'
                       }
-                      disabled={mode === 'pdf' && (openingPdf || !!autoPdf.error || !!pdfError)}
+                      disabled={pdfActionDisabled}
                       onPress={() => {
                         if (mode === 'pdf') {
                           void openNativePdf()
@@ -580,9 +579,7 @@ export function NoteDetail({
                       style={({ pressed }) => [
                         s.barButton,
                         pressed && s.pressed,
-                        mode === 'pdf' &&
-                          (openingPdf || !!autoPdf.error || !!pdfError) &&
-                          s.disabled,
+                        pdfActionDisabled && s.disabled,
                       ]}
                     >
                       <IconFade
@@ -596,17 +593,12 @@ export function NoteDetail({
                     <Pressable
                       accessibilityRole="button"
                       accessibilityLabel={mode === 'source' ? 'Share Typst source' : 'Share PDF'}
-                      disabled={
-                        opening || sharing || (mode === 'pdf' && (!!autoPdf.error || !!pdfError))
-                      }
+                      disabled={shareDisabled}
                       onPress={() => void share()}
                       style={({ pressed }) => [
                         s.barButton,
                         pressed && s.pressed,
-                        (opening ||
-                          sharing ||
-                          (mode === 'pdf' && (!!autoPdf.error || !!pdfError))) &&
-                          s.disabled,
+                        shareDisabled && s.disabled,
                       ]}
                     >
                       <Icon name="share" size={22} color={colors.ink} />

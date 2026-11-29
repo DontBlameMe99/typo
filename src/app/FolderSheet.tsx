@@ -91,7 +91,7 @@ export function FolderSheet({
   const chosenName = current ? folderName(current) : vaultName
   const parts = newFolderParts(newName)
   const canCreate = !busy && parts.length > 0
-  const actionLabel = folderActionLabel(
+  const actionLabel = folderActionLabel({
     busy,
     busyLabel,
     newFolderOpen,
@@ -99,8 +99,8 @@ export function FolderSheet({
     sameFolder,
     current,
     chosenName,
-    actionVerb
-  )
+    actionVerb,
+  })
   const preview = folderPreview(current, parts)
   const openNewFolder = () => {
     if (busy) return

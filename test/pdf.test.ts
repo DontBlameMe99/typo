@@ -14,14 +14,8 @@ import {
   retainPages,
 } from '../src/pdf/layout'
 import { RenderQueue } from '../src/pdf/render-queue'
+import { deferred } from './helpers/deferred'
 
-function deferred() {
-  let resolve: () => void = () => {}
-  const promise = new Promise<void>((done) => {
-    resolve = done
-  })
-  return { promise, resolve }
-}
 const tick = () => new Promise<void>((resolve) => queueMicrotask(resolve))
 
 describe('PDF layout', () => {
@@ -124,8 +118,8 @@ describe('PDF page retention', () => {
 
 describe('PDF render queue', () => {
   test('reports whether a pass is still pending or running', async () => {
-    const release = deferred()
-    const started = deferred()
+    const release = deferred<void>()
+    const started = deferred<void>()
     const queue = new RenderQueue<number>(
       async () => {
         started.resolve()
@@ -144,9 +138,9 @@ describe('PDF render queue', () => {
   })
 
   test('coalesces rapid input and cancels before reusing the canvas', async () => {
-    const release = deferred()
-    const started = deferred()
-    const rendered = deferred()
+    const release = deferred<void>()
+    const started = deferred<void>()
+    const rendered = deferred<void>()
     const seen: number[] = []
     let active: AbortSignal | undefined
     const errors: unknown[] = []
@@ -176,9 +170,9 @@ describe('PDF render queue', () => {
   })
 
   test('a request that keeps the active render running still starts the newest work', async () => {
-    const release = deferred()
-    const started = deferred()
-    const rendered = deferred()
+    const release = deferred<void>()
+    const started = deferred<void>()
+    const rendered = deferred<void>()
     const seen: number[] = []
     let canceled = false
     const queue = new RenderQueue<number>(
@@ -205,7 +199,7 @@ describe('PDF render queue', () => {
   })
 
   test('synchronous requests render only the latest page', async () => {
-    const rendered = deferred()
+    const rendered = deferred<void>()
     const seen: number[] = []
     const queue = new RenderQueue<number>(
       async (value) => {
@@ -223,9 +217,9 @@ describe('PDF render queue', () => {
   })
 
   test('reports real errors and ignores canceled render failures', async () => {
-    const started = deferred()
-    const release = deferred()
-    const failed = deferred()
+    const started = deferred<void>()
+    const release = deferred<void>()
+    const failed = deferred<void>()
     const errors: unknown[] = []
     const queue = new RenderQueue<number>(
       async (value) => {
@@ -250,8 +244,8 @@ describe('PDF render queue', () => {
   })
 
   test('disposal waits for cleanup and never starts a pending or future page', async () => {
-    const started = deferred()
-    const release = deferred()
+    const started = deferred<void>()
+    const release = deferred<void>()
     const seen: number[] = []
     const queue = new RenderQueue<number>(
       async (value) => {

@@ -1,7 +1,7 @@
 import { hasCurrentPdf, type Note } from '../types'
 import { fingerprint, fingerprintAsync } from './fingerprint'
 import { CompilerInputs } from './inputs'
-import { type CompileInput, type CompileResult, isDiagnosticsFailure } from './protocol'
+import { type CompileInput, type CompileResult, isDiagnosticsFailure, isFontFile } from './protocol'
 import { sharedStamp } from './shared'
 
 export type PdfRecord = {
@@ -22,8 +22,6 @@ type Snapshot = {
   fontsHash: string
 }
 type Job = { key: string; run(): Promise<void> }
-
-const FONT_FILE = /\.(ttf|otf|ttc)$/iu
 
 // Reads are cached by the input loader, so identical arrays are the common case.
 // Equality is transitive, so when both sides of an entry repeat a pair that
@@ -176,7 +174,7 @@ export class PdfWorkspace {
           }
           const sharedHash = sharedStamp(hashes)
           const fontsHash = fingerprint(
-            JSON.stringify([...hashes].filter(([path]) => FONT_FILE.test(path)))
+            JSON.stringify([...hashes].filter(([path]) => isFontFile(path)))
           )
           this.snapshot = {
             files,
@@ -242,6 +240,23 @@ export class PdfWorkspace {
     )
   }
 
+  private async reusableRecord(
+    note: Note,
+    sourceHash: string,
+    snapshot: Snapshot,
+    consumeInvalidation = false
+  ): Promise<PdfRecord | undefined> {
+    let record = this.records.get(note.path)
+    if (!record || record.sourceHash !== sourceHash) {
+      record = (await this.options.storage.read(note.path)) ?? undefined
+      if (record) this.persisted.add(record)
+    }
+    if (consumeInvalidation && this.invalidated.delete(note.path)) record = undefined
+    if (!record || !this.matches(record, sourceHash, snapshot)) return undefined
+    if ((await this.options.storage.stamp(record.uri)) === null) return undefined
+    return record
+  }
+
   private async cachedPreview(
     note: Note,
     source: string,
@@ -251,17 +266,8 @@ export class PdfWorkspace {
     if (!snapshot || this.errors.has('inputs') || this.invalidated.has(note.path)) return null
     const failed = this.failures.get(note.path)
     if (failed?.source === source && failed.snapshot === snapshot) return null
-    let record = this.records.get(note.path)
-    if (!record || record.sourceHash !== sourceHash) {
-      record = (await this.options.storage.read(note.path)) ?? undefined
-      if (record) this.persisted.add(record)
-    }
-    if (
-      !record ||
-      !this.matches(record, sourceHash, snapshot) ||
-      (await this.options.storage.stamp(record.uri)) === null
-    )
-      return null
+    const record = await this.reusableRecord(note, sourceHash, snapshot)
+    if (!record) return null
     if (this.disposed) throw new Error('The workspace was closed.')
     this.records.set(note.path, record)
     return { source, record, uri: record.uri }
@@ -272,15 +278,7 @@ export class PdfWorkspace {
     sourceHash: string,
     snapshot: Snapshot
   ): Promise<PdfRecord | undefined> {
-    let record = this.records.get(note.path)
-    if (!record || record.sourceHash !== sourceHash) {
-      record = (await this.options.storage.read(note.path)) ?? undefined
-      if (record) this.persisted.add(record)
-    }
-    if (this.invalidated.delete(note.path)) record = undefined
-    if (!record || !this.matches(record, sourceHash, snapshot)) return undefined
-    if ((await this.options.storage.stamp(record.uri)) === null) return undefined
-    return record
+    return this.reusableRecord(note, sourceHash, snapshot, true)
   }
 
   private async compileRecord(

@@ -196,7 +196,7 @@ export function noteTime(modifiedAt: number | null, now = Date.now()): string {
 }
 
 export function extractTitle(source: string, fallback: string): string {
-  if (fallback.toLowerCase() === 'template.typ') return 'Template'
+  if (isRootTemplate(fallback)) return 'Template'
   const start = /#title\s*\[/u.exec(source)
   if (!start) return fallback.replace(/\.typ$/iu, '').replace(/_/gu, ' ')
   let depth = 1

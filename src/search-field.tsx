@@ -26,8 +26,8 @@ export function SearchField({
   style?: StyleProp<ViewStyle>
   inputRef?: Ref<TextInputInstance>
 }) {
-  const s = useSearchFieldStyles()
   const { colors } = useTheme()
+  const s = useSearchFieldStyles(colors)
   return (
     <View style={[s.field, active && s.fieldActive, style]}>
       <Icon name="search" size={22} color={colors.accent} />
@@ -46,8 +46,7 @@ export function SearchField({
   )
 }
 
-function useSearchFieldStyles() {
-  const { colors } = useTheme()
+function useSearchFieldStyles(colors: ReturnType<typeof useTheme>['colors']) {
   return useMemo(
     () =>
       StyleSheet.create({

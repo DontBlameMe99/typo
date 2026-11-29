@@ -1,16 +1,8 @@
 import { expect, test } from 'bun:test'
 import { CompilerInputs } from '../src/compiler/inputs'
 import { CompilationQueue } from '../src/compiler/queue'
+import { deferred } from './helpers/deferred'
 
-function deferred<T>() {
-  let resolve!: (value: T) => void
-  let reject!: (error: Error) => void
-  const promise = new Promise<T>((yes, no) => {
-    resolve = yes
-    reject = no
-  })
-  return { promise, resolve, reject }
-}
 function setup(run: (source: string, current: () => boolean) => Promise<string>) {
   const published: string[] = [],
     discarded: string[] = [],

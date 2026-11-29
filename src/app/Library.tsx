@@ -306,7 +306,7 @@ export function Library({
           setPrepared((current) => refreshSession(current))
           if (templateVersion.current === templateVersionAtStart) {
             const templates = scannedNotes.filter((note) => isRootTemplate(note.path))
-            const folder = scannedFolders.some((path) => path.toLowerCase() === 'template.typ')
+            const folder = scannedFolders.some(isRootTemplate)
             // Leave invalid templates to readTemplate so NewNote reports the error.
             const skippedTemplate = result.skipped.some((path) => isRootTemplate(path))
             if (folder || templates.length > 1 || skippedTemplate) setTemplateCache(null)
