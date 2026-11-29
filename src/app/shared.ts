@@ -70,7 +70,7 @@ export const PANE_OVERLAP = 16
 // comes first. getItemLayout has to count both.
 export const LIBRARY_LIST_TOP = 16
 export const LIBRARY_PARENT_HEIGHT = 44
-// The settings button's frame, which the logo's swap also fills.
+// The settings button's frame, which the icon's swap also fills.
 export const MARK_SIZE = 60
 
 export const keyboardBehavior = 'padding'
