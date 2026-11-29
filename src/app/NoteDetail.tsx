@@ -535,7 +535,7 @@ export function NoteDetail({
                 onPress={() => (findOpen ? closeFind() : dismiss.current())}
                 style={({ pressed }) => [s.barButton, pressed && s.pressed]}
               >
-                <Icon name="close" size={24} color={colors.ink} />
+                <Icon name="close" size={30} color={colors.ink} />
               </Pressable>
               {/* One track, two bars: the mode bar and the find field, so the
                   field slides in over the buttons instead of squeezing them. */}

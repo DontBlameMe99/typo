@@ -345,7 +345,7 @@ export function Settings({
                 onPress={() => dismiss.current()}
                 style={({ pressed }) => [s.barButton, s.barButtonFloating, pressed && s.pressed]}
               >
-                <Icon name="close" size={24} color={colors.ink} />
+                <Icon name="close" size={30} color={colors.ink} />
               </Pressable>
               <PillTabs
                 options={SETTINGS_TABS}
