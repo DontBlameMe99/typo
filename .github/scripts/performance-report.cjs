@@ -106,6 +106,9 @@ function percent(base, value) {
 // ceiling gate a 20% floor so unchanged work does not fail the audit.
 const BUDGET_MARGIN = 0.05
 const CEILING_MARGIN = 0.2
+// Timer resolution and scheduler jitter move a sub-microsecond workload by a few
+// thousandths of a millisecond, so allow that much absolute difference too.
+const JITTER_MS = 0.001
 
 // Both thresholds are measured from the ceiling's worst run, so a PR has to
 // leave the ceiling's observed range before it is reported. Comparing with the
@@ -115,7 +118,7 @@ function regression(label, value, best, worst, ownBest = value, ownWorst = value
   const bound = worst ?? best
   const ceilingSpan = worst === undefined ? 0 : worst - best
   const ownSpan = ownWorst - ownBest
-  const margin = Math.max(bound * CEILING_MARGIN, ceilingSpan, ownSpan)
+  const margin = Math.max(bound * CEILING_MARGIN, ceilingSpan, ownSpan, JITTER_MS)
   if (value > bound + margin)
     return {
       kind: 'ceiling',
@@ -285,6 +288,7 @@ function milliseconds(value) {
 // Notes compare two values, so they must never round to the same number.
 function precise(value) {
   if (value === null || value === undefined) return 'n/a'
+  if (value < 0.01) return `${value.toFixed(6)} ms`
   if (value < 10) return `${value.toFixed(3)} ms`
   return `${value.toFixed(1)} ms`
 }
@@ -400,7 +404,7 @@ ${table.join('\n')}
 
 ${ceilingLine}
 
-Every workload has a criterion and a budget: the time it may take on this runner, at the median and for every single operation. A workload fails when its best of three runs is more than ${(CEILING_MARGIN * 100).toFixed(0)}% slower than the ceiling's worst run at the median, the p95, or the p99 operation, or by more than either side's spread between rounds, whichever is larger. It warns at half that margin. It also fails when it is over budget while the ceiling is not. Budgets can only be tightened. Ceilings are the best merged measurement of each workload, re-measured on this runner in the same session, so runner speed cancels out. Native vault timings are not part of this report.${methodLine}${missingLine}
+Every workload has a criterion and a budget: the time it may take on this runner, at the median and for every single operation. A workload fails when its best of three runs exceeds the ceiling's worst run at the median, the p95, or the p99 operation by more than ${JITTER_MS} ms, ${(CEILING_MARGIN * 100).toFixed(0)}% of that worst run, or either side's spread between rounds, whichever is largest. It warns at half that allowance. It also fails when it is over budget while the ceiling is not. Budgets can only be tightened. Ceilings are the best merged measurement of each workload, re-measured on this runner in the same session, so runner speed cancels out. Native vault timings are not part of this report.${methodLine}${missingLine}
 `
 }
 
