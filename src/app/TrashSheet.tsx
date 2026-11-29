@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import { ErrorBanner } from '../ErrorBanner'
 import { Icon } from '../icons'
+import { SearchField } from '../search-field'
 import { useTheme } from '../theme'
 import type { Vault } from '../types'
 import { listTrashedItems, type TrashedItem } from '../vault'
@@ -77,19 +78,12 @@ export function TrashSheet({
         </View>
       ) : null}
       {items.length > 1 || query.length > 0 ? (
-        <View style={s.trashSearch}>
-          <Icon name="search" size={18} color={colors.muted} />
-          <TextInput
-            accessibilityLabel="Search trash"
-            placeholder="Search trash"
-            placeholderTextColor={colors.muted}
-            value={query}
-            onChangeText={setQuery}
-            style={s.trashSearchInput}
-            autoCapitalize="none"
-            autoCorrect={false}
-          />
-        </View>
+        <SearchField
+          label="Search trash"
+          placeholder="Search trash"
+          value={query}
+          onChangeText={setQuery}
+        />
       ) : null}
       <ScrollView
         style={s.moveScroll}

@@ -1,9 +1,10 @@
 import { useMemo, useState } from 'react'
-import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
+import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
 import { listHeadings } from '../append'
 import { isRootTemplate } from '../core'
 import { Icon } from '../icons'
 import type { QuickAppendTarget } from '../quick-append-config'
+import { SearchField } from '../search-field'
 import { useTheme } from '../theme'
 import type { Note, Vault } from '../types'
 import { useStyles } from './styles'
@@ -79,17 +80,12 @@ export function QuickAppendSheet({
         contentContainerStyle={s.settingsBody}
         keyboardShouldPersistTaps="handled"
       >
-        <View style={s.searchField}>
-          <Icon name="search" size={18} color={colors.muted} />
-          <TextInput
-            accessibilityLabel={note ? 'Search sections' : 'Search notes'}
-            placeholder={note ? 'Search sections' : 'Search notes'}
-            placeholderTextColor={colors.muted}
-            value={query}
-            onChangeText={setQuery}
-            style={s.searchFieldInput}
-          />
-        </View>
+        <SearchField
+          label={note ? 'Search sections' : 'Search notes'}
+          placeholder={note ? 'Search sections' : 'Search notes'}
+          value={query}
+          onChangeText={setQuery}
+        />
         {note ? (
           <>
             <Pressable
