@@ -557,8 +557,8 @@ export function NoteDetail({
                       style={s.noteSegments}
                       itemStyle={s.noteSegment}
                       textStyle={s.noteSegmentText}
-                      pillStyle={{ backgroundColor: colors.accent, borderRadius: 19 }}
-                      inset={5}
+                      pillStyle={{ backgroundColor: colors.accent, borderRadius: 22 }}
+                      inset={0}
                       activeColor={colors.onAccent}
                       idleColor={colors.ink}
                     />

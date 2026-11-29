@@ -358,8 +358,8 @@ export function Settings({
                 itemStyle={s.noteSegment}
                 textStyle={s.settingsSegmentText}
                 maxFontSizeMultiplier={1}
-                pillStyle={{ backgroundColor: colors.accent, borderRadius: 19 }}
-                inset={5}
+                pillStyle={{ backgroundColor: colors.accent, borderRadius: 22 }}
+                inset={0}
                 activeColor={colors.onAccent}
                 idleColor={colors.ink}
               />
