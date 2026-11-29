@@ -2,12 +2,12 @@
   "version": 1,
   "metrics": {
     "compiler/1-pages/cold": {
-      "sha": "cfc2e8a41712e15c9c9321029cbd19c267938113",
+      "sha": "b9d2125b7ee10cd314f0698c35e6b2ca39a56d4a",
       "method": 2,
-      "medianMs": 0.9177320000003419,
-      "worstMedianMs": 0.9410989999996673,
+      "medianMs": 1.1546180000000277,
+      "worstMedianMs": 1.289440999999897,
       "budgetMs": 100,
-      "updatedAt": "2026-11-26T02:13:15.843Z"
+      "updatedAt": "2026-11-29T04:45:15.143Z"
     },
     "compiler/1-pages/warm": {
       "sha": "a5b3421716cfdbbecfd011c849305530c75ab0f3",
@@ -202,12 +202,12 @@
       "updatedAt": "2026-11-27T16:34:53.854Z"
     },
     "workspace/1000-files/changed-refresh": {
-      "sha": "f454aca85eac2936af6338add20820ba366dc205",
+      "sha": "b9d2125b7ee10cd314f0698c35e6b2ca39a56d4a",
       "method": 2,
-      "medianMs": 0.7038490000004458,
-      "worstMedianMs": 0.7183360000008179,
+      "medianMs": 0.508925999999974,
+      "worstMedianMs": 0.5944150000000263,
       "budgetMs": 100,
-      "updatedAt": "2026-11-27T16:23:26.217Z"
+      "updatedAt": "2026-11-29T04:45:15.143Z"
     },
     "workspace/1000-files/unchanged-refresh": {
       "sha": "9be7f4b523d369ed2556f8c8b4844d54ce85bc0c",
