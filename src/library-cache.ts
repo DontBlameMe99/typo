@@ -24,6 +24,10 @@ export async function loadVaultIndex(vault: Vault): Promise<VaultIndex | null> {
   return loadVaultIndexSync(vault)
 }
 
+export async function invalidateVaultIndex(vault: Vault): Promise<void> {
+  await FileSystem.deleteAsync(location(vault).uri, { idempotent: true })
+}
+
 export async function storeVaultIndex(vault: Vault, library: VaultIndex): Promise<void> {
   const { directory, uri } = location(vault)
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true })

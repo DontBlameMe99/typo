@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { appendToSection, listHeadings } from '../src/append'
+import { appendToEnd, appendToSection, listHeadings } from '../src/append'
 
 const source = `#title[Ideas]
 
@@ -111,5 +111,53 @@ describe('quick append insertion', () => {
     expect(() => appendToSection(source, 'Quick Note', '  \n')).toThrow(
       'Write something to append first.'
     )
+  })
+})
+
+describe('share insertion', () => {
+  test('appends plain text after the last line of a note', () => {
+    expect(appendToEnd(source, 'From a shared link')).toBe(`#title[Ideas]
+
+= Quick Note
+
+-
+
+= Hosting
+- Local AI via Framework desktop
+
+From a shared link
+`)
+  })
+
+  test('fills a trailing empty bullet with plain text', () => {
+    expect(appendToEnd('= Ideas\n+ First\n+\n', 'Second')).toBe('= Ideas\n+ First\nSecond\n')
+  })
+
+  test('keeps shared continuation lines without adding bullets or indent', () => {
+    expect(appendToEnd('= Ideas\n\n', 'Buy milk\nCall Ana')).toBe('= Ideas\n\nBuy milk\nCall Ana\n')
+  })
+
+  test('preserves CRLF line endings', () => {
+    expect(appendToEnd('= Ideas\r\n', 'Hi')).toBe('= Ideas\r\n\r\nHi\r\n')
+  })
+  test('separates a snippet that replaces a trailing placeholder after prose', () => {
+    expect(appendToEnd('Existing paragraph\n-\n', 'Shared paragraph')).toBe(
+      'Existing paragraph\n\nShared paragraph\n'
+    )
+  })
+
+  test('escapes Typst markup in shared text', () => {
+    expect(appendToEnd('= Ideas\n', '- item $5 // https://example.com')).toBe(
+      '= Ideas\n\n\\- item \\$5 \\/\\/ https:\\/\\/example.com\n'
+    )
+  })
+  test('escapes numbered list items in shared text', () => {
+    expect(appendToEnd('= Ideas\n', '1. First\n10. Tenth')).toBe(
+      '= Ideas\n\n\\1. First\n\\10. Tenth\n'
+    )
+  })
+
+  test('rejects empty text', () => {
+    expect(() => appendToEnd('= Ideas\n', ' \n')).toThrow('Write something to append first.')
   })
 })

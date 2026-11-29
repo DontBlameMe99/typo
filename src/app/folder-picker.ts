@@ -41,21 +41,22 @@ export function folderActionLabel(
   move: boolean,
   sameFolder: boolean,
   current: string,
-  chosenName: string
+  chosenName: string,
+  actionVerb = 'Create'
 ): string {
   return busy
     ? (busyLabel ?? (move ? 'Moving…' : 'Working…'))
     : newFolderOpen
       ? move
         ? 'Create and move here'
-        : 'Create here'
+        : `${actionVerb} here`
       : move
         ? sameFolder
           ? current
             ? `Already in ${chosenName}`
             : 'Already at the vault root'
           : `Move to ${chosenName}`
-        : `Create in ${chosenName}`
+        : `${actionVerb} in ${chosenName}`
 }
 
 export function folderPreview(current: string, parts: string[]): string[] {

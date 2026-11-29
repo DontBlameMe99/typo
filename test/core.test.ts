@@ -62,6 +62,7 @@ describe('vault naming and templates', () => {
     expect(source).not.toContain('style/lib.typ')
     expect(extractTitle(source, 'fallback.typ')).toBe('A [small] #note')
   })
+
   test('applies portable templates with an escaped title, raw body, and one substitution pass', () => {
     const template = 'TITLE: {{title}}\n---\n{{body}}\n'
     const source = buildNoteSource('A [small] #note', 'Raw {{title}} and {{body}}', template)

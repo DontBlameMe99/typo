@@ -4,6 +4,8 @@ export type Heading = {
   line: number
 }
 
+import { escapeTypstText } from './typst-escape'
+
 const HEADING = /^\s*(={1,6})\s+(.+?)\s*$/u
 const EMPTY_BULLET = /^([ \t]*)([-+*])\s*$/u
 const BULLET = /^([ \t]*)([-+*])\s+\S/u
@@ -60,13 +62,13 @@ function sectionLines(lines: string[], section: string): { start: number; end: n
   )
   return { start: target.line + 1, end: next?.line ?? lines.length }
 }
-
-export function appendToSection(source: string, section: string, text: string): string {
+function entryText(text: string): string {
   const entry = text.replace(/\r?\n$/u, '').trim()
   if (!entry) throw new Error('Write something to append first.')
-  const lines = sourceLines(source)
-  const newline = sourceNewline(source)
-  const { start, end } = sectionLines(lines, section)
+  return entry
+}
+
+function insertEntry(lines: string[], start: number, end: number, entry: string): void {
   const content = lines.slice(start, end)
   let lastContent = -1
   for (let index = content.length - 1; index >= 0; index--) {
@@ -88,5 +90,30 @@ export function appendToSection(source: string, section: string, text: string): 
 
   if (placeholder) lines.splice(start + lastContent, 1, ...added)
   else lines.splice(start + (lastContent < 0 ? 0 : lastContent + 1), 0, ...added)
+}
+
+export function appendToSection(source: string, section: string, text: string): string {
+  const lines = sourceLines(source)
+  const newline = sourceNewline(source)
+  const { start, end } = sectionLines(lines, section)
+  insertEntry(lines, start, end, entryText(text))
+  return lines.join(newline)
+}
+
+export function appendToEnd(source: string, text: string): string {
+  const lines = sourceLines(source)
+  const newline = sourceNewline(source)
+  while (lines.length > 0 && !lines[lines.length - 1].trim()) lines.pop()
+  const entry = escapeTypstText(entryText(text)).split(/\r?\n/u)
+  const last = lines.length - 1
+  if (last >= 0 && EMPTY_BULLET.test(lines[last])) {
+    const previous = lines[last - 1]
+    const gap = previous?.trim() && !BULLET.test(previous) ? [''] : []
+    lines.splice(last, 1, ...gap, ...entry)
+  } else {
+    if (lines.length > 0) lines.push('')
+    lines.push(...entry)
+  }
+  lines.push('')
   return lines.join(newline)
 }

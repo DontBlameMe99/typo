@@ -30,6 +30,7 @@ export function FolderSheet({
   mode,
   title,
   busyLabel,
+  actionVerb = 'Create',
   itemName,
   itemIcon = 'file',
   counts,
@@ -45,6 +46,7 @@ export function FolderSheet({
   mode: 'move' | 'create-in'
   title: string
   busyLabel?: string
+  actionVerb?: string
   itemName?: string
   itemIcon?: IconName
   counts?: Map<string, number>
@@ -96,7 +98,8 @@ export function FolderSheet({
     move,
     sameFolder,
     current,
-    chosenName
+    chosenName,
+    actionVerb
   )
   const preview = folderPreview(current, parts)
   const openNewFolder = () => {
