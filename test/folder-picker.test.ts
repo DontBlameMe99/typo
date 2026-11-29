@@ -15,9 +15,19 @@ function label(
   move = true,
   sameFolder = false,
   current = 'notes',
-  chosenName = 'notes'
+  chosenName = 'notes',
+  actionVerb: string | undefined = undefined
 ): string {
-  return folderActionLabel(busy, busyLabel, newFolderOpen, move, sameFolder, current, chosenName)
+  return folderActionLabel(
+    busy,
+    busyLabel,
+    newFolderOpen,
+    move,
+    sameFolder,
+    current,
+    chosenName,
+    actionVerb
+  )
 }
 
 describe('allowedFolders', () => {
@@ -73,6 +83,15 @@ describe('folderActionLabel', () => {
     expect(label(false, undefined, true)).toBe('Create and move here')
     expect(label(false, undefined, true, false)).toBe('Create here')
     expect(label(false, undefined, false, false)).toBe('Create in notes')
+  })
+
+  test('uses a custom verb for create-in sheets', () => {
+    expect(label(false, undefined, false, false, false, 'notes', 'notes', 'Import')).toBe(
+      'Import in notes'
+    )
+    expect(label(false, undefined, true, false, false, 'notes', 'notes', 'Import')).toBe(
+      'Import here'
+    )
   })
 
   test('names the current folder or the vault root', () => {

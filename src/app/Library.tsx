@@ -11,6 +11,7 @@ import {
 import {
   AppState,
   BackHandler,
+  DeviceEventEmitter,
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
@@ -28,6 +29,7 @@ import { DEFAULT_TEMPLATE, isRootTemplate, type NoteSort, reconcileNotes } from 
 import { ErrorBanner } from '../ErrorBanner'
 import { loadFavorites, loadFavoritesSync, storeFavorites } from '../favorites'
 import { Icon } from '../icons'
+import { NOTE_IMPORTED } from '../import-events'
 import { loadVaultIndex, loadVaultIndexSync, storeVaultIndex } from '../library-cache'
 import type { VaultIndex } from '../library-index'
 import type { FolderRowItem, FolderRowsCache, LibraryRow } from '../library-rows'
@@ -422,6 +424,17 @@ export function Library({
     })
     return () => listener.remove()
   }, [quietScan])
+
+  // A share sheet imports into the same vault while this library may still be
+  // mounted behind it. The event makes the new note appear as soon as the sheet
+  // closes instead of waiting for the next scheduled scan.
+  useEffect(() => {
+    const subscription = DeviceEventEmitter.addListener(NOTE_IMPORTED, () => {
+      const target = vaultRef.current
+      if (target) void index(target, { quiet: true })
+    })
+    return () => subscription.remove()
+  }, [index])
 
   useEffect(() => {
     const target = vaultRef.current
