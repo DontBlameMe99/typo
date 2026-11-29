@@ -18,7 +18,7 @@ import {
   Pressable,
   ScrollView,
   Text,
-  TextInput,
+  type TextInput,
   View,
 } from 'react-native'
 import Reanimated, { ReduceMotion, SlideInRight, SlideOutRight } from 'react-native-reanimated'
@@ -41,6 +41,7 @@ import {
   readQuickAppendTarget,
   storeQuickAppendTarget,
 } from '../quick-append-config'
+import { SearchField } from '../search-field'
 import { loadSortSync, storeSort } from '../sort'
 import { markStartup, reportStartup } from '../startup'
 import { useTheme } from '../theme'
@@ -1478,43 +1479,39 @@ export function Library({
                   onPress={() => searchInput.current?.focus()}
                   style={s.searchHit}
                 >
-                  <View style={[s.searchField, isSearching && s.searchFieldActive]}>
-                    <Icon name="search" size={22} color={colors.accent} />
-                    <TextInput
-                      ref={searchInput}
-                      accessibilityLabel="Find a thought"
-                      placeholder="Find a thought…"
-                      placeholderTextColor={colors.muted}
-                      value={query}
-                      onChangeText={setQuery}
-                      style={s.searchFieldInput}
-                      autoCapitalize="none"
-                      autoCorrect={false}
-                      returnKeyType="search"
-                    />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={`Sort notes. ${sortLabel}`}
-                      accessibilityElementsHidden={isSearching}
-                      importantForAccessibility={isSearching ? 'no-hide-descendants' : 'auto'}
-                      disabled={isSearching}
-                      hitSlop={8}
-                      onPress={() => {
-                        if (backGate.blockOpening()) return
-                        Keyboard.dismiss()
-                        searchInput.current?.blur()
-                        setSortOpen(true)
-                      }}
-                      style={s.searchFieldAction}
-                    >
-                      <SwapFaces
-                        swapped={isSearching}
-                        size={22}
-                        front={<Icon name="sort" size={22} color={colors.muted} />}
-                        back={null}
-                      />
-                    </Pressable>
-                  </View>
+                  <SearchField
+                    inputRef={searchInput}
+                    active={isSearching}
+                    style={s.flex}
+                    label="Find a thought"
+                    placeholder="Find a thought…"
+                    value={query}
+                    onChangeText={setQuery}
+                    action={
+                      <Pressable
+                        accessibilityRole="button"
+                        accessibilityLabel={`Sort notes. ${sortLabel}`}
+                        accessibilityElementsHidden={isSearching}
+                        importantForAccessibility={isSearching ? 'no-hide-descendants' : 'auto'}
+                        disabled={isSearching}
+                        hitSlop={8}
+                        onPress={() => {
+                          if (backGate.blockOpening()) return
+                          Keyboard.dismiss()
+                          searchInput.current?.blur()
+                          setSortOpen(true)
+                        }}
+                        style={s.searchFieldAction}
+                      >
+                        <SwapFaces
+                          swapped={isSearching}
+                          size={22}
+                          front={<Icon name="sort" size={22} color={colors.muted} />}
+                          back={null}
+                        />
+                      </Pressable>
+                    }
+                  />
                 </Pressable>
                 <Pressable
                   accessibilityRole="button"

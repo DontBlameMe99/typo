@@ -1,0 +1,84 @@
+import type { ReactNode, Ref } from 'react'
+import { useMemo } from 'react'
+import {
+  type StyleProp,
+  StyleSheet,
+  TextInput,
+  type TextInputInstance,
+  type TextInputProps,
+  View,
+  type ViewStyle,
+} from 'react-native'
+import { Icon } from './icons'
+import { useTheme } from './theme'
+
+export function SearchField({
+  label,
+  action,
+  active = false,
+  style,
+  inputRef,
+  ...inputProps
+}: Omit<TextInputProps, 'style'> & {
+  label: string
+  action?: ReactNode
+  active?: boolean
+  style?: StyleProp<ViewStyle>
+  inputRef?: Ref<TextInputInstance>
+}) {
+  const s = useSearchFieldStyles()
+  const { colors } = useTheme()
+  return (
+    <View style={[s.field, active && s.fieldActive, style]}>
+      <Icon name="search" size={22} color={colors.accent} />
+      <TextInput
+        ref={inputRef}
+        accessibilityLabel={label}
+        placeholderTextColor={colors.muted}
+        autoCapitalize="none"
+        autoCorrect={false}
+        returnKeyType="search"
+        {...inputProps}
+        style={s.input}
+      />
+      {action}
+    </View>
+  )
+}
+
+function useSearchFieldStyles() {
+  const { colors } = useTheme()
+  return useMemo(
+    () =>
+      StyleSheet.create({
+        field: {
+          height: 60,
+          flexDirection: 'row',
+          alignItems: 'center',
+          gap: 12,
+          paddingLeft: 18,
+          paddingRight: 14,
+          borderRadius: 30,
+          backgroundColor: colors.surface,
+          borderWidth: 1.5,
+          borderColor: colors.accent,
+          elevation: 8,
+          shadowColor: '#000000',
+          shadowOpacity: 0.4,
+          shadowRadius: 24,
+          shadowOffset: { width: 0, height: 8 },
+        },
+        fieldActive: { borderWidth: 2 },
+        input: {
+          flex: 1,
+          minWidth: 0,
+          color: colors.ink,
+          fontFamily: 'DMSans_400Regular',
+          fontSize: 17,
+          paddingVertical: 0,
+          paddingHorizontal: 0,
+        },
+      }),
+    [colors]
+  )
+}

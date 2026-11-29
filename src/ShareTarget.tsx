@@ -25,6 +25,7 @@ import {
   useQuickSheet,
   useQuickStyles,
 } from './quick-sheet'
+import { SearchField } from './search-field'
 import { useTheme } from './theme'
 import type { Note, Vault } from './types'
 import { escapeTypstText } from './typst-escape'
@@ -283,17 +284,12 @@ function ShareSheet({ text }: { text: string }) {
                 {shared}
               </Text>
             </View>
-            <View style={local.search}>
-              <Icon name="search" size={18} color={colors.muted} />
-              <TextInput
-                accessibilityLabel="Search notes"
-                placeholder="Search notes"
-                placeholderTextColor={colors.muted}
-                value={query}
-                onChangeText={setQuery}
-                style={local.searchInput}
-              />
-            </View>
+            <SearchField
+              label="Search notes"
+              placeholder="Search notes"
+              value={query}
+              onChangeText={setQuery}
+            />
             {choices.length === 0 ? (
               <Text style={local.empty}>
                 {query.trim()
@@ -344,23 +340,6 @@ function shareStyles(colors: ReturnType<typeof useTheme>['colors']) {
   return {
     backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
     list: { paddingTop: 16, paddingHorizontal: 20, paddingBottom: 28, gap: 8 },
-    search: {
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 10,
-      height: 48,
-      paddingHorizontal: 14,
-      borderRadius: 24,
-      backgroundColor: colors.soft,
-      marginBottom: 6,
-    },
-    searchInput: {
-      flex: 1,
-      padding: 0,
-      fontFamily: 'DMSans_400Regular',
-      fontSize: 16,
-      color: colors.ink,
-    },
     empty: {
       padding: 24,
       textAlign: 'center',
