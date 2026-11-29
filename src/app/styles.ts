@@ -983,26 +983,28 @@ function makeStyles(colors: ThemeColors) {
       flex: 1,
       flexDirection: 'row',
       gap: 4,
-      height: BAR_HEIGHT,
-      paddingHorizontal: 5,
-      paddingVertical: 5,
-      borderRadius: BAR_HEIGHT / 2,
+      height: 44,
+      borderRadius: 22,
       backgroundColor: colors.surface,
     },
     noteSegment: {
       flex: 1,
-      height: 38,
+      height: 44,
       alignItems: 'center',
       justifyContent: 'center',
     },
     noteSegmentText: {
       fontFamily: 'DMSans_600SemiBold',
       fontSize: 16,
+      lineHeight: 16,
+      includeFontPadding: false,
       color: colors.ink,
     },
     settingsSegmentText: {
       fontFamily: 'DMSans_600SemiBold',
       fontSize: 14,
+      lineHeight: 14,
+      includeFontPadding: false,
       color: colors.ink,
     },
     templateErrorCard: {
@@ -1100,6 +1102,8 @@ function makeStyles(colors: ThemeColors) {
     modeText: {
       fontFamily: 'DMSans_600SemiBold',
       fontSize: 16,
+      lineHeight: 16,
+      includeFontPadding: false,
       color: colors.ink,
     },
     flavorRow: {
