@@ -152,8 +152,8 @@ From a shared link
     )
   })
   test('escapes numbered list items in shared text', () => {
-    expect(appendToEnd('= Ideas\n', '1. First\n2. Second')).toBe(
-      '= Ideas\n\n\\1. First\n\\2. Second\n'
+    expect(appendToEnd('= Ideas\n', '1. First\n10. Tenth')).toBe(
+      '= Ideas\n\n\\1. First\n\\10. Tenth\n'
     )
   })
 

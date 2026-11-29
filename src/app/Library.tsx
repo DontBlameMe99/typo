@@ -210,6 +210,7 @@ export function Library({
   const generation = useRef(0)
   const mounted = useRef(true)
   const scanningRef = useRef(false)
+  const pendingRefresh = useRef<Vault | null>(null)
   const scanDuration = useRef(0)
   const lastScanEnd = useRef(0)
   const vaultRef = useRef<Vault | null>(launch.vault)
@@ -236,7 +237,10 @@ export function Library({
   }, [])
   const index = useCallback(
     async (target: Vault, options?: { quiet?: boolean }) => {
-      if (scanningRef.current) return
+      if (scanningRef.current) {
+        pendingRefresh.current = target
+        return
+      }
       const quiet = options?.quiet === true
       const templateVersionAtStart = templateVersion.current
       const started = performance.now()
@@ -341,6 +345,9 @@ export function Library({
         lastScanEnd.current = performance.now()
         if (mounted.current && request === generation.current) {
           scanningRef.current = false
+          const pending = pendingRefresh.current
+          pendingRefresh.current = null
+          if (pending) void index(pending, { quiet: true })
           if (!quiet) {
             setScanning(false)
             if (completed) setSetupDone(true)
@@ -913,11 +920,18 @@ export function Library({
       pendingNote.current = null
       stopIndex()
       Keyboard.dismiss()
-      const request = generation.current
+      let request = generation.current
       setSelected({ ...next, opening: true })
       try {
-        const note = await readNote(result.note)
-        if (!mounted.current || request !== generation.current) return
+        let note: Note
+        while (true) {
+          note = await readNote(result.note)
+          if (!mounted.current) return
+          if (request === generation.current) break
+          // A scan superseded this read. Read again so the opening flag still
+          // clears with the full note body.
+          request = generation.current
+        }
         setNotes((previous) =>
           previous.some((item) => item.uri === note.uri && item !== note)
             ? previous.map((item) => (item.uri === note.uri ? note : item))

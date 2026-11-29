@@ -110,14 +110,23 @@ function ShareSheet({ text }: { text: string }) {
     return () => subscription.remove()
   }, [mode, saving])
 
+  const loadTemplate = useCallback((vault: Vault): Promise<TemplateResult> => {
+    const pending: Promise<TemplateResult> = readTemplate(vault).then(
+      (source) => ({ source }),
+      (cause) => {
+        if (template.current === pending) template.current = null
+        return { error: cause }
+      }
+    )
+    template.current = pending
+    return pending
+  }, [])
+
   useEffect(() => {
     if (mode !== 'new' || state.kind !== 'ready' || template.current) return
     // Start the template read when the create form opens, not on every share.
-    template.current = readTemplate(state.vault).then(
-      (source) => ({ source }),
-      (cause) => ({ error: cause })
-    )
-  }, [mode, state])
+    void loadTemplate(state.vault)
+  }, [mode, state, loadTemplate])
 
   const choices = useMemo(() => {
     if (state.kind !== 'ready') return []
@@ -163,13 +172,9 @@ function ShareSheet({ text }: { text: string }) {
     setSaving(true)
     setError(null)
     try {
-      const pending = template.current
-      if (!pending) throw new Error('The note template is unavailable.')
+      const pending = template.current ?? loadTemplate(state.vault)
       const result = await pending
-      if ('error' in result) {
-        template.current = null
-        throw result.error
-      }
+      if ('error' in result) throw result.error
       await invalidateVaultIndex(state.vault)
       await createNote(state.vault, title.trim(), escapeTypstText(body), '', result.source)
       if (alive.current) close()

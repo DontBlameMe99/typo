@@ -1,11 +1,10 @@
 import { File } from 'expo-file-system'
-import * as FileSystem from 'expo-file-system/legacy'
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { ActivityIndicator, AppState, Keyboard, Pressable, Text, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { FolderSheet } from './app/FolderSheet'
 import { announceNoteImported } from './import-events'
-import { loadVaultIndexSync } from './library-cache'
+import { invalidateVaultIndex, loadVaultIndexSync } from './library-cache'
 import { finishQuickNote } from './quick-note-native'
 import {
   QuickSheetRoot,
@@ -71,15 +70,14 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
       setState({ kind: 'error', message: error })
       return
     }
-    if (!uri || !name) {
+    if (!uri) {
       setState({ kind: 'error', message: 'That share does not include a .typ file.' })
       return
     }
     let filename: string
     try {
-      filename = sharedTypName(name)
+      filename = sharedTypName(sharedName(uri, name))
     } catch (cause) {
-      void release(uri)
       setState({ kind: 'error', message: quickErrorText(cause, 'That filename is not safe.') })
       return
     }
@@ -88,7 +86,6 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
       try {
         bytes = await new File(uri).bytes()
       } catch (cause) {
-        await release(uri)
         if (alive.current)
           setState({
             kind: 'error',
@@ -96,7 +93,6 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
           })
         return
       }
-      await release(uri)
       if (!alive.current) return
       try {
         sharedTypSource(bytes)
@@ -125,6 +121,7 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
     setSaving(true)
     try {
       await importTypDocument(state.vault, directory, state.name, state.bytes)
+      await invalidateVaultIndex(state.vault)
       announceNoteImported()
       setSaving(false)
       if (alive.current) close()
@@ -186,11 +183,25 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
       itemIcon="file"
       onConfirm={importTo}
       onClose={close}
-      onFolderCreated={() => {}}
+      onFolderCreated={(folder) =>
+        setState((current) =>
+          current.kind === 'ready' && !current.folders.includes(folder.path)
+            ? { ...current, folders: [...current.folders, folder.path] }
+            : current
+        )
+      }
     />
   )
 }
 
-async function release(uri: string): Promise<void> {
-  await FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {})
+function sharedName(uri: string, title: string): string {
+  try {
+    const segment = decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1))
+    const candidate = segment.slice(segment.lastIndexOf('/') + 1)
+    if (/\.typ$/iu.test(candidate)) return candidate
+  } catch {
+    // A provider can return an URI that cannot be decoded as a filename.
+  }
+  if (/\.typ$/iu.test(title)) return title
+  return title
 }
