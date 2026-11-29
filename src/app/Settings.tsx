@@ -189,10 +189,7 @@ export function Settings({
                 itemStyle={s.modeButton}
                 textStyle={s.modeText}
                 maxFontSizeMultiplier={1.25}
-                pillStyle={{ backgroundColor: colors.accent, borderRadius: 22 }}
                 inset={4}
-                activeColor={colors.onAccent}
-                idleColor={colors.ink}
               />
               <View style={s.flavorRow}>
                 <View accessibilityRole="radiogroup" style={s.flavorLight}>
@@ -358,10 +355,6 @@ export function Settings({
                 itemStyle={s.noteSegment}
                 textStyle={s.settingsSegmentText}
                 maxFontSizeMultiplier={1}
-                pillStyle={{ backgroundColor: colors.accent, borderRadius: 22 }}
-                inset={0}
-                activeColor={colors.onAccent}
-                idleColor={colors.ink}
               />
             </View>
           </View>

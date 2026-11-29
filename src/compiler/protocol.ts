@@ -65,3 +65,7 @@ export function vaultPath(path: string): string {
     throw new Error('A compiler input has an unsafe path.')
   return `/vault/${path}`
 }
+
+export function isFontFile(path: string): boolean {
+  return /\.(ttf|otf|ttc)$/iu.test(path)
+}

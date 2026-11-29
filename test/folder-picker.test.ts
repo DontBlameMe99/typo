@@ -18,7 +18,7 @@ function label(
   chosenName = 'notes',
   actionVerb: string | undefined = undefined
 ): string {
-  return folderActionLabel(
+  return folderActionLabel({
     busy,
     busyLabel,
     newFolderOpen,
@@ -26,8 +26,8 @@ function label(
     sameFolder,
     current,
     chosenName,
-    actionVerb
-  )
+    actionVerb,
+  })
 }
 
 describe('allowedFolders', () => {

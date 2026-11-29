@@ -34,16 +34,27 @@ export function newFolderParts(name: string): string[] {
     .filter(Boolean)
 }
 
-export function folderActionLabel(
-  busy: boolean,
-  busyLabel: string | undefined,
-  newFolderOpen: boolean,
-  move: boolean,
-  sameFolder: boolean,
-  current: string,
-  chosenName: string,
-  actionVerb = 'Create'
-): string {
+export type FolderActionLabelOptions = {
+  busy: boolean
+  busyLabel: string | undefined
+  newFolderOpen: boolean
+  move: boolean
+  sameFolder: boolean
+  current: string
+  chosenName: string
+  actionVerb?: string
+}
+
+export function folderActionLabel({
+  busy,
+  busyLabel,
+  newFolderOpen,
+  move,
+  sameFolder,
+  current,
+  chosenName,
+  actionVerb = 'Create',
+}: FolderActionLabelOptions): string {
   return busy
     ? (busyLabel ?? (move ? 'Moving…' : 'Working…'))
     : newFolderOpen

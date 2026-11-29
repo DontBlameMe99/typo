@@ -17,6 +17,7 @@ import Reanimated, {
 } from 'react-native-reanimated'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { Icon, type IconName } from '../icons'
+import { useTheme } from '../theme'
 import { useStyles } from './styles'
 
 export const SLIDE_TIMING = { duration: 250, easing: Easing.bezier(0.22, 1, 0.36, 1) }
@@ -284,12 +285,17 @@ export function PillTabs<T extends string>({
   itemStyle?: React.ComponentProps<typeof View>['style']
   textStyle?: React.ComponentProps<typeof Text>['style']
   maxFontSizeMultiplier?: number
-  pillStyle: React.ComponentProps<typeof View>['style']
-  inset: number
-  activeColor: string
-  idleColor: string
+  pillStyle?: React.ComponentProps<typeof View>['style']
+  inset?: number
+  activeColor?: string
+  idleColor?: string
 }) {
   const [boxes, setBoxes] = useState<{ x: number; width: number }[]>([])
+  const { colors } = useTheme()
+  const resolvedPillStyle = pillStyle ?? { backgroundColor: colors.accent, borderRadius: 22 }
+  const resolvedInset = inset ?? 0
+  const resolvedActiveColor = activeColor ?? colors.onAccent
+  const resolvedIdleColor = idleColor ?? colors.ink
   const selected = Math.max(
     0,
     options.findIndex((option) => option.value === value)
@@ -329,7 +335,11 @@ export function PillTabs<T extends string>({
   return (
     <View style={style}>
       <Reanimated.View
-        style={[{ position: 'absolute', left: 0, top: inset, bottom: inset }, pillStyle, pill]}
+        style={[
+          { position: 'absolute', left: 0, top: resolvedInset, bottom: resolvedInset },
+          resolvedPillStyle,
+          pill,
+        ]}
       />
       {options.map((option, at) => (
         <Pressable
@@ -351,8 +361,8 @@ export function PillTabs<T extends string>({
           <PillLabel
             position={position}
             at={at}
-            activeColor={activeColor}
-            idleColor={idleColor}
+            activeColor={resolvedActiveColor}
+            idleColor={resolvedIdleColor}
             style={textStyle}
             maxFontSizeMultiplier={maxFontSizeMultiplier}
           >

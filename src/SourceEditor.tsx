@@ -227,6 +227,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
                 fail('The editor stopped and is restarting. Your file has not been changed.')
               }}
               onMessage={(event) => {
+                const fromCurrentSession = (message: { session: number }) =>
+                  message.session === session.current
                 try {
                   const message = editorMessage(event.nativeEvent.data, latest.current.documentId)
                   if (!message) return
@@ -242,12 +244,12 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
                     setReady(true)
                   } else if (message.type === 'painted') {
                     if (
-                      message.session === session.current &&
+                      fromCurrentSession(message) &&
                       (!latest.current.waitForKeyboardHide || !Keyboard.isVisible())
                     )
                       latest.current.onPainted()
                   } else if (message.type === 'change') {
-                    if (message.session !== session.current) return
+                    if (!fromCurrentSession(message)) return
                     try {
                       mirror.current = applyEditorChange(mirror.current, message.change)
                     } catch (cause) {
@@ -260,15 +262,13 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
                     }
                     latest.current.onChangeText(mirror.current)
                   } else if (message.type === 'save') {
-                    if (message.session === session.current) latest.current.onSave(mirror.current)
+                    if (fromCurrentSession(message)) latest.current.onSave(mirror.current)
                   } else if (message.type === 'back') {
                     latest.current.onBack(message.editing)
                   } else if (message.type === 'focus') {
-                    if (message.session === session.current)
-                      latest.current.onFocusChange(message.focused)
+                    if (fromCurrentSession(message)) latest.current.onFocusChange(message.focused)
                   } else if (message.type === 'issue') {
-                    if (message.session === session.current)
-                      latest.current.onIssuePress?.(message.index)
+                    if (fromCurrentSession(message)) latest.current.onIssuePress?.(message.index)
                   } else if (message.type === 'warning') {
                     warning.current = message.message
                     latest.current.onError(message.message, false)

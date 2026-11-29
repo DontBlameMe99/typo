@@ -977,7 +977,7 @@ export async function createNote(
 ): Promise<Note> {
   const segments = noteDirectorySegments(directory)
   const filename = noteFilename(title)
-  if (!segments.length && filename === 'template.typ') {
+  if (!segments.length && isRootTemplate(filename)) {
     throw new Error(
       'The name "template.typ" is reserved for the vault template. Choose another title.'
     )
@@ -1066,7 +1066,7 @@ export async function importTypDocument(
   const name = sharedTypName(filename)
   const source = sharedTypSource(bytes)
   const segments = noteDirectorySegments(directory)
-  if (!segments.length && name.toLowerCase() === 'template.typ') {
+  if (!segments.length && isRootTemplate(name)) {
     throw new Error(
       'The name "template.typ" is reserved for the vault template. Choose another name.'
     )
@@ -1683,13 +1683,7 @@ export async function prepareSource(note: Note, source: string): Promise<string>
 async function rootTemplate(vault: Vault): Promise<ListedEntry | undefined> {
   let entries: ListedEntry[]
   try {
-    entries = await listedEntries(
-      vault.uri,
-      vault.name,
-      true,
-      'full',
-      (name) => name.toLowerCase() === 'template.typ'
-    )
+    entries = await listedEntries(vault.uri, vault.name, true, 'full', isRootTemplate)
   } catch (error) {
     throw new Error(`Cannot read the note template: ${message(error)}`)
   }

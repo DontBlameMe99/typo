@@ -1,0 +1,44 @@
+name: Upsert PR comment
+description: Create or update a bot comment on a pull request.
+
+inputs:
+  body-path:
+    description: Path to the comment body file.
+    required: true
+  marker:
+    description: Marker used to find an existing comment.
+    required: true
+  issue-number:
+    description: Pull request number.
+    required: true
+
+runs:
+  using: composite
+  steps:
+    - uses: actions/github-script@v8
+      env:
+        BODY_PATH: ${{ inputs.body-path }}
+        MARKER: ${{ inputs.marker }}
+        ISSUE_NUMBER: ${{ inputs.issue-number }}
+      with:
+        script: |
+          const fs = require('node:fs')
+          if (!fs.existsSync(process.env.BODY_PATH)) return
+          const body = fs.readFileSync(process.env.BODY_PATH, 'utf8')
+          const marker = process.env.MARKER
+          const { owner, repo } = context.repo
+          const issue_number = Number(process.env.ISSUE_NUMBER)
+          const comments = await github.paginate(github.rest.issues.listComments, {
+            owner,
+            repo,
+            issue_number,
+            per_page: 100,
+          })
+          const existing = comments.find(
+            (comment) => comment.body?.includes(marker) && comment.user?.type === 'Bot'
+          )
+          if (existing) {
+            await github.rest.issues.updateComment({ owner, repo, comment_id: existing.id, body })
+          } else {
+            await github.rest.issues.createComment({ owner, repo, issue_number, body })
+          }

@@ -1,6 +1,6 @@
 import { fromBase64, toBase64 } from '../editor/local'
 import { createCompiler, initializeCompiler } from './engine'
-import { type CompileRequest, packageKey, vaultPath } from './protocol'
+import { type CompileRequest, isFontFile, packageKey, vaultPath } from './protocol'
 
 type Input =
   | { type: 'init'; wasm: Uint8Array; fonts: Uint8Array[] }
@@ -45,8 +45,8 @@ endpoint.onmessage = (event) => {
         previousMain = null
       }
       const fontsChanged =
-        request.files?.some((file) => /\.(ttf|otf|ttc)$/iu.test(file.path)) ||
-        request.removed?.some((path) => /\.(ttf|otf|ttc)$/iu.test(path))
+        request.files?.some((file) => isFontFile(file.path)) ||
+        request.removed?.some((path) => isFontFile(path))
       if (request.resetFiles || fontsChanged) {
         compiler?.dispose()
         compiler = null
@@ -61,8 +61,7 @@ endpoint.onmessage = (event) => {
       for (const archive of request.archives) archives.set(archive.key, fromBase64(archive.base64))
       if (!compiler) {
         const currentFonts = [...fonts]
-        for (const [path, bytes] of files)
-          if (/\.(ttf|otf|ttc)$/iu.test(path)) currentFonts.push(bytes)
+        for (const [path, bytes] of files) if (isFontFile(path)) currentFonts.push(bytes)
         compiler = await createCompiler(files, currentFonts, archives)
       }
       const result = compiler.compile(request.path)
