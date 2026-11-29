@@ -33,7 +33,6 @@ import { NOTE_IMPORTED } from '../import-events'
 import { loadVaultIndex, loadVaultIndexSync, storeVaultIndex } from '../library-cache'
 import type { VaultIndex } from '../library-index'
 import type { FolderRowItem, FolderRowsCache, LibraryRow } from '../library-rows'
-import { TypoMark } from '../Mark'
 import { NoteSearch } from '../NoteSearch'
 import {
   clearQuickAppendTarget,
@@ -1470,7 +1469,7 @@ export function Library({
                   <SwapFaces
                     swapped={isSearching}
                     size={MARK_SIZE}
-                    front={<TypoMark size={30} />}
+                    front={<Icon name="settings" size={30} color={colors.accent} />}
                     back={<Icon name="close" size={30} color={colors.ink} />}
                   />
                 </Pressable>

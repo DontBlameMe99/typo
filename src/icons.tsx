@@ -27,6 +27,7 @@ import Pencil from 'lucide-react-native/icons/pencil'
 import Plus from 'lucide-react-native/icons/plus'
 import RotateCcw from 'lucide-react-native/icons/rotate-ccw'
 import Search from 'lucide-react-native/icons/search'
+import Settings from 'lucide-react-native/icons/settings'
 import Share2 from 'lucide-react-native/icons/share-2'
 import Star from 'lucide-react-native/icons/star'
 import Trash2 from 'lucide-react-native/icons/trash-2'
@@ -102,6 +103,7 @@ const icons = {
   checkCircle: CircleCheck,
   star: Star,
   restore: RotateCcw,
+  settings: Settings,
   trash: Trash2,
   trashOpen: OpenTrash,
   share: Share2,
