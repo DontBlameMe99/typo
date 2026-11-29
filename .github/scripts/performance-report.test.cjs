@@ -163,6 +163,68 @@ test('the PR 127 measurements pass with the wider ceiling margin', () => {
   ])
 })
 
+test('a sub-microsecond workload is not failed by timer jitter', () => {
+  const compared = report.compare({
+    reference: reference([
+      metric('search/100/names', {
+        medianMs: 0.0006669999999928677,
+        worstMedianMs: 0.0007319999999992888,
+        p95Ms: 0.0022099999999909414,
+        worstP95Ms: 0.0026830000000188647,
+        maxTimerGapMs: 0.0083269999999942,
+        worstTimerGapMs: 0.011651000000000522,
+        budgetMs: 16.7,
+      }),
+    ]),
+    current: artifact([
+      metric('search/100/names', {
+        medianMs: 0.0009359999999958291,
+        worstMedianMs: 0.0010589999999979227,
+        p95Ms: 0.0025370000000037862,
+        worstP95Ms: 0.0032580000000166365,
+        maxTimerGapMs: 0.009231999999997242,
+        worstTimerGapMs: 0.012920000000008258,
+        budgetMs: 16.7,
+      }),
+    ]),
+  })
+  assert.equal(compared.failed, false)
+  assert.deepEqual(statuses(compared), [['search/100/names', 'ok']])
+})
+
+test('a real regression in a sub-microsecond workload still fails', () => {
+  const compared = report.compare({
+    reference: reference([
+      metric('search/100/names', {
+        medianMs: 0.0006,
+        worstMedianMs: 0.0007,
+        p95Ms: 0.0008,
+        worstP95Ms: 0.0009,
+        maxTimerGapMs: 0.001,
+        worstTimerGapMs: 0.0011,
+      }),
+    ]),
+    current: artifact([
+      metric('search/100/names', {
+        medianMs: 0.005,
+        worstMedianMs: 0.005,
+        p95Ms: 0.005,
+        worstP95Ms: 0.005,
+        maxTimerGapMs: 0.005,
+        worstTimerGapMs: 0.005,
+      }),
+    ]),
+  })
+  assert.equal(compared.failed, true)
+  assert.deepEqual(statuses(compared), [['search/100/names', 'fail']])
+  assert.ok(
+    compared.rows[0].findings.some(
+      (finding) =>
+        finding.kind === 'ceiling' && finding.status === 'fail' && finding.note.startsWith('median')
+    )
+  )
+})
+
 test('a workload over its budget fails when the ceiling meets the budget', () => {
   const compared = report.compare({
     reference: reference([
