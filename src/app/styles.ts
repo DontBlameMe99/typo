@@ -6,8 +6,8 @@ import { useTheme } from '../theme'
 import { LIBRARY_LIST_TOP, LIBRARY_PARENT_HEIGHT, MARK_SIZE } from './shared'
 
 const NOTE_DOCK_TOP = 12
-// Every screen closes, saves, or confirms from a bar this tall.
-const BAR_HEIGHT = 48
+// Close controls match the library settings button so navigation never changes size.
+const BAR_HEIGHT = MARK_SIZE
 
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({

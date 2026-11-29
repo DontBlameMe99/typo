@@ -187,7 +187,7 @@ export function NewNote({
                   saving && s.disabled,
                 ]}
               >
-                <Icon name="close" size={24} color={colors.ink} />
+                <Icon name="close" size={30} color={colors.ink} />
               </Pressable>
               <View style={s.barCenter}>
                 <Pressable
