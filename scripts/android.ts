@@ -228,7 +228,10 @@ export async function hasText(text: string, timeout = 0) {
 /** Waits for a text and fails with the failure and the last screen it read. */
 export async function waitForText(text: string, timeout: number, failure: string) {
   const deadline = Date.now() + timeout
-  while (Date.now() < deadline && !(await hasText(text))) await wait(1000)
-  if (await hasText(text)) return
+  for (;;) {
+    if (await hasText(text)) return
+    if (Date.now() >= deadline) break
+    await wait(1000)
+  }
   throw new Error(`${failure}\nlast screen: ${await screenSummary()}`)
 }

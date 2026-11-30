@@ -1,9 +1,8 @@
 import { File } from 'expo-file-system'
 
 /**
- * A launch that is killed while the file is written must not leave a corrupt
- * file behind: the previous version stays readable until the new one replaces
- * it in a single move.
+ * Write the new contents to a sibling file and move it over the destination, so
+ * a half written file never replaces the saved one.
  */
 export async function writeJsonAtomically(path: string, text: string): Promise<void> {
   const pending = new File(`${path}.writing`)
