@@ -1,7 +1,7 @@
 import { folderName, parentFolder } from './shared'
 
-export type FolderChild = { path: string; name: string }
-export type FolderCrumb = { name: string; path: string }
+type FolderChild = { path: string; name: string }
+type FolderCrumb = { name: string; path: string }
 
 export function allowedFolders(folders: string[], excludeTree?: string): string[] {
   return folders.filter(
@@ -34,7 +34,7 @@ export function newFolderParts(name: string): string[] {
     .filter(Boolean)
 }
 
-export type FolderActionLabelOptions = {
+type FolderActionLabelOptions = {
   busy: boolean
   busyLabel: string | undefined
   newFolderOpen: boolean
@@ -55,19 +55,14 @@ export function folderActionLabel({
   chosenName,
   actionVerb = 'Create',
 }: FolderActionLabelOptions): string {
-  return busy
-    ? (busyLabel ?? (move ? 'Moving…' : 'Working…'))
-    : newFolderOpen
-      ? move
-        ? 'Create and move here'
-        : `${actionVerb} here`
-      : move
-        ? sameFolder
-          ? current
-            ? `Already in ${chosenName}`
-            : 'Already at the vault root'
-          : `Move to ${chosenName}`
-        : `${actionVerb} in ${chosenName}`
+  if (busy) return busyLabel ?? (move ? 'Moving…' : 'Working…')
+  if (newFolderOpen) {
+    if (!move) return `${actionVerb} here`
+    return 'Create and move here'
+  }
+  if (!move) return `${actionVerb} in ${chosenName}`
+  if (!sameFolder) return `Move to ${chosenName}`
+  return current ? `Already in ${chosenName}` : 'Already at the vault root'
 }
 
 export function folderPreview(current: string, parts: string[]): string[] {

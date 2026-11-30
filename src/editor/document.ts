@@ -17,10 +17,3 @@ export function syntaxStyles(theme: EditorTheme) {
     Object.entries(theme.syntax).map(([name, color]) => [`.ts-${name}`, { color }])
   )
 }
-
-export function inlineJson(value: unknown): string {
-  return JSON.stringify(value)
-    .replace(/</gu, '\\u003c')
-    .replace(/\u2028/gu, '\\u2028')
-    .replace(/\u2029/gu, '\\u2029')
-}

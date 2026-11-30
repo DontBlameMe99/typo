@@ -1,7 +1,7 @@
 import { type NoteSort, sortNotes } from './core'
 import type { Note, SearchResult } from './types'
 
-export type NoteRowItem = { kind: 'note'; result: SearchResult }
+type NoteRowItem = { kind: 'note'; result: SearchResult }
 export type FolderRowItem = { kind: 'folder'; path: string; name: string }
 
 export type LibraryRow =

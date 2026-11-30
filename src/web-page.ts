@@ -1,3 +1,20 @@
+declare global {
+  interface Window {
+    ReactNativeWebView?: { postMessage: (message: string) => void }
+  }
+}
+
+export function send(message: object): void {
+  window.ReactNativeWebView?.postMessage(JSON.stringify(message))
+}
+
+export function inlineJson(value: unknown): string {
+  return JSON.stringify(value)
+    .replace(/</gu, '\\u003c')
+    .replace(/\u2028/gu, '\\u2028')
+    .replace(/\u2029/gu, '\\u2029')
+}
+
 export function localBytes(path: string): Promise<Uint8Array> {
   return new Promise((resolve, reject) => {
     const request = new XMLHttpRequest()

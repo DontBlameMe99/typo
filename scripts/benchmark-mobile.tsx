@@ -3,7 +3,8 @@ import { useRef, useState } from 'react'
 import { Button, ScrollView, Text } from 'react-native'
 import { NoteSearch } from '../src/NoteSearch'
 import type { Note, SearchResult } from '../src/types'
-import { loadCompileFiles, pickVault, scanVaultLibrary } from '../src/vault'
+import { pickVault, scanVaultLibrary } from '../src/vault'
+import { loadCompileFiles } from '../src/vault-pdf'
 
 type Sample = { name: string; ms: number; count?: number; maxTimerGapMs?: number }
 

@@ -1,5 +1,6 @@
 import { Asset } from 'expo-asset'
 import * as FileSystem from 'expo-file-system/legacy'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { pdfHtml } from './pdf/document'
 import { pruneRuntimeCache, runtimeDirectory } from './runtime-cache'
 import { runtimeErrorScript } from './runtime-errors'
@@ -31,6 +32,7 @@ const resources = {
     'math.otf': require('../assets/fonts/typst/NewCMMath-Regular.otf'),
   },
 }
+type RuntimeKind = keyof typeof resources
 const pending = new Map<string, Promise<string>>()
 
 export function afterPaint(callback: () => void): () => void {
@@ -40,7 +42,7 @@ export function afterPaint(callback: () => void): () => void {
   return () => cancelAnimationFrame(frame)
 }
 
-export function webRuntime(kind: keyof typeof resources): Promise<string> {
+export function webRuntime(kind: RuntimeKind): Promise<string> {
   const existing = pending.get(kind)
   if (existing) return existing
   const result = (async () => {
@@ -99,4 +101,54 @@ ${kind === 'editor' ? '<link rel="preload" href="editor-font.ttf" as="font" type
   })
   pending.set(kind, result)
   return result
+}
+
+// Loading the runtime is the same wait for every host, and only the newest load
+// may set the uri. The returned function is the same load, for a host that has
+// to retry one by hand.
+export function useWebRuntime(
+  kind: RuntimeKind | null,
+  onError: (cause: unknown) => void
+): [string | null, () => void] {
+  const [uri, setUri] = useState<string | null>(null)
+  const failed = useRef(onError)
+  failed.current = onError
+  // Bumped by every load, so a load that is overtaken or cancelled settles into
+  // nothing.
+  const pending = useRef(0)
+  const load = useCallback(() => {
+    if (!kind) return
+    const attempt = ++pending.current
+    void webRuntime(kind).then(
+      (path) => {
+        if (attempt === pending.current) setUri(path)
+      },
+      (cause: unknown) => {
+        if (attempt === pending.current) failed.current(cause)
+      }
+    )
+  }, [kind])
+  useEffect(() => {
+    load()
+    return () => {
+      pending.current++
+    }
+  }, [load])
+  return [uri, load]
+}
+
+// The WebView settings every runtime page needs. Only the file access it gets
+// for its own directory differs.
+export function runtimeSourceProps(uri: string, fileAccessFromFiles = true) {
+  return {
+    source: { uri },
+    originWhitelist: ['file://*'],
+    allowFileAccess: true,
+    allowFileAccessFromFileURLs: fileAccessFromFiles,
+    javaScriptEnabled: true,
+    domStorageEnabled: false,
+    setSupportMultipleWindows: false,
+    onShouldStartLoadWithRequest: (request: { url: string }) =>
+      request.url === uri || request.url === 'about:blank',
+  }
 }

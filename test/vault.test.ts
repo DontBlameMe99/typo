@@ -3,7 +3,8 @@ import { DEFAULT_TEMPLATE } from '../src/core'
 import { sha256 } from '../src/hash'
 import type { Note } from '../src/types'
 import { hasCurrentPdf } from '../src/types'
-import type { CompileFileCache, VaultScanProgress } from '../src/vault'
+import type { VaultScanProgress } from '../src/vault'
+import type { CompileFileCache } from '../src/vault-pdf'
 
 type File = {
   source: string
@@ -347,10 +348,8 @@ mock.module('expo-file-system/legacy', () => ({
 
 const {
   pickVault,
-  loadSavedVault,
   readSavedVault,
   readSavedVaultSync,
-  forgetVault,
   scanVault,
   scanVaultLibrary,
   createNote,
@@ -361,15 +360,14 @@ const {
   moveNoteToFolder,
   saveNote,
   readNote,
-  preparePdf,
-  releasePdf,
   prepareSource,
   readTemplate,
   saveTemplate,
   listNoteDirectories,
-  loadCompileFiles,
-  writeCompiledPdf,
-  createPdfWriter,
+} = await import('../src/vault')
+const { preparePdf, releasePdf, loadCompileFiles, writeCompiledPdf, createPdfWriter } =
+  await import('../src/vault-pdf')
+const {
   trashNote,
   trashFolder,
   restoreNote,
@@ -377,7 +375,7 @@ const {
   trashedOriginalPath,
   restoreFolder,
   moveFolderToFolder,
-} = await import('../src/vault')
+} = await import('../src/vault-trash')
 const { packageArchive } = await import('../src/compiler/packages')
 const { pdfStorage } = await import('../src/compiler/pdf-storage')
 const { invalidateVaultIndex, loadVaultIndex, loadVaultIndexSync, storeVaultIndex } = await import(
@@ -434,15 +432,14 @@ beforeEach(() => {
     fn.mockClear()
 })
 
-test('selection persists only URI/name in private documents and loads with access validation', async () => {
-  expect(await loadSavedVault()).toBeNull()
+test('selection persists only URI/name in private documents', async () => {
+  expect(await readSavedVault()).toBeNull()
   expect(await pickVault()).toEqual(vault)
   expect(writeAsStringAsync).toHaveBeenCalledWith(
     'file:///private/documents/typo-vault.json',
     JSON.stringify(vault)
   )
-  expect(await loadSavedVault()).toEqual(vault)
-  expect(readDirectoryAsync).toHaveBeenCalledWith(root)
+  expect(await readSavedVault()).toEqual(vault)
 })
 
 test('launch reads the selection without a provider round trip', async () => {
@@ -457,7 +454,7 @@ test('picker cancellation preserves selection while real picker errors propagate
   await pickVault()
   granted = false
   expect(await pickVault()).toBeNull()
-  expect(await loadSavedVault()).toEqual(vault)
+  expect(await readSavedVault()).toEqual(vault)
   permissionError = new Error('Picker unavailable')
   await expect(pickVault()).rejects.toThrow('Picker unavailable')
 })
@@ -468,37 +465,23 @@ test('switching folders keeps the saved selection until a new folder is granted'
   writeAsStringAsync.mockClear()
   granted = false
   expect(await pickVault()).toBeNull()
-  expect(await loadSavedVault()).toEqual(vault)
+  expect(await readSavedVault()).toEqual(vault)
   expect(writeAsStringAsync).not.toHaveBeenCalled()
   expect(deleteAsync).not.toHaveBeenCalled()
 
   granted = true
   const next = { uri: pickerUri, name: 'other' }
   expect(await pickVault()).toEqual(next)
-  expect(await loadSavedVault()).toEqual(next)
+  expect(await readSavedVault()).toEqual(next)
 })
 
-test('forget deletes only the private selection, never the vault', async () => {
-  await pickVault()
-  const uri = addFile('existing.typ')
-  await forgetVault()
-  expect(await loadSavedVault()).toBeNull()
-  expect(files.has(uri)).toBe(true)
-  expect(deleteAsync).toHaveBeenCalledWith('file:///private/documents/typo-vault.json', {
-    idempotent: true,
-  })
-})
-
-test('corrupt selections and revoked access are visible errors rather than empty vaults', async () => {
+test('corrupt selections are visible errors rather than empty vaults', async () => {
   files.set('file:///private/documents/typo-vault.json', { source: 'not JSON' })
-  await expect(loadSavedVault()).rejects.toThrow('Cannot load the saved vault')
+  await expect(readSavedVault()).rejects.toThrow('Cannot load the saved vault')
   files.set('file:///private/documents/typo-vault.json', {
     source: JSON.stringify({ uri: 'file:///external/', name: 'Invalid' }),
   })
-  await expect(loadSavedVault()).rejects.toThrow('invalid')
-  await pickVault()
-  unreadable.add(root)
-  await expect(loadSavedVault()).rejects.toThrow('Choose the folder again')
+  await expect(readSavedVault()).rejects.toThrow('invalid')
 })
 
 test('scan uses actual enumerated URIs, skips infrastructure, and matches nested PDFs by path', async () => {
@@ -1559,7 +1542,7 @@ test('unsupported document providers are rejected before replacing the saved fol
   await pickVault()
   pickerUri = 'content://opaque.documents/tree/folder123'
   await expect(pickVault()).rejects.toThrow('Internal storage')
-  expect(await loadSavedVault()).toEqual(vault)
+  expect(await readSavedVault()).toEqual(vault)
 })
 
 test('PDF cache is bounded and viewer cleanup cannot delete vault files', async () => {

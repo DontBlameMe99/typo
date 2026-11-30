@@ -1,18 +1,11 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { WebView } from 'react-native-webview'
-import { inlineJson } from './editor/document'
-import {
-  clearDeadlineRestart,
-  disarmDeadline,
-  expireDeadline,
-  markDeadlineArmed,
-  searchDeadline,
-  shouldArmDeadline,
-} from './search/deadline-state'
-import { type SearchHit, SearchTransport } from './search/protocol'
+import { searchMessage } from './search/protocol'
+import { SearchTransport } from './search/transport'
 import type { Note, SearchMode, SearchResult } from './types'
-import { webRuntime } from './web-runtime'
+import { inlineJson } from './web-page'
+import { runtimeSourceProps, useWebRuntime } from './web-runtime'
 import { useWebViewForegroundReload } from './webview-resume'
 
 // The runtime lives in its own WebView process, which the OS can kill without
@@ -37,27 +30,23 @@ export function NoteSearch(props: Props) {
   const sequence = useRef(0)
   const requested = useRef<{ at: number; mode: SearchMode } | null>(null)
   const deadline = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const deadlineState = useRef(searchDeadline())
-  const [uri, setUri] = useState<string | null>(null)
+  // One restart per query, then fail. The restarted query is remembered here so
+  // a note edit cannot hand out a second one.
+  const armed = useRef<string | null>(null)
+  const restarted = useRef<string | null>(null)
   const [started, setStarted] = useState(false)
   const [session, setSession] = useState(0)
   // Each boot is a fresh, empty runtime, and a new object makes every boot
   // resend the query the previous page never answered.
   const [booted, setBooted] = useState<{ session: number } | null>(null)
   const disarm = useCallback(() => {
-    disarmDeadline(deadlineState.current)
+    armed.current = null
     if (deadline.current !== null) {
       clearTimeout(deadline.current)
       deadline.current = null
     }
   }, [])
   const restart = useCallback(() => setSession((value) => value + 1), [])
-  useWebViewForegroundReload(() => {
-    if (booted) {
-      disarm()
-      restart()
-    }
-  }, !!uri)
   const fail = useCallback(
     (message: string) => {
       disarm()
@@ -68,23 +57,34 @@ export function NoteSearch(props: Props) {
     },
     [disarm]
   )
+  const [uri] = useWebRuntime(started ? 'search' : null, (cause: unknown) => {
+    setStarted(false)
+    fail(String(cause))
+  })
+  useWebViewForegroundReload(() => {
+    if (booted) {
+      disarm()
+      restart()
+    }
+  }, !!uri)
   const arm = useCallback(
     (query: string) => {
       // A note change sends another request for the same wait, which must not
       // push the deadline back.
-      if (!shouldArmDeadline(deadlineState.current, query)) return
+      if (armed.current === query) return
       disarm()
-      markDeadlineArmed(deadlineState.current, query)
+      armed.current = query
       deadline.current = setTimeout(() => {
         deadline.current = null
         const failed = latest.current.query
+        armed.current = null
         // A runtime that keeps dying would reload the whole vault every deadline,
         // so each query only gets one fresh runtime to try.
-        const outcome = expireDeadline(deadlineState.current, failed)
-        if (outcome === 'fail') {
+        if (restarted.current === failed) {
           fail('The note search is not responding. Clear the search and try again.')
           return
         }
+        restarted.current = failed
         fail('The note search stopped responding and is restarting.')
         restart()
       }, SEARCH_DEADLINE)
@@ -100,7 +100,7 @@ export function NoteSearch(props: Props) {
     if (props.query.trim()) arm(props.query)
     else {
       disarm()
-      clearDeadlineRestart(deadlineState.current)
+      restarted.current = null
     }
   }, [started, booted, session, props.query, arm, disarm])
   useEffect(() => {
@@ -108,29 +108,11 @@ export function NoteSearch(props: Props) {
     if (props.notes.length || props.query.trim()) setStarted(true)
   }, [props.notes.length, props.query, props.onPending])
   useEffect(() => {
-    if (!started) return
-    let cancelled = false
-    void webRuntime('search').then(
-      (path) => {
-        if (!cancelled) setUri(path)
-      },
-      (cause) => {
-        if (!cancelled) {
-          setStarted(false)
-          fail(String(cause))
-        }
-      }
-    )
-    return () => {
-      cancelled = true
-    }
-  }, [started, fail])
-  useEffect(() => {
     if (booted?.session !== session) return
     const searching = !!props.query.trim()
     if (!searching) {
       disarm()
-      clearDeadlineRestart(deadlineState.current)
+      restarted.current = null
     }
     const request = transport.current.request(props.notes, props.query, props.mode)
     const view = web.current
@@ -150,23 +132,14 @@ export function NoteSearch(props: Props) {
       importantForAccessibility="no-hide-descendants"
       style={{ position: 'absolute', width: 1, height: 1, opacity: 0 }}
     >
-      {uri && (
+      {started && uri && (
         <WebView<object>
           key={session}
           ref={web}
-          source={{ uri }}
-          originWhitelist={['file://*']}
-          allowFileAccess
-          javaScriptEnabled
-          domStorageEnabled={false}
-          setSupportMultipleWindows={false}
-          onShouldStartLoadWithRequest={(request) =>
-            request.url === uri || request.url === 'about:blank'
-          }
+          {...runtimeSourceProps(uri, false)}
           onError={() => {
             setBooted(null)
             setStarted(false)
-            setUri(null)
             fail('The note search could not load.')
           }}
           onRenderProcessGone={() => {
@@ -175,7 +148,8 @@ export function NoteSearch(props: Props) {
           }}
           onMessage={(event) => {
             try {
-              const message = JSON.parse(event.nativeEvent.data)
+              const message = searchMessage(event.nativeEvent.data)
+              if (!message) return
               if (message.type === 'boot') {
                 disarm()
                 transport.current = new SearchTransport()
@@ -185,11 +159,10 @@ export function NoteSearch(props: Props) {
                   fail(String(message.message))
               } else if (message.type === 'results' && message.id === sequence.current) {
                 disarm()
-                clearDeadlineRestart(deadlineState.current)
-                if (!Array.isArray(message.results)) throw new Error('Invalid search results')
+                restarted.current = null
                 const notes = new Map(latest.current.notes.map((note) => [note.path, note]))
                 const results: SearchResult[] = []
-                for (const hit of message.results as SearchHit[]) {
+                for (const hit of message.results) {
                   const note = notes.get(hit.path)
                   if (note) results.push({ note, line: hit.line, snippet: hit.snippet })
                 }
@@ -201,6 +174,7 @@ export function NoteSearch(props: Props) {
                 latest.current.onResults(results)
               }
             } catch {
+              restarted.current = null
               fail('The note search sent an invalid response.')
             }
           }}

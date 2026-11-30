@@ -33,7 +33,7 @@ export type Row = {
   delta: string
 }
 
-export type Comparison = {
+type Comparison = {
   status: 'ok' | 'warn' | 'fail' | 'pending'
   rows: Row[]
   note: string

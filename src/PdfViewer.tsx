@@ -1,50 +1,25 @@
 import * as FileSystem from 'expo-file-system/legacy'
 import { useEffect, useRef, useState } from 'react'
 import {
-  AccessibilityInfo,
   Alert,
   Animated,
   Easing,
   Linking,
   type StyleProp,
-  StyleSheet,
-  Text,
   View,
   type ViewStyle,
 } from 'react-native'
-import { Circle, Path, Svg } from 'react-native-svg'
 import { WebView } from 'react-native-webview'
 import { hexToHsl, hslToHex, rgba } from './color'
-import { inlineJson } from './editor/document'
-import { ReportIssue } from './ReportIssue'
+import { LoadingOverlay, useLoadingHeadline } from './pdf-loading-overlay'
 import { useTheme } from './theme'
-import { afterPaint, webRuntime } from './web-runtime'
+import { inlineJson } from './web-page'
+import { afterPaint, runtimeSourceProps, webRuntime } from './web-runtime'
 import { useWebViewForegroundReload } from './webview-resume'
 
 const SPINNER_DELAY = 120
-const MESSAGE_DELAY = 5000
 const REPORT_DELAY = 10_000
 const SPIN_MS = 900
-// The headline squashes to a line and grows back one letter at a time. Each
-// letter of the new line uses MORPH_SPAN of the morph, and the last one starts
-// MORPH_LAG after the first, so the two add up to the whole value.
-const MORPH_OUT_MS = 150
-const MORPH_IN_MS = 320
-const MORPH_SPAN = 0.6
-const MORPH_LAG = 0.4
-const LOADING_MESSAGES = [
-  'Getting ready…',
-  'Removing a Typo…',
-  'Warming up…',
-  'Setting the type…',
-  'Compiling…',
-  'Laying out pages…',
-  'Measuring margins…',
-  'Checking lines…',
-  'Adding some polish…',
-  'Almost there…',
-]
-const SLOW_MESSAGE = 'Still compiling…'
 const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:'])
 
 function selectionColor(accent: string, dark: boolean): string {
@@ -75,17 +50,11 @@ export default function PdfViewer(props: Props) {
   const [displayed, setDisplayed] = useState<string | null>(null)
   const [session, setSession] = useState(0)
   const [waiting, setWaiting] = useState(false)
-  const [message, setMessage] = useState(0)
-  const [shown, setShown] = useState(LOADING_MESSAGES[0])
   const [elapsed, setElapsed] = useState(0)
   const [trouble, setTrouble] = useState(false)
   const spin = useRef(new Animated.Value(0)).current
   const fade = useRef(new Animated.Value(0)).current
   const shade = useRef(new Animated.Value(1)).current
-  const morph = useRef(new Animated.Value(1)).current
-  const growing = useRef(false)
-  // Animated.timing has no reduce-motion switch of its own.
-  const reducedMotion = useRef(false)
   const requested = useRef<string | null>(null)
   const theme = inlineJson({
     background: palette.crust,
@@ -97,6 +66,7 @@ export default function PdfViewer(props: Props) {
   const source = props.source?.uri ?? null
   const showing = !!source && displayed === source
   const loading = !showing && waiting
+  const { chars, morph, reducedMotion } = useLoadingHeadline(loading, trouble)
 
   useEffect(() => {
     let canceled = false
@@ -144,28 +114,15 @@ export default function PdfViewer(props: Props) {
 
   useEffect(() => {
     if (!loading) return
-    morph.stopAnimation()
-    morph.setValue(1)
-    growing.current = false
-    setShown(LOADING_MESSAGES[0])
-    setMessage(0)
     setElapsed(0)
     setTrouble(false)
     const tick = setInterval(() => setElapsed((seconds) => seconds + 1), 1000)
-    const rotation = setInterval(
-      () => setMessage((index) => (index + 1) % LOADING_MESSAGES.length),
-      MESSAGE_DELAY
-    )
-    const report = setTimeout(() => {
-      clearInterval(rotation)
-      setTrouble(true)
-    }, REPORT_DELAY)
+    const report = setTimeout(() => setTrouble(true), REPORT_DELAY)
     return () => {
       clearInterval(tick)
-      clearInterval(rotation)
       clearTimeout(report)
     }
-  }, [loading, morph])
+  }, [loading])
 
   useEffect(() => {
     if (!loading) return
@@ -181,20 +138,6 @@ export default function PdfViewer(props: Props) {
     loop.start()
     return () => loop.stop()
   }, [loading, spin])
-
-  useEffect(() => {
-    let alive = true
-    void AccessibilityInfo.isReduceMotionEnabled().then((on) => {
-      if (alive) reducedMotion.current = on
-    })
-    const subscription = AccessibilityInfo.addEventListener('reduceMotionChanged', (on) => {
-      reducedMotion.current = on
-    })
-    return () => {
-      alive = false
-      subscription.remove()
-    }
-  }, [])
 
   useEffect(() => {
     if (!trouble) {
@@ -213,53 +156,7 @@ export default function PdfViewer(props: Props) {
       duration: showing && !reducedMotion.current ? 180 : 0,
       useNativeDriver: true,
     }).start()
-  }, [shade, showing])
-
-  // The headline swaps every few seconds while compiling: the old line squashes
-  // flat, the text swaps, and the new line grows back letter by letter.
-  const headlineText = trouble ? SLOW_MESSAGE : LOADING_MESSAGES[message]
-  const squashing = shown !== headlineText
-  const wave = shown.length > 1 ? MORPH_LAG / (shown.length - 1) : 0
-  const chars = Array.from(shown, (char, index) => ({
-    slot: index,
-    char,
-    from: squashing ? 0 : index * wave,
-    span: squashing ? 1 : MORPH_SPAN,
-  }))
-  useEffect(() => {
-    if (shown !== headlineText) {
-      if (reducedMotion.current) {
-        growing.current = false
-        morph.stopAnimation()
-        morph.setValue(1)
-        setShown(headlineText)
-        return
-      }
-      growing.current = true
-      Animated.timing(morph, {
-        toValue: 0,
-        duration: MORPH_OUT_MS,
-        easing: Easing.in(Easing.cubic),
-        useNativeDriver: true,
-      }).start(({ finished }) => {
-        if (finished) setShown(headlineText)
-      })
-      return
-    }
-    // The grow waits for the new letters, so it never animates the old line.
-    if (!growing.current) return
-    growing.current = false
-    if (reducedMotion.current) {
-      morph.setValue(1)
-      return
-    }
-    Animated.timing(morph, {
-      toValue: 1,
-      duration: MORPH_IN_MS,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: true,
-    }).start()
-  }, [headlineText, morph, shown])
+  }, [shade, showing, reducedMotion])
 
   useEffect(() => {
     if (!ready || !source || showing) return
@@ -290,20 +187,11 @@ export default function PdfViewer(props: Props) {
         <WebView<object>
           key={session}
           ref={web}
-          source={{ uri }}
+          {...runtimeSourceProps(uri)}
           style={{ flex: 1, backgroundColor: palette.crust, opacity: source && !showing ? 0 : 1 }}
-          originWhitelist={['file://*']}
-          allowFileAccess
-          allowFileAccessFromFileURLs
           allowingReadAccessToURL={FileSystem.cacheDirectory ?? undefined}
-          javaScriptEnabled
           setBuiltInZoomControls={false}
           setDisplayZoomControls={false}
-          domStorageEnabled={false}
-          setSupportMultipleWindows={false}
-          onShouldStartLoadWithRequest={(request) =>
-            request.url === uri || request.url === 'about:blank'
-          }
           onLoadStart={() => {
             setReady(false)
           }}
@@ -341,144 +229,18 @@ export default function PdfViewer(props: Props) {
           }}
         />
       )}
-      <Animated.View
-        pointerEvents="none"
-        style={[s.loading, { backgroundColor: palette.crust, opacity: shade }]}
+      <LoadingOverlay
+        colors={colors}
+        palette={palette}
+        loading={loading}
+        trouble={trouble}
+        elapsed={elapsed}
+        spin={spin}
+        fade={fade}
+        shade={shade}
+        morph={morph}
+        chars={chars}
       />
-      {loading && (
-        <View style={[s.loading, { backgroundColor: palette.crust }]}>
-          <View
-            accessible
-            accessibilityRole="progressbar"
-            accessibilityLabel="Compiling the PDF"
-            style={s.status}
-          >
-            <Animated.View
-              style={{
-                transform: [
-                  {
-                    rotate: spin.interpolate({
-                      inputRange: [0, 1],
-                      outputRange: ['0deg', '360deg'],
-                    }),
-                  },
-                ],
-              }}
-            >
-              <Svg width={56} height={56} viewBox="0 0 30 30">
-                <Circle cx={15} cy={15} r={11} fill="none" stroke={colors.line} strokeWidth={3} />
-                <Path
-                  d="M15 4a11 11 0 0 1 11 11"
-                  fill="none"
-                  stroke={colors.accent}
-                  strokeWidth={3}
-                  strokeLinecap="round"
-                />
-              </Svg>
-            </Animated.View>
-            <View style={s.headlineRow}>
-              {chars.map(({ slot, char, from, span }) => {
-                const range = [from, from + span]
-                return (
-                  <Animated.Text
-                    key={slot}
-                    style={[
-                      s.headline,
-                      { color: colors.ink },
-                      {
-                        opacity: morph.interpolate({
-                          inputRange: range,
-                          outputRange: [0, 1],
-                          extrapolate: 'clamp',
-                        }),
-                        transform: [
-                          {
-                            scaleY: morph.interpolate({
-                              inputRange: range,
-                              outputRange: [0.08, 1],
-                              extrapolate: 'clamp',
-                            }),
-                          },
-                          {
-                            scaleX: morph.interpolate({
-                              inputRange: range,
-                              outputRange: [1.35, 1],
-                              extrapolate: 'clamp',
-                            }),
-                          },
-                        ],
-                      },
-                    ]}
-                  >
-                    {char}
-                  </Animated.Text>
-                )
-              })}
-            </View>
-            {elapsed > 0 && (
-              <Text style={[s.seconds, { color: colors.muted }]}>
-                {`${elapsed} ${elapsed === 1 ? 'second' : 'seconds'} so far`}
-              </Text>
-            )}
-          </View>
-          {trouble && (
-            <Animated.View style={[s.reportShell, { opacity: fade }]}>
-              <View style={[s.report, { backgroundColor: palette.mantle }]}>
-                <View style={[s.reportLine, { backgroundColor: colors.line }]} />
-                <ReportIssue />
-              </View>
-            </Animated.View>
-          )}
-        </View>
-      )}
     </View>
   )
 }
-
-const s = StyleSheet.create({
-  loading: {
-    position: 'absolute',
-    top: 0,
-    right: 0,
-    bottom: 0,
-    left: 0,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
-  status: {
-    alignItems: 'center',
-    paddingHorizontal: 36,
-  },
-  headlineRow: {
-    marginTop: 22,
-    flexDirection: 'row',
-    // Large system text wraps the line instead of running past the screen.
-    flexWrap: 'wrap',
-    justifyContent: 'center',
-  },
-  headline: {
-    fontFamily: 'DMSans_600SemiBold',
-    fontSize: 24,
-    letterSpacing: -0.5,
-  },
-  seconds: {
-    marginTop: 4,
-    fontFamily: 'DMSans_400Regular',
-    fontSize: 14,
-  },
-  reportShell: {
-    position: 'absolute',
-    left: 20,
-    right: 20,
-    // Clears the content fade above the dock, which is painted over this area.
-    bottom: 48,
-  },
-  report: {
-    borderRadius: 24,
-    overflow: 'hidden',
-  },
-  reportLine: {
-    height: 1,
-    marginHorizontal: 16,
-  },
-})

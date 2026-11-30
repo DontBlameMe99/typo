@@ -18,6 +18,7 @@ import {
   wait,
   waitForApp,
   waitForBoot,
+  waitForText,
 } from './android'
 import { parseArgs } from './args'
 
@@ -111,20 +112,12 @@ if (!allowed)
 // vault is scanned. The picker itself only lists file names, so the preview
 // proves the app is back with the folder open. A folder chip or caption in the
 // app chrome cannot stand in for this, since it moves with the layout.
-const granted = Date.now() + 60_000
-while (Date.now() < granted && !(await hasText('Paragraph 0 of note'))) await wait(1000)
-if (!(await hasText('Paragraph 0 of note')))
-  throw new Error(`the app never opened the picked folder\nlast screen: ${await screenSummary()}`)
+await waitForText('Paragraph 0 of note', 60_000, 'the app never opened the picked folder')
 
 // The first launch indexes the vault in the background. Wait for a row to
 // appear, then give the library index time to reach the cache the next launch
 // reads instead of rescanning.
-const deadline = Date.now() + 180_000
-while (Date.now() < deadline && !(await hasText(FIXTURE))) await wait(1000)
-if (!(await hasText(FIXTURE)))
-  throw new Error(
-    `the fixture vault never appeared in the library\nlast screen: ${await screenSummary()}`
-  )
+await waitForText(FIXTURE, 180_000, 'the fixture vault never appeared in the library')
 await wait(4000)
 await adb('shell', 'am', 'force-stop', packageName)
 console.info(`startup-seed: ${NOTES} fixture notes are indexed at /sdcard/${FOLDER}.`)

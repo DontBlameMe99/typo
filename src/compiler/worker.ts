@@ -1,4 +1,4 @@
-import { fromBase64, toBase64 } from '../editor/local'
+import { fromBase64, toBase64 } from '../web-page'
 import { createCompiler, initializeCompiler } from './engine'
 import { type CompileRequest, isFontFile, packageKey, vaultPath } from './protocol'
 

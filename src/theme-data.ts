@@ -18,9 +18,9 @@ export type Accent = (typeof accentNames)[number]
 export const flavorNames = ['latte', 'frappe', 'macchiato', 'mocha'] as const
 export type Flavor = (typeof flavorNames)[number]
 export const lightFlavorNames = ['latte'] as const
-export type LightFlavor = (typeof lightFlavorNames)[number]
+type LightFlavor = (typeof lightFlavorNames)[number]
 export const darkFlavorNames = ['frappe', 'macchiato', 'mocha'] as const
-export type DarkFlavor = (typeof darkFlavorNames)[number]
+type DarkFlavor = (typeof darkFlavorNames)[number]
 export type AppearanceMode = 'system' | 'light' | 'dark'
 export type ThemeSettings = {
   mode: AppearanceMode
@@ -182,7 +182,7 @@ function normalizeDarkFlavor(value: unknown): DarkFlavor {
 
 const customAccentPattern = /^#[0-9a-fA-F]{6}$/
 
-export function parseCustomAccent(value: unknown): string | null {
+function parseCustomAccent(value: unknown): string | null {
   return typeof value === 'string' && customAccentPattern.test(value) ? value.toUpperCase() : null
 }
 
@@ -200,7 +200,7 @@ export function parseThemeSettings(value: unknown): ThemeSettings {
   return result
 }
 
-export function accentColor(settings: ThemeSettings, palette: Palette): string {
+function accentColor(settings: ThemeSettings, palette: Palette): string {
   return parseCustomAccent(settings.customAccent) ?? palette[settings.accent]
 }
 

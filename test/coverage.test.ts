@@ -1,10 +1,9 @@
-import { afterAll, expect, test } from 'bun:test'
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { expect, test } from 'bun:test'
+import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
+import { tempDir } from './helpers/temp-dir'
 
-const directory = await mkdtemp(join(tmpdir(), 'typo-coverage-'))
-afterAll(() => rm(directory, { recursive: true, force: true }))
+const directory = await tempDir('typo-coverage-')
 
 const report = (covered: number, valid: number) => `<?xml version="1.0" ?>
 <coverage line-rate="0.9" branch-rate="0" lines-covered="${covered}" lines-valid="${valid}" branches-covered="0" branches-valid="0" complexity="0" version="0.1">

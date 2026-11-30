@@ -18,7 +18,7 @@ import { createNote, readTemplate } from '../vault'
 import { FolderSheet } from './FolderSheet'
 import { errorText, folderName, keyboardBehavior } from './shared'
 import { useStyles } from './styles'
-import { ConfirmDialog, Screen } from './ui'
+import { ConfirmDialog, type Dismiss, inert, Screen } from './ui'
 
 export function NewNote({
   vault,
@@ -57,7 +57,7 @@ export function NewNote({
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
   const alive = useRef(true)
-  const dismiss = useRef<(after?: () => void) => void>(() => {})
+  const dismiss = useRef<Dismiss>(() => {})
   useEffect(() => {
     alive.current = true
     if (initialTemplate !== undefined) {
@@ -120,11 +120,7 @@ export function NewNote({
   return (
     <>
       <Screen onClose={onClose} onRequestClose={close} edge="bottom" dismissRef={dismiss}>
-        <View
-          style={s.screen}
-          accessibilityElementsHidden={pickingFolder || obscured}
-          importantForAccessibility={pickingFolder || obscured ? 'no-hide-descendants' : 'auto'}
-        >
+        <View style={s.screen} {...inert(!pickingFolder && !obscured)}>
           {/* Android does not resize the window for the keyboard, so pad on both
               platforms. The offset is this screen's top safe-area padding. */}
           <KeyboardAvoidingView

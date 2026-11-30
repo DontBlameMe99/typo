@@ -1,4 +1,4 @@
-export type FindSelection = { start: number; end: number }
+type FindSelection = { start: number; end: number }
 
 export function findMatches(source: string, query: string): number[] {
   if (!query) return []

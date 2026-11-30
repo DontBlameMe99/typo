@@ -16,7 +16,6 @@ import {
   Keyboard,
   KeyboardAvoidingView,
   Pressable,
-  ScrollView,
   Text,
   type TextInput,
   View,
@@ -48,29 +47,34 @@ import type { Note, SearchMode, SearchResult, Vault } from '../types'
 import { usePdfWorkspace } from '../usePdfWorkspace'
 import { VaultSetup } from '../VaultSetup'
 import {
-  moveFolderToFolder,
   moveNoteToFolder,
   type NoteFolder,
   pickVault,
   readNote,
   readSavedVaultSync,
+  scanVaultLibrary,
+  type VaultScanProgress,
+} from '../vault'
+import {
+  moveFolderToFolder,
   restoreFolder,
   restoreNote,
-  scanVaultLibrary,
   type TrashedItem,
   type TrashedNote,
   trashFolder,
   trashNote,
-  type VaultScanProgress,
-} from '../vault'
+} from '../vault-trash'
 import { afterPaint, webRuntime } from '../web-runtime'
-import { FolderSheet, SortSheet } from './FolderSheet'
+import { FolderSheet } from './FolderSheet'
 import { buildLibraryViews } from './library-view'
 import { Fade, SwapFaces } from './motion'
 import { NewNote } from './NewNote'
 import { NoteDetail } from './NoteDetail'
-import { FolderChip, LibraryNotice, NoteCard, SearchResultRow, TrashNotice } from './rows'
+import { LibraryNotice, TrashNotice } from './notice'
+import { Onboarding } from './Onboarding'
+import { FolderChip, NoteCard, SearchResultRow } from './rows'
 import { Settings } from './Settings'
+import { SortSheet } from './SortSheet'
 import {
   EMPTY_NOTES,
   errorText,
@@ -89,6 +93,7 @@ import {
 } from './shared'
 import { useStyles } from './styles'
 import { TemplateEditor } from './TemplateEditor'
+import { inert } from './ui'
 
 const MemoNoteDetail = memo(NoteDetail)
 const MemoNoteSearch = memo(NoteSearch)
@@ -136,7 +141,7 @@ export function Library({
 }) {
   const s = useStyles()
   const { top, right, bottom, left } = useSafeAreaInsets()
-  const { colors, palette } = useTheme()
+  const { colors } = useTheme()
   const [launch] = useState(readLaunchLibrary)
   const cachedRows =
     !!launch.index && (launch.index.notes.length > 0 || launch.index.folders.length > 1)
@@ -666,92 +671,95 @@ export function Library({
       previous.includes(path) ? previous.filter((item) => item !== path) : [...previous, path]
     )
   }, [])
-  const moveToTrash = useCallback(
-    (item: MovingItem) => {
-      const target = vaultRef.current
-      if (!target) return
-      stopIndex()
-      setError(null)
-      const enqueue = (
-        task: () => Promise<TrashedNote>,
-        trashed: {
-          noticeId: number
-          path: string
-          favorites: string[]
-          notes: Note[]
-          folders: string[]
-        },
-        moving: MovingItem
-      ) => {
-        let settle: (value: TrashedNote | null) => void = () => {}
-        const result = new Promise<TrashedNote | null>((resolve) => {
-          settle = resolve
-        })
-        setTrashUndo({
-          noticeId: trashed.noticeId,
-          item: moving,
-          favorites: trashed.favorites,
-          notes: trashed.notes,
-          folders: trashed.folders,
-          result,
-        })
-        trashQueue.current = trashQueue.current.then(async () => {
-          try {
-            const stored = await task()
-            settle(stored)
-            if (vaultRef.current?.uri === target.uri) settledTrash.current.push(trashed.path)
-          } catch (cause) {
-            settle(null)
-            // The item is still on disk, so it comes back into the library.
-            if (vaultRef.current?.uri === target.uri) trashing.current.delete(trashed.path)
-            if (!mounted.current || vaultRef.current?.uri !== target.uri) return
-            setTrashNotice((current) => (current?.id === trashed.noticeId ? null : current))
-            setTrashUndo((current) => (current?.noticeId === trashed.noticeId ? null : current))
-            if (trashed.favorites.length > 0) {
-              setFavorites((previous) => [
-                ...previous,
-                ...trashed.favorites.filter((path) => !previous.includes(path)),
-              ])
-            }
-            const failure = errorText(cause)
-            // Read the vault again so the restored item reappears.
-            await index(target, { quiet: true })
-            if (!mounted.current || vaultRef.current?.uri !== target.uri) return
-            setError(failure)
+  const enqueue = useCallback(
+    (
+      target: Vault,
+      task: () => Promise<TrashedNote>,
+      trashed: {
+        noticeId: number
+        path: string
+        favorites: string[]
+        notes: Note[]
+        folders: string[]
+      },
+      moving: MovingItem
+    ) => {
+      let settle: (value: TrashedNote | null) => void = () => {}
+      const result = new Promise<TrashedNote | null>((resolve) => {
+        settle = resolve
+      })
+      setTrashUndo({
+        noticeId: trashed.noticeId,
+        item: moving,
+        favorites: trashed.favorites,
+        notes: trashed.notes,
+        folders: trashed.folders,
+        result,
+      })
+      trashQueue.current = trashQueue.current.then(async () => {
+        try {
+          const stored = await task()
+          settle(stored)
+          if (vaultRef.current?.uri === target.uri) settledTrash.current.push(trashed.path)
+        } catch (cause) {
+          settle(null)
+          // The item is still on disk, so it comes back into the library.
+          if (vaultRef.current?.uri === target.uri) trashing.current.delete(trashed.path)
+          if (!mounted.current || vaultRef.current?.uri !== target.uri) return
+          setTrashNotice((current) => (current?.id === trashed.noticeId ? null : current))
+          setTrashUndo((current) => (current?.noticeId === trashed.noticeId ? null : current))
+          if (trashed.favorites.length > 0) {
+            setFavorites((previous) => [
+              ...previous,
+              ...trashed.favorites.filter((path) => !previous.includes(path)),
+            ])
           }
-        })
-      }
-      if (item.kind === 'folder') {
-        const { entry } = item
-        const prefix = `${entry.path}/`
-        const inside = (path: string) => path === entry.path || path.startsWith(prefix)
-        const removedFavorites = favoritesRef.current.filter(inside)
-        const removedNotes = notesRef.current.filter((note) => inside(note.path))
-        const removedFolders = foldersRef.current.filter(inside)
-        setNotes((previous) => previous.filter((note) => !inside(note.path)))
-        setFolders((previous) => previous.filter((path) => !inside(path)))
-        setFavorites((previous) => previous.filter((path) => !inside(path)))
-        setPrepared((current) => (current && inside(current.note.path) ? null : current))
-        setSelected((current) => (current && inside(current.note.path) ? null : current))
-        if (pendingNote.current && inside(pendingNote.current.note.path)) {
-          pendingNote.current = null
+          const failure = errorText(cause)
+          // Read the vault again so the restored item reappears.
+          await index(target, { quiet: true })
+          if (!mounted.current || vaultRef.current?.uri !== target.uri) return
+          setError(failure)
         }
-        const notice = { id: ++trashNoticeId.current, title: entry.name }
-        setTrashNotice(notice)
-        trashing.current.add(entry.path)
-        enqueue(
-          () => trashFolder(target, entry.path),
-          {
-            noticeId: notice.id,
-            path: entry.path,
-            favorites: removedFavorites,
-            notes: removedNotes,
-            folders: removedFolders,
-          },
-          item
-        )
-        return
+      })
+    },
+    [index]
+  )
+  const trashFolderHere = useCallback(
+    (target: Vault, item: { kind: 'folder'; entry: FolderEntry }) => {
+      const { entry } = item
+      const prefix = `${entry.path}/`
+      const inside = (path: string) => path === entry.path || path.startsWith(prefix)
+      const removedFavorites = favoritesRef.current.filter(inside)
+      const removedNotes = notesRef.current.filter((note) => inside(note.path))
+      const removedFolders = foldersRef.current.filter(inside)
+      setNotes((previous) => previous.filter((note) => !inside(note.path)))
+      setFolders((previous) => previous.filter((path) => !inside(path)))
+      setFavorites((previous) => previous.filter((path) => !inside(path)))
+      setPrepared((current) => (current && inside(current.note.path) ? null : current))
+      setSelected((current) => (current && inside(current.note.path) ? null : current))
+      if (pendingNote.current && inside(pendingNote.current.note.path)) {
+        pendingNote.current = null
       }
+      const notice = { id: ++trashNoticeId.current, title: entry.name }
+      setTrashNotice(notice)
+      trashing.current.add(entry.path)
+      enqueue(
+        target,
+        () => trashFolder(target, entry.path),
+        {
+          noticeId: notice.id,
+          path: entry.path,
+          favorites: removedFavorites,
+          notes: removedNotes,
+          folders: removedFolders,
+        },
+        item
+      )
+    },
+    [enqueue]
+  )
+  const trashNoteHere = useCallback(
+    (target: Vault, item: { kind: 'note'; result: SearchResult }) => {
       const { note } = item.result
       const removedFavorites = favoritesRef.current.filter((path) => path === note.path)
       if (isRootTemplate(note.path)) {
@@ -767,6 +775,7 @@ export function Library({
       setTrashNotice(notice)
       trashing.current.add(note.path)
       enqueue(
+        target,
         () => trashNote(target, note),
         {
           noticeId: notice.id,
@@ -778,7 +787,18 @@ export function Library({
         item
       )
     },
-    [index, stopIndex]
+    [enqueue]
+  )
+  const moveToTrash = useCallback(
+    (item: MovingItem) => {
+      const target = vaultRef.current
+      if (!target) return
+      stopIndex()
+      setError(null)
+      if (item.kind === 'folder') trashFolderHere(target, item)
+      else trashNoteHere(target, item)
+    },
+    [stopIndex, trashFolderHere, trashNoteHere]
   )
   const undoLastTrash = useCallback(() => {
     const pending = trashUndo
@@ -1088,6 +1108,22 @@ export function Library({
     [toggleFavorite]
   )
   const keyExtractor = useCallback((item: LibraryRow) => item.key, [])
+  const resultKey = useCallback((result: SearchResult) => `result:${result.note.uri}`, [])
+  const renderResult = useCallback(
+    ({ item }: { item: SearchResult }) => (
+      <SearchResultRow
+        result={item}
+        query={query}
+        favorite={favoritePaths.has(item.note.path)}
+        vaultName={vault?.name ?? ''}
+        onPress={openResult}
+        onLongPress={startMoveNote}
+        onToggleFavorite={favoriteNoteItem}
+        onTrash={trashNoteItem}
+      />
+    ),
+    [favoriteNoteItem, favoritePaths, openResult, query, startMoveNote, trashNoteItem, vault]
+  )
   const renderLibraryItem = useCallback(
     ({ item }: { item: LibraryRow }) => {
       if (item.kind === 'space') return <View style={{ height: item.height }} />
@@ -1237,9 +1273,7 @@ export function Library({
             paddingLeft: left,
           },
         ]}
-        pointerEvents={libraryInteractive ? 'auto' : 'none'}
-        accessibilityElementsHidden={!libraryInteractive}
-        importantForAccessibility={libraryInteractive ? 'auto' : 'no-hide-descendants'}
+        {...inert(libraryInteractive)}
       >
         {!vault ? (
           <>
@@ -1248,55 +1282,7 @@ export function Library({
                 <ErrorBanner message={error} onDismiss={() => setError(null)} />
               </View>
             )}
-            <ScrollView contentContainerStyle={s.onboarding} keyboardShouldPersistTaps="handled">
-              <View style={s.onboardSpacer}>
-                <View style={s.onboardArt}>
-                  <View style={s.onboardPaper}>
-                    <Text style={[s.onboardCode, { color: colors.accent }]}>
-                      {'== Observations'}
-                    </Text>
-                    <View style={s.onboardCodeGap} />
-                    <Text style={s.onboardCode}>Tide in early today.</Text>
-                    <Text style={s.onboardCode}>Light on the water.</Text>
-                    <View style={s.onboardCodeGap} />
-                    <Text style={[s.onboardCode, { color: palette.yellow }]}>
-                      {'$n -> infinity$'}
-                    </Text>
-                    <View style={s.onboardCodeGap} />
-                    <Text style={[s.onboardCode, { color: palette.blue }]}>
-                      {'#align(center)['}
-                    </Text>
-                    <Text style={[s.onboardCode, s.onboardCodeIndent]}>Still here.</Text>
-                    <Text style={[s.onboardCode, { color: palette.blue }]}>{']'}</Text>
-                    <Text style={[s.onboardCode, { color: palette.overlay2 }]}>
-                      {'// begin here'}
-                    </Text>
-                  </View>
-                  <View style={s.onboardPen}>
-                    <Icon name="edit" size={25} color={colors.onAccent} />
-                  </View>
-                </View>
-              </View>
-              <Text style={s.onboardTitle}>{'Good things start\nwith a little note.'}</Text>
-              <Text style={s.onboardBody}>
-                Pick a folder to keep your notes in. They stay as plain .typ files you can open
-                anywhere.
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Open a folder"
-                disabled={picking}
-                onPress={() => void chooseVault()}
-                style={({ pressed }) => [
-                  s.onboardButton,
-                  pressed && s.pressed,
-                  picking && s.disabled,
-                ]}
-              >
-                <Icon name="folderOpen" size={22} color={colors.onAccent} />
-                <Text style={s.onboardButtonText}>Open a folder</Text>
-              </Pressable>
-            </ScrollView>
+            <Onboarding picking={picking} onOpen={() => void chooseVault()} />
           </>
         ) : !setup || setupDone ? (
           <>
@@ -1314,22 +1300,11 @@ export function Library({
                   <FlatList
                     style={s.flex}
                     data={results}
-                    keyExtractor={(result) => `result:${result.note.uri}`}
+                    keyExtractor={resultKey}
                     keyboardShouldPersistTaps="handled"
                     keyboardDismissMode="on-drag"
                     contentContainerStyle={[s.searchList, results.length === 0 && s.emptyList]}
-                    renderItem={({ item }) => (
-                      <SearchResultRow
-                        result={item}
-                        query={query}
-                        favorite={favoritePaths.has(item.note.path)}
-                        vaultName={vault.name}
-                        onPress={openResult}
-                        onLongPress={startMoveNote}
-                        onToggleFavorite={favoriteNoteItem}
-                        onTrash={trashNoteItem}
-                      />
-                    )}
+                    renderItem={renderResult}
                     ListEmptyComponent={
                       searchBusy ? (
                         <View style={s.empty}>
@@ -1355,90 +1330,86 @@ export function Library({
                 </View>
               ) : (
                 <View style={s.flex}>
-                  {folderViews.map((view, index) => (
-                    <Reanimated.View
-                      key={`folder:${view.path}`}
-                      entering={view.path === '' ? undefined : folderIn}
-                      exiting={view.path === '' ? undefined : folderOut}
-                      style={
-                        index === folderViews.length - 1 ? [s.flex, s.listLayer] : s.hiddenList
-                      }
-                      pointerEvents={view.current ? 'auto' : 'none'}
-                      accessibilityElementsHidden={!view.current}
-                      importantForAccessibility={view.current ? 'auto' : 'no-hide-descendants'}
-                    >
-                      <FlatList
-                        style={s.flex}
-                        bounces={false}
-                        alwaysBounceVertical={false}
-                        overScrollMode="never"
-                        initialNumToRender={12}
-                        maxToRenderPerBatch={16}
-                        updateCellsBatchingPeriod={16}
-                        windowSize={5}
-                        data={view.rows}
-                        getItemLayout={view.getItemLayout}
-                        keyExtractor={keyExtractor}
-                        keyboardShouldPersistTaps="handled"
-                        keyboardDismissMode="on-drag"
-                        contentContainerStyle={[s.list, view.empty && s.emptyList]}
-                        renderItem={renderLibraryItem}
-                        ListHeaderComponent={
-                          view.path ? (
-                            <Pressable
-                              accessibilityRole="button"
-                              accessibilityLabel={`Up to ${
-                                parentFolder(view.path) === ''
-                                  ? vault.name
-                                  : folderName(parentFolder(view.path))
-                              }`}
-                              onPress={() => goToFolder(parentFolder(view.path))}
-                              style={({ pressed }) => [s.parentRow, pressed && s.pressed]}
-                            >
-                              <Icon name="arrowLeft" size={18} color={colors.muted} />
-                              <Text numberOfLines={1} style={s.parentName}>
-                                {parentFolder(view.path) === ''
-                                  ? vault.name
-                                  : folderName(parentFolder(view.path))}
-                              </Text>
-                            </Pressable>
-                          ) : undefined
+                  {folderViews.map((view, index) => {
+                    const parent = parentFolder(view.path)
+                    const parentLabel = parent === '' ? vault.name : folderName(parent)
+                    return (
+                      <Reanimated.View
+                        key={`folder:${view.path}`}
+                        entering={view.path === '' ? undefined : folderIn}
+                        exiting={view.path === '' ? undefined : folderOut}
+                        style={
+                          index === folderViews.length - 1 ? [s.flex, s.listLayer] : s.hiddenList
                         }
-                        ListEmptyComponent={
-                          view.empty && startupReady && !scanning ? (
-                            <View style={s.empty}>
-                              <View style={s.emptyIcon}>
-                                <Icon
-                                  name={view.path ? 'folderOpen' : 'file'}
-                                  size={32}
-                                  color={view.path ? colors.accent : colors.ink}
-                                />
-                              </View>
-                              <Text style={s.emptyTitle}>
-                                {view.path ? 'This folder is empty.' : 'A fresh page awaits.'}
-                              </Text>
-                              {view.path ? null : (
-                                <Text style={s.emptyBody}>
-                                  Create your first note, or add .typ files to this folder. They’ll
-                                  feel right at home.
-                                </Text>
-                              )}
+                        {...inert(view.current)}
+                      >
+                        <FlatList
+                          style={s.flex}
+                          bounces={false}
+                          alwaysBounceVertical={false}
+                          overScrollMode="never"
+                          initialNumToRender={12}
+                          maxToRenderPerBatch={16}
+                          updateCellsBatchingPeriod={16}
+                          windowSize={5}
+                          data={view.rows}
+                          getItemLayout={view.getItemLayout}
+                          keyExtractor={keyExtractor}
+                          keyboardShouldPersistTaps="handled"
+                          keyboardDismissMode="on-drag"
+                          contentContainerStyle={[s.list, view.empty && s.emptyList]}
+                          renderItem={renderLibraryItem}
+                          ListHeaderComponent={
+                            view.path ? (
                               <Pressable
                                 accessibilityRole="button"
-                                onPress={openCreate}
-                                style={({ pressed }) => [s.emptyButton, pressed && s.pressed]}
+                                accessibilityLabel={`Up to ${parentLabel}`}
+                                onPress={() => goToFolder(parent)}
+                                style={({ pressed }) => [s.parentRow, pressed && s.pressed]}
                               >
-                                <Icon name="plus" size={20} color={colors.onAccent} />
-                                <Text style={s.emptyButtonText}>
-                                  {view.path ? 'Write a note here' : 'Write your first note'}
+                                <Icon name="arrowLeft" size={18} color={colors.muted} />
+                                <Text numberOfLines={1} style={s.parentName}>
+                                  {parentLabel}
                                 </Text>
                               </Pressable>
-                            </View>
-                          ) : undefined
-                        }
-                      />
-                    </Reanimated.View>
-                  ))}
+                            ) : undefined
+                          }
+                          ListEmptyComponent={
+                            view.empty && startupReady && !scanning ? (
+                              <View style={s.empty}>
+                                <View style={s.emptyIcon}>
+                                  <Icon
+                                    name={view.path ? 'folderOpen' : 'file'}
+                                    size={32}
+                                    color={view.path ? colors.accent : colors.ink}
+                                  />
+                                </View>
+                                <Text style={s.emptyTitle}>
+                                  {view.path ? 'This folder is empty.' : 'A fresh page awaits.'}
+                                </Text>
+                                {view.path ? null : (
+                                  <Text style={s.emptyBody}>
+                                    Create your first note, or add .typ files to this folder.
+                                    They’ll feel right at home.
+                                  </Text>
+                                )}
+                                <Pressable
+                                  accessibilityRole="button"
+                                  onPress={openCreate}
+                                  style={({ pressed }) => [s.emptyButton, pressed && s.pressed]}
+                                >
+                                  <Icon name="plus" size={20} color={colors.onAccent} />
+                                  <Text style={s.emptyButtonText}>
+                                    {view.path ? 'Write a note here' : 'Write your first note'}
+                                  </Text>
+                                </Pressable>
+                              </View>
+                            ) : undefined
+                          }
+                        />
+                      </Reanimated.View>
+                    )
+                  })}
                 </View>
               )}
               <View style={s.listFade}>
@@ -1624,9 +1595,7 @@ export function Library({
           mode="move"
           counts={noteCounts}
           itemName={
-            moving.kind === 'note'
-              ? moving.result.note.path.slice(moving.result.note.path.lastIndexOf('/') + 1)
-              : moving.entry.name
+            moving.kind === 'note' ? folderName(moving.result.note.path) : moving.entry.name
           }
           itemIcon={moving.kind === 'note' ? 'file' : 'folder'}
           busyLabel="Moving…"

@@ -1,5 +1,6 @@
 import { File } from 'expo-file-system'
 import * as FileSystem from 'expo-file-system/legacy'
+import { writeJsonAtomically } from './atomic-file'
 
 export type QuickAppendTarget = {
   vaultUri: string
@@ -47,9 +48,7 @@ export function readQuickAppendTarget(): QuickAppendTarget | null {
 
 export async function storeQuickAppendTarget(target: QuickAppendTarget): Promise<void> {
   const next = validate(target)
-  const pending = new File(`${configPath()}.writing`)
-  await pending.write(JSON.stringify(next))
-  await pending.move(new File(configPath()), { overwrite: true })
+  await writeJsonAtomically(configPath(), JSON.stringify(next))
 }
 
 export async function clearQuickAppendTarget(): Promise<void> {

@@ -24,12 +24,13 @@ import { SourceEditor, type SourceEditorHandle } from '../SourceEditor'
 import { useTheme } from '../theme'
 import type { Note } from '../types'
 import { useAutoPdf } from '../useAutoPdf'
-import { preparePdf, prepareSource, saveNote } from '../vault'
+import { prepareSource, saveNote } from '../vault'
+import { preparePdf } from '../vault-pdf'
 import { findFirst, findMatches, initialFindSelection } from './find'
 import { Fade, IconFade, PillTabs, SLIDE_TIMING, Ticker, timing } from './motion'
-import { errorText, keyboardBehavior } from './shared'
+import { errorText, keyboardBehavior, useAlive } from './shared'
 import { useStyles } from './styles'
-import { Action, IconButton, Screen } from './ui'
+import { Action, type Dismiss, IconButton, inert, Screen } from './ui'
 
 const NOTE_MODE_OPTIONS = [
   { value: 'source', label: 'Source' },
@@ -109,7 +110,7 @@ export function NoteDetail({
   const [pdfError, setPdfError] = useState<string | null>(null)
   const [editing, setEditing] = useState(false)
   const shareEpoch = useRef(0)
-  const alive = useRef(true)
+  const alive = useAlive()
   const editor = useRef<SourceEditorHandle>(null)
   const pendingSave = useRef<ReturnType<typeof setTimeout> | null>(null)
   const writing = useRef<Promise<string | null> | null>(null)
@@ -117,7 +118,7 @@ export function NoteDetail({
   // The bar carries no title, so the note is named for screen readers once per
   // open rather than on every title-changing autosave.
   const announced = useRef<string | null>(null)
-  const dismiss = useRef<(after?: () => void) => void>(() => {})
+  const dismiss = useRef<Dismiss>(() => {})
   const editState = useRef({ documentId, source, savedNote, active, opening })
   editState.current = { documentId, source, savedNote, active, opening }
   useLayoutEffect(() => {
@@ -150,12 +151,6 @@ export function NoteDetail({
   const matches = useMemo(() => findMatches(source, find), [source, find])
   const matchCount = matches.length
   const matchCurrent = matchCount ? Math.min(matchIndex + 1, matchCount) : 0
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
   useEffect(() => {
     const current = editState.current
     if (current.documentId !== documentId || current.source !== current.savedNote.source) return
@@ -357,22 +352,7 @@ export function NoteDetail({
   // file in the popup, so pass them through with their path.
   const editorIssues = useMemo(
     () =>
-      issues.map((issue) =>
-        issue.path === savedNote.path
-          ? {
-              line: issue.line,
-              column: issue.column,
-              severity: issue.severity,
-              message: issue.message,
-            }
-          : {
-              line: issue.line,
-              column: issue.column,
-              severity: issue.severity,
-              message: issue.message,
-              path: issue.path,
-            }
-      ),
+      issues.map(({ path, ...issue }) => (path === savedNote.path ? issue : { ...issue, path })),
     [issues, savedNote.path]
   )
   const revealIndex = Math.max(
@@ -442,12 +422,7 @@ export function NoteDetail({
             style={[s.flex, s.contentClip]}
             onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}
           >
-            <Reanimated.View
-              style={[s.flex, sourceSlide]}
-              pointerEvents={mode === 'source' ? 'auto' : 'none'}
-              accessibilityElementsHidden={mode !== 'source'}
-              importantForAccessibility={mode === 'source' ? 'auto' : 'no-hide-descendants'}
-            >
+            <Reanimated.View style={[s.flex, sourceSlide]} {...inert(mode === 'source')}>
               {isRootTemplate(savedNote.path) && (
                 <TemplateHint
                   onInsert={(placeholder) => editor.current?.insert(placeholder)}
@@ -479,9 +454,7 @@ export function NoteDetail({
             </Reanimated.View>
             <Reanimated.View
               style={[StyleSheet.absoluteFill, pdfSlide, { opacity: contentWidth ? 1 : 0 }]}
-              pointerEvents={mode === 'pdf' ? 'auto' : 'none'}
-              accessibilityElementsHidden={mode !== 'pdf'}
-              importantForAccessibility={mode === 'pdf' ? 'auto' : 'no-hide-descendants'}
+              {...inert(mode === 'pdf')}
             >
               {pdfError && (
                 <View style={s.errorInset}>
@@ -549,9 +522,7 @@ export function NoteDetail({
                 <Reanimated.View style={[s.noteBarTrack, barTrackStyle]}>
                   <View
                     style={[s.noteBarPanel, { width: barArea || '100%' }]}
-                    pointerEvents={findOpen ? 'none' : 'auto'}
-                    accessibilityElementsHidden={findOpen}
-                    importantForAccessibility={findOpen ? 'no-hide-descendants' : 'auto'}
+                    {...inert(!findOpen)}
                   >
                     <PillTabs
                       options={NOTE_MODE_OPTIONS}
@@ -604,12 +575,7 @@ export function NoteDetail({
                       <Icon name="share" size={22} color={colors.ink} />
                     </Pressable>
                   </View>
-                  <View
-                    style={[s.noteBarPanel, { width: barArea || '100%' }]}
-                    pointerEvents={findOpen ? 'auto' : 'none'}
-                    accessibilityElementsHidden={!findOpen}
-                    importantForAccessibility={findOpen ? 'auto' : 'no-hide-descendants'}
-                  >
+                  <View style={[s.noteBarPanel, { width: barArea || '100%' }]} {...inert(findOpen)}>
                     <View style={s.findDock}>
                       <Icon name="search" size={20} color={colors.accent} />
                       <TextInput

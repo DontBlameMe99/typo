@@ -9,7 +9,7 @@ import {
   useRef,
   useState,
 } from 'react'
-import type { StyleProp, ViewStyle } from 'react-native'
+import type { StyleProp, TextStyle, ViewStyle } from 'react-native'
 import {
   BackHandler,
   Keyboard,
@@ -55,6 +55,17 @@ const backEdgeStyle = {
   zIndex: 10,
 }
 
+export type Dismiss = (after?: () => void) => void
+
+// Content behind an overlay takes no touches and leaves the accessibility tree.
+export function inert(active: boolean) {
+  return {
+    pointerEvents: active ? 'auto' : 'none',
+    accessibilityElementsHidden: !active,
+    importantForAccessibility: active ? 'auto' : 'no-hide-descendants',
+  } as const
+}
+
 export function IconButton({
   name,
   label,
@@ -79,6 +90,69 @@ export function IconButton({
     </Pressable>
   )
 }
+
+export function SheetRow({
+  icon,
+  iconColor,
+  title,
+  titleStyle,
+  detail,
+  trailingIcon,
+  trailingSize = 18,
+  trailing,
+  onPress,
+  accessibilityRole = 'button',
+  accessibilityLabel,
+  disabled = false,
+  style,
+}: {
+  icon?: IconName
+  iconColor?: string
+  title: React.ReactNode
+  titleStyle?: StyleProp<TextStyle>
+  detail?: string
+  trailingIcon?: IconName
+  trailingSize?: number
+  trailing?: React.ReactNode
+  onPress?: () => void
+  accessibilityRole?: 'button' | 'link'
+  accessibilityLabel?: string
+  disabled?: boolean
+  style?: StyleProp<ViewStyle>
+}) {
+  const s = useStyles()
+  const { colors } = useTheme()
+  const content = (
+    <>
+      {icon ? <Icon name={icon} size={20} color={iconColor ?? colors.muted} /> : null}
+      <View style={s.sheetRowText}>
+        <Text style={[s.sheetRowTitle, titleStyle]}>{title}</Text>
+        {detail ? (
+          <Text numberOfLines={1} style={s.sheetRowPath}>
+            {detail}
+          </Text>
+        ) : null}
+      </View>
+      {trailing ??
+        (trailingIcon ? (
+          <Icon name={trailingIcon} size={trailingSize} color={colors.muted} />
+        ) : null)}
+    </>
+  )
+  if (!onPress) return <View style={[s.sheetRow, s.settingsRow, style]}>{content}</View>
+  return (
+    <Pressable
+      accessibilityRole={accessibilityRole}
+      accessibilityLabel={accessibilityLabel}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [s.sheetRow, s.settingsRow, pressed && s.rowPressed, style]}
+    >
+      {content}
+    </Pressable>
+  )
+}
+
 export function Action({
   label,
   onPress,
@@ -129,7 +203,7 @@ export function Screen({
   swipeBack?: boolean
   dismissOnSwipe?: boolean
   insets?: boolean
-  dismissRef?: React.MutableRefObject<(after?: () => void) => void>
+  dismissRef?: React.MutableRefObject<Dismiss>
   children: React.ReactNode
 }) {
   const { top, right, bottom, left } = useSafeAreaInsets()
@@ -304,10 +378,8 @@ export function Screen({
   return (
     <Reanimated.View
       style={[StyleSheet.absoluteFill, { zIndex: present ? 2 : 0, elevation: present ? 4 : 0 }]}
-      pointerEvents={interactive ? 'auto' : 'none'}
+      {...inert(interactive)}
       accessibilityViewIsModal={interactive}
-      accessibilityElementsHidden={!interactive}
-      importantForAccessibility={interactive ? 'auto' : 'no-hide-descendants'}
     >
       <Reanimated.View
         style={[
@@ -351,7 +423,7 @@ export function BottomSheet({
   onClose: () => void
   onRequestClose?: () => boolean
   busy?: boolean
-  dismissRef?: React.MutableRefObject<(after?: () => void) => void>
+  dismissRef?: React.MutableRefObject<Dismiss>
   cardHeight?: number
   cardStyle?: StyleProp<ViewStyle>
   children: React.ReactNode

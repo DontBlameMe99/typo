@@ -1,22 +1,14 @@
 import type * as React from 'react'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  AppState,
-  Keyboard,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { KeyboardAvoidingView, ScrollView, TextInput, View } from 'react-native'
 import { ErrorBanner } from './ErrorBanner'
-import { finishQuickNote } from './quick-note-native'
 import {
   QuickSheetRoot,
+  QuickStatus,
   QuickToolbar,
   quickErrorText,
+  useQuickClose,
+  useQuickFailure,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
@@ -35,8 +27,7 @@ export default function QuickNoteRoot() {
 type VaultState =
   | { kind: 'loading' }
   | { kind: 'ready'; vault: Vault }
-  | { kind: 'missing' }
-  | { kind: 'error'; message: string }
+  | { kind: 'missing' | 'error'; message: string }
 
 type TemplateResult = { source: string } | { error: unknown }
 
@@ -60,7 +51,7 @@ function QuickNote() {
         const vault = await readSavedVault()
         if (!alive.current) return
         if (!vault) {
-          setState({ kind: 'missing' })
+          setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
           return
         }
         // Start the template read now. The form does not wait for it, so the
@@ -80,10 +71,8 @@ function QuickNote() {
     }
   }, [])
 
-  const close = useCallback(() => {
-    Keyboard.dismiss()
-    finishQuickNote()
-  }, [])
+  const close = useQuickClose()
+  const failed = useQuickFailure({ alive, setError, setSaving })
 
   useQuickSheet(close, saving)
   async function create() {
@@ -98,14 +87,7 @@ function QuickNote() {
       await createNote(state.vault, title.trim(), body, '', result.source)
       if (alive.current) close()
     } catch (cause) {
-      if (!alive.current) return
-      // The error is only safe to keep on screen while the sheet is in front.
-      if (AppState.currentState !== 'active') {
-        finishQuickNote()
-        return
-      }
-      setError(quickErrorText(cause, 'Could not create the note.'))
-      setSaving(false)
+      failed(cause, 'Could not create the note.')
     }
   }
 
@@ -129,23 +111,11 @@ function QuickNote() {
             onSubmit={() => void create()}
           />
 
-          {state.kind === 'loading' ? (
-            <View style={s.center}>
-              <ActivityIndicator color={colors.accent} />
-            </View>
-          ) : state.kind === 'missing' || state.kind === 'error' ? (
-            <View style={s.center}>
-              <Text style={s.notice}>
-                {state.kind === 'missing' ? 'Choose a notes folder in Typo first.' : state.message}
-              </Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={close}
-                style={({ pressed }) => [s.noticeButton, pressed && s.pressed]}
-              >
-                <Text style={s.noticeButtonText}>Close</Text>
-              </Pressable>
-            </View>
+          {state.kind !== 'ready' ? (
+            <QuickStatus
+              status={state.kind === 'loading' ? 'loading' : { message: state.message }}
+              onClose={close}
+            />
           ) : (
             <ScrollView
               style={s.flex}

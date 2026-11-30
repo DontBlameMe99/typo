@@ -13,7 +13,7 @@ const SHARED = ['style/', 'assets/', 'bibliography.yml']
 const DEPENDENCY_LIMIT = 100 * 1024 * 1024
 const FILE_LIMIT = 10000
 
-export type CompileOutput = {
+type CompileOutput = {
   pdf?: Uint8Array
   diagnostics: string[]
   issues: Diagnostic[]

@@ -4,7 +4,7 @@
 
 import type { Text } from '@codemirror/state'
 
-export type CompletionInput = {
+type CompletionInput = {
   // The current line up to the caret, bounded by the caller.
   lineBefore: string
   // The current line from the caret onward, bounded by the caller.

@@ -94,15 +94,15 @@ function AppShell({ loaded }: { loaded: boolean }) {
       {ready && loaded ? (
         <Library onReady={markLibraryReady} visible={launched} dateRevision={dateRevision} />
       ) : null}
-      {!launched && <LaunchScreen overlay />}
+      {!launched && <LaunchScreen />}
     </DialogHost>
   )
 }
 
-function LaunchScreen({ overlay = false }: { overlay?: boolean }) {
+function LaunchScreen() {
   const s = useStyles()
   return (
-    <View style={overlay ? [s.launchScreen, s.launchOverlay] : s.launchScreen}>
+    <View style={[s.launchScreen, s.launchOverlay]}>
       <TypoMark size={120} />
     </View>
   )

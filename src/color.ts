@@ -1,5 +1,5 @@
-export type Rgb = { r: number; g: number; b: number }
-export type Hsl = { h: number; s: number; l: number }
+type Rgb = { r: number; g: number; b: number }
+type Hsl = { h: number; s: number; l: number }
 
 const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
 
@@ -7,12 +7,12 @@ export function parseHex(value: string): string | null {
   return /^#[0-9a-fA-F]{6}$/.test(value) ? value.toUpperCase() : null
 }
 
-export function hexToRgb(hex: string): Rgb {
+function hexToRgb(hex: string): Rgb {
   const value = Number.parseInt(hex.slice(1), 16)
   return { r: (value >> 16) & 255, g: (value >> 8) & 255, b: value & 255 }
 }
 
-export function rgbToHex({ r, g, b }: Rgb): string {
+function rgbToHex({ r, g, b }: Rgb): string {
   const part = (value: number) =>
     Math.round(clamp(value, 0, 255))
       .toString(16)
@@ -66,7 +66,7 @@ function channel(value: number): number {
   return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4
 }
 
-export function relativeLuminance(hex: string): number {
+function relativeLuminance(hex: string): number {
   const { r, g, b } = hexToRgb(hex)
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
 }

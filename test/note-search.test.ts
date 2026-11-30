@@ -45,6 +45,11 @@ function search(initial: Omit<Props, 'onResults' | 'onError' | 'onPending'>, fai
   const refs: { current: unknown }[] = []
   const states: unknown[] = []
   const runtime = { calls: 0, fail: failRuntime }
+  const webRuntime = async () => {
+    runtime.calls++
+    if (runtime.fail) throw new Error('Missing bundle')
+    return 'file:///search.html'
+  }
   const injected: string[] = []
   const host = {
     injectJavaScript(script: string) {
@@ -113,14 +118,30 @@ function search(initial: Omit<Props, 'onResults' | 'onError' | 'onPending'>, fai
         const element = (type: unknown, props: unknown, key?: unknown) => ({ type, props, key })
         return { jsx: element, jsxDEV: element }
       }
-      if (name.endsWith('/editor/document')) return { inlineJson: JSON.stringify }
+      if (name.endsWith('/web-page')) return { inlineJson: JSON.stringify }
       if (name.endsWith('/web-runtime'))
         return {
-          webRuntime: async () => {
-            runtime.calls++
-            if (runtime.fail) throw new Error('Missing bundle')
-            return 'file:///search.html'
+          // The host hook the component is built on, on the fake React above.
+          useWebRuntime(kind: string | null, onError: (cause: unknown) => void) {
+            const [uri, setUri] = react.useState(null) as [string | null, (next: string) => void]
+            react.useEffect(() => {
+              if (!kind) return
+              let cancelled = false
+              void webRuntime().then(
+                (path) => {
+                  if (!cancelled) setUri(path)
+                },
+                (cause) => {
+                  if (!cancelled) onError(cause)
+                }
+              )
+              return () => {
+                cancelled = true
+              }
+            }, [kind])
+            return [uri]
           },
+          runtimeSourceProps: (uri: string) => ({ source: { uri } }),
         }
       throw new Error(`Unexpected import: ${name}`)
     },
@@ -133,7 +154,7 @@ function search(initial: Omit<Props, 'onResults' | 'onError' | 'onPending'>, fai
     cursor = 0
     view = Component(props)
     const children = (view as Element).props.children as Scope | undefined
-    if (children?.props.ref) (children.props.ref as { current: unknown }).current = host
+    if (children?.props?.ref) (children.props.ref as { current: unknown }).current = host
     for (const [index, effect] of effects.entries()) {
       if (!effect) continue
       const previous = deps[index]
@@ -325,6 +346,26 @@ test('a runtime that keeps failing is restarted once per query, not forever', as
     'The note search is not responding. Clear the search and try again.'
   )
   expect(api.webviewKey()).toBe(remounted)
+})
+
+test('a different query gets its own restart', async () => {
+  const api = search({ notes: [], query: 'query', mode: 'names' })
+  await api.settle()
+  api.boot()
+  await api.settle()
+  const restarted = api.webviewKey()
+  await api.advance(30_000)
+  expect(api.webviewKey()).not.toBe(restarted)
+  api.boot()
+  await api.settle()
+  api.setProps({ query: 'other' })
+  await api.settle()
+  const mounted = api.webviewKey()
+  await api.advance(30_000)
+  expect(api.onError).toHaveBeenLastCalledWith(
+    'The note search stopped responding and is restarting.'
+  )
+  expect(api.webviewKey()).not.toBe(mounted)
 })
 
 test('a query typed before the first boot still gets a deadline', async () => {

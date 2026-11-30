@@ -1,8 +1,9 @@
+import { useEffect, useRef } from 'react'
 import type { NoteSort } from '../core'
 import type { IconName } from '../icons'
 import type { FolderRowItem } from '../library-rows'
 import type { Note, SearchResult } from '../types'
-import type { TrashedNote } from '../vault'
+import type { TrashedNote } from '../vault-trash'
 
 export type NoteSession = SearchResult & {
   session: number
@@ -74,6 +75,18 @@ export const LIBRARY_PARENT_HEIGHT = 44
 export const MARK_SIZE = 60
 
 export const keyboardBehavior = 'padding'
+
+// A promise that settles after the component is gone must not touch its state.
+export function useAlive() {
+  const alive = useRef(true)
+  useEffect(() => {
+    alive.current = true
+    return () => {
+      alive.current = false
+    }
+  }, [])
+  return alive
+}
 
 export function parentFolder(path: string): string {
   const end = path.lastIndexOf('/')

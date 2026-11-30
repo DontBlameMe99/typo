@@ -12,7 +12,7 @@ import {
 import type { Note } from '../types'
 import { EMPTY_FOLDERS, EMPTY_NOTES, LIBRARY_LIST_TOP, LIBRARY_PARENT_HEIGHT } from './shared'
 
-export type LibraryView = {
+type LibraryView = {
   path: string
   current: boolean
   rows: LibraryRow[]

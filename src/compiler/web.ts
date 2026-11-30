@@ -1,4 +1,4 @@
-import { localBytes } from '../editor/local'
+import { localBytes, send } from '../web-page'
 import type { CompileRequest } from './protocol'
 
 declare global {
@@ -6,7 +6,6 @@ declare global {
     typoCompile(request: CompileRequest): Promise<void>
   }
 }
-const send = (value: object) => window.ReactNativeWebView?.postMessage(JSON.stringify(value))
 let activeId: number | undefined
 const start = (async () => {
   const code = await localBytes('compiler-worker.bundle.js')

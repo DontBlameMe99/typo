@@ -3,7 +3,6 @@ import type { CompileInput } from './protocol'
 type Files = CompileInput['files']
 
 export class CompilerInputs {
-  loadedAt = 0
   private files: Files | null = null
   private loading: Promise<Files> | null = null
 
@@ -15,12 +14,10 @@ export class CompilerInputs {
     this.loading = this.read()
       .then((files) => {
         this.files = files
-        this.loadedAt = Date.now()
         return files
       })
       .catch((cause: unknown) => {
         this.files = null
-        this.loadedAt = 0
         throw cause
       })
       .finally(() => {

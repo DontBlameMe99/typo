@@ -1,4 +1,4 @@
-export type LineEdit = {
+type LineEdit = {
   from: number
   to: number
   insert: string

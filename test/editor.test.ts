@@ -1,8 +1,9 @@
 import { beforeAll, expect, test } from 'bun:test'
 import type { Language } from 'web-tree-sitter'
-import { type EditorTheme, inlineJson, syntaxStyles } from '../src/editor/document'
+import { type EditorTheme, syntaxStyles } from '../src/editor/document'
 import { applyEditorChange, editorMessage, normalizeSource } from '../src/editor/protocol'
 import { replacementEdit, TypstSyntax, typstLanguage } from '../src/editor/syntax'
+import { inlineJson } from '../src/web-page'
 
 let language: Language
 beforeAll(async () => {

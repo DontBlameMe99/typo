@@ -10,50 +10,47 @@ export type SearchRequest = {
   removed: string[]
 }
 
-export class SearchTransport {
-  private notes = new Map<string, SearchNote>()
-  private input: readonly Note[] | null = null
-  private sourcesReady = false
-  private query: string | undefined
-  private mode: SearchMode | undefined
-  request(
-    notes: readonly Note[],
-    query: string,
-    mode: SearchMode
-  ): Omit<SearchRequest, 'id'> | null {
-    const inputChanged = this.input !== notes
-    if (inputChanged) this.sourcesReady = false
-    const updated: SearchNote[] = []
-    let removed: string[] = []
-    // Library note arrays are immutable. Query changes can reuse the previous
-    // scan unless Everywhere still needs sources that Names did not transfer.
-    if (inputChanged || (mode !== 'names' && !this.sourcesReady)) {
-      const paths = new Set<string>()
-      for (const note of notes) {
-        paths.add(note.path)
-        const previous = this.notes.get(note.path)
-        if (
-          !previous ||
-          previous.title !== note.title ||
-          (mode !== 'names' && previous.source !== note.source)
-        )
-          updated.push({
-            path: note.path,
-            title: note.title,
-            ...(mode !== 'names' && { source: note.source }),
-          })
-      }
-      removed = [...this.notes.keys()].filter((path) => !paths.has(path))
-      for (const note of updated)
-        this.notes.set(note.path, { ...this.notes.get(note.path), ...note })
-      for (const path of removed) this.notes.delete(path)
+export type SearchMessage =
+  | { type: 'boot' }
+  | { type: 'error'; id?: number; message?: string }
+  | { type: 'results'; id: number; results: SearchHit[] }
+
+function readHits(value: unknown): SearchHit[] | null {
+  if (!Array.isArray(value)) return null
+  const hits: SearchHit[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') return null
+    const { path, line, snippet } = item as Record<string, unknown>
+    if (typeof path !== 'string') return null
+    const hit: SearchHit = { path }
+    if (typeof line === 'number') hit.line = line
+    if (typeof snippet === 'string') hit.snippet = snippet
+    hits.push(hit)
+  }
+  return hits
+}
+
+export function searchMessage(json: string): SearchMessage | null {
+  const value: unknown = JSON.parse(json)
+  if (typeof value !== 'object') return null
+  const record = value as Record<string, unknown>
+  switch (record.type) {
+    case 'boot':
+      return { type: 'boot' }
+    case 'error': {
+      if (record.id != null && typeof record.id !== 'number') return null
+      const id = typeof record.id === 'number' ? record.id : undefined
+      const message = typeof record.message === 'string' ? record.message : undefined
+      return { type: 'error', id, message }
     }
-    this.input = notes
-    if (mode !== 'names') this.sourcesReady = true
-    if (!updated.length && !removed.length && query === this.query && mode === this.mode)
+    case 'results': {
+      if (typeof record.id !== 'number') return null
+      const results = readHits(record.results)
+      // The host reports a malformed reply instead of waiting for the deadline.
+      if (!results) throw new Error('Invalid search results.')
+      return { type: 'results', id: record.id, results }
+    }
+    default:
       return null
-    this.query = query
-    this.mode = mode
-    return { query, mode, updated, removed }
   }
 }
