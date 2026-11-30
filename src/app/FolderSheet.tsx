@@ -1,7 +1,6 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ScrollViewInstance } from 'react-native'
 import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
-import type { NoteSort } from '../core'
 import { ErrorBanner } from '../ErrorBanner'
 import { Icon, type IconName } from '../icons'
 import { useTheme } from '../theme'
@@ -16,8 +15,7 @@ import {
   folderPreview,
   newFolderParts,
 } from './folder-picker'
-import { SwapIcon } from './motion'
-import { errorText, folderName, noteSorts } from './shared'
+import { errorText, folderName, useAlive } from './shared'
 import { useStyles } from './styles'
 import { BottomSheet } from './ui'
 
@@ -73,13 +71,7 @@ export function FolderSheet({
   // instead of failing on its own work. Anything else that already exists is
   // a real conflict.
   const createdHere = useRef(new Set<string>())
-  const alive = useRef(true)
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
+  const alive = useAlive()
   useEffect(() => {
     if (!allowedSet.has(current)) setCurrent('')
   }, [allowedSet, current])
@@ -381,71 +373,6 @@ export function FolderSheet({
           {actionLabel}
         </Text>
       </Pressable>
-    </BottomSheet>
-  )
-}
-export function SortSheet({
-  sort,
-  onChange,
-  onClose,
-}: {
-  sort: NoteSort
-  onChange: (sort: NoteSort) => void
-  onClose: () => void
-}) {
-  const s = useStyles()
-  const { colors } = useTheme()
-  const dismiss = useRef<(after?: () => void) => void>(() => {})
-  return (
-    <BottomSheet title="Sort notes" onClose={onClose} dismissRef={dismiss} cardHeight={300}>
-      <View accessibilityRole="radiogroup" style={s.sortCards}>
-        {noteSorts.map((option) => {
-          const active = sort === option.ascValue || sort === option.descValue
-          const ascending = active
-            ? sort === option.ascValue
-            : option.defaultValue === option.ascValue
-          const direction = ascending ? option.ascending : option.descending
-          return (
-            <Pressable
-              key={option.key}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: active }}
-              accessibilityLabel={`${option.label}, ${direction}`}
-              onPress={() => {
-                if (!active) onChange(option.defaultValue)
-                else onChange(ascending ? option.descValue : option.ascValue)
-              }}
-              style={({ pressed }) => [
-                s.sortCard,
-                active && s.sortCardActive,
-                pressed && s.pressed,
-              ]}
-            >
-              <View style={s.sortCardTitleRow}>
-                <Text style={[s.sortCardTitle, active && s.sortCardTitleActive]}>
-                  {option.label}
-                </Text>
-                {active ? (
-                  <SwapIcon
-                    from="arrowDown"
-                    to="arrowUp"
-                    active={sort !== option.defaultValue}
-                    size={20}
-                    color={colors.onAccent}
-                  />
-                ) : null}
-              </View>
-              <Text style={[s.sortCardDirection, active && s.sortCardDirectionActive]}>
-                {direction}
-              </Text>
-            </Pressable>
-          )
-        })}
-      </View>
-      <View style={s.sortHint}>
-        <Icon name="arrowUpDown" size={18} color={colors.muted} />
-        <Text style={s.sortHintText}>Tap the selected one again to reverse the order.</Text>
-      </View>
     </BottomSheet>
   )
 }

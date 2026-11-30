@@ -1,14 +1,13 @@
 import { useMemo, useState } from 'react'
-import { Keyboard, Pressable, ScrollView, Text, View } from 'react-native'
+import { Keyboard, ScrollView, Text } from 'react-native'
 import { listHeadings } from '../append'
 import { isRootTemplate } from '../core'
-import { Icon } from '../icons'
 import type { QuickAppendTarget } from '../quick-append-config'
 import { SearchField } from '../search-field'
 import { useTheme } from '../theme'
 import type { Note, Vault } from '../types'
 import { useStyles } from './styles'
-import { BottomSheet } from './ui'
+import { BottomSheet, SheetRow } from './ui'
 
 export function QuickAppendSheet({
   vault,
@@ -88,17 +87,12 @@ export function QuickAppendSheet({
         />
         {note ? (
           <>
-            <Pressable
-              accessibilityRole="button"
+            <SheetRow
+              icon="arrowLeft"
+              title={note.path}
               accessibilityLabel="Back to notes"
               onPress={backToNotes}
-              style={({ pressed }) => [s.sheetRow, s.settingsRow, pressed && s.rowPressed]}
-            >
-              <Icon name="arrowLeft" size={20} color={colors.muted} />
-              <View style={s.sheetRowText}>
-                <Text style={s.sheetRowTitle}>{note.path}</Text>
-              </View>
-            </Pressable>
+            />
             {headings.length === 0 ? (
               <Text style={[s.sheetRowPath, { padding: 16, textAlign: 'center' }]}>
                 {sections.duplicates
@@ -111,9 +105,14 @@ export function QuickAppendSheet({
               headings.map((heading) => {
                 const selected = note.path === current?.notePath && heading.text === current.section
                 return (
-                  <Pressable
+                  <SheetRow
                     key={`${note.path}:${heading.line}`}
-                    accessibilityRole="button"
+                    icon={selected ? 'check' : 'file'}
+                    iconColor={selected ? colors.accent : undefined}
+                    title={`${'='.repeat(heading.level)} ${heading.text}`}
+                    titleStyle={selected && { color: colors.accent }}
+                    trailingIcon="chevronRight"
+                    trailingSize={16}
                     accessibilityLabel={`Append to ${heading.text}`}
                     onPress={() => {
                       onSave({
@@ -123,20 +122,7 @@ export function QuickAppendSheet({
                       })
                       onClose()
                     }}
-                    style={({ pressed }) => [s.sheetRow, s.settingsRow, pressed && s.rowPressed]}
-                  >
-                    <Icon
-                      name={selected ? 'check' : 'file'}
-                      size={20}
-                      color={selected ? colors.accent : colors.muted}
-                    />
-                    <View style={s.sheetRowText}>
-                      <Text style={[s.sheetRowTitle, selected && { color: colors.accent }]}>
-                        {'='.repeat(heading.level)} {heading.text}
-                      </Text>
-                    </View>
-                    <Icon name="chevronRight" size={16} color={colors.muted} />
-                  </Pressable>
+                  />
                 )
               })
             )}
@@ -147,42 +133,31 @@ export function QuickAppendSheet({
           </Text>
         ) : (
           choices.map((choice) => (
-            <Pressable
+            <SheetRow
               key={choice.uri}
-              accessibilityRole="button"
+              icon="file"
+              title={choice.title}
+              detail={choice.path}
+              trailingIcon="chevronRight"
+              trailingSize={16}
               accessibilityLabel={`Choose ${choice.path}`}
               onPress={() => {
                 setNote(choice)
                 setQuery('')
               }}
-              style={({ pressed }) => [s.sheetRow, s.settingsRow, pressed && s.rowPressed]}
-            >
-              <Icon name="file" size={20} color={colors.muted} />
-              <View style={s.sheetRowText}>
-                <Text style={s.sheetRowTitle}>{choice.title}</Text>
-                <Text numberOfLines={1} style={s.sheetRowPath}>
-                  {choice.path}
-                </Text>
-              </View>
-              <Icon name="chevronRight" size={16} color={colors.muted} />
-            </Pressable>
+            />
           ))
         )}
         {current && (
-          <Pressable
-            accessibilityRole="button"
+          <SheetRow
+            icon="trash"
+            title="Clear target"
             accessibilityLabel="Clear quick append target"
             onPress={() => {
               onClear()
               onClose()
             }}
-            style={({ pressed }) => [s.sheetRow, s.settingsRow, pressed && s.rowPressed]}
-          >
-            <Icon name="trash" size={20} color={colors.muted} />
-            <View style={s.sheetRowText}>
-              <Text style={s.sheetRowTitle}>Clear target</Text>
-            </View>
-          </Pressable>
+          />
         )}
       </ScrollView>
     </BottomSheet>

@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm'
 
 const modules: Record<string, string> = {
   react: 'export const {useEffect,useRef,useState}=globalThis.hooks',
-  'react/jsx-runtime': 'export const jsx=globalThis.jsx,jsxs=globalThis.jsx',
+  'react/jsx-runtime': 'export const jsx=globalThis.jsx,jsxs=globalThis.jsx,Fragment="Fragment"',
   'expo-file-system/legacy': 'export const cacheDirectory="file:///cache/"',
   'react-native': `export const View="View",Text="Text",Pressable="Pressable",AccessibilityInfo={
       isReduceMotionEnabled:async()=>false,
@@ -17,11 +17,12 @@ const modules: Record<string, string> = {
   'react-native-svg': 'export const Svg="Svg",Circle="Circle",Path="Path"',
   'react-native-webview': 'export const WebView="WebView"',
   './about': 'export const issuesUrl="https://example.com/issues"',
-  './editor/document': 'export const inlineJson=JSON.stringify',
   './ReportIssue': 'export const ReportIssue="ReportIssue"',
   './theme': `export const useTheme=()=>({colors:{soft:"#eee",ink:"#222",accent:"#555"},palette:{crust:"#11111b",surface0:"#313244",text:"#cdd6f4"}})`,
+  './web-page': 'export const inlineJson=JSON.stringify',
   './web-runtime': `export const afterPaint=callback=>{callback();return ()=>{}};
-    export const webRuntime=async()=>"file:///runtime/pdf.html"`,
+    export const webRuntime=async()=>"file:///runtime/pdf.html";
+    export const runtimeSourceProps=uri=>({source:{uri},originWhitelist:["file://*"],allowFileAccess:true,allowFileAccessFromFileURLs:true,javaScriptEnabled:true,domStorageEnabled:false,setSupportMultipleWindows:false,onShouldStartLoadWithRequest:request=>request.url===uri||request.url==="about:blank"})`,
 }
 const build = await Bun.build({
   entrypoints: [`${import.meta.dir}/../src/PdfViewer.tsx`],
@@ -97,7 +98,11 @@ async function host() {
         })
       },
     },
-    jsx(type: string, properties: Record<string, unknown>) {
+    jsx(
+      type: string | ((props: Record<string, unknown>) => unknown),
+      properties: Record<string, unknown>
+    ) {
+      if (typeof type === 'function') return type(properties)
       if (type === 'WebView') {
         web = properties as typeof web
         const ref = properties.ref as { current: unknown }

@@ -1,12 +1,11 @@
-import { afterAll, expect, test } from 'bun:test'
-import { mkdtemp, readFile, rm } from 'node:fs/promises'
-import { tmpdir } from 'node:os'
+import { expect, test } from 'bun:test'
+import { readFile, rm } from 'node:fs/promises'
 import { join } from 'node:path'
+import { tempDir } from './helpers/temp-dir'
 
-const directory = await mkdtemp(join(tmpdir(), 'typo-aggregate-'))
+const directory = await tempDir('typo-aggregate-')
 const input = join(directory, 'raw')
 const output = join(directory, 'out')
-afterAll(() => rm(directory, { recursive: true, force: true }))
 
 const BASE = 'a'.repeat(40)
 const HEAD = 'b'.repeat(40)

@@ -1,6 +1,6 @@
 import type { ChangeSet } from '@codemirror/state'
 
-export type LiteralRange = {
+type LiteralRange = {
   from: number
   to: number
   style: string

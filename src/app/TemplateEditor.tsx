@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react'
+import { useMemo, useRef, useState } from 'react'
 import { Keyboard, KeyboardAvoidingView, Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ErrorBanner } from '../ErrorBanner'
@@ -7,9 +7,9 @@ import { SourceEditor, type SourceEditorHandle } from '../SourceEditor'
 import { useTheme } from '../theme'
 import type { Vault } from '../types'
 import { saveTemplate } from '../vault'
-import { errorText, keyboardBehavior } from './shared'
+import { errorText, keyboardBehavior, useAlive } from './shared'
 import { useStyles } from './styles'
-import { ConfirmDialog, Screen } from './ui'
+import { ConfirmDialog, type Dismiss, Screen } from './ui'
 
 // Mirrors `.cm-template .cm-scroller` in src/editor/web.ts.
 const TEMPLATE_LINE_HEIGHT = 28
@@ -66,14 +66,8 @@ export function TemplateEditor({
   const [editorHeight, setEditorHeight] = useState(0)
   const [cardHeight, setCardHeight] = useState(0)
   const editor = useRef<SourceEditorHandle>(null)
-  const alive = useRef(true)
-  const dismiss = useRef<(after?: () => void) => void>(() => {})
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
+  const alive = useAlive()
+  const dismiss = useRef<Dismiss>(() => {})
   const dirty = current !== saved
   const problems = useMemo(() => templateProblems(current), [current])
   const issues = useMemo(

@@ -1,7 +1,6 @@
 import {
   forwardRef,
   useCallback,
-  useEffect,
   useImperativeHandle,
   useLayoutEffect,
   useMemo,
@@ -12,11 +11,16 @@ import { Keyboard, View } from 'react-native'
 import { Gesture, GestureDetector } from 'react-native-gesture-handler'
 import { WebView } from 'react-native-webview'
 import { rgba } from './color'
-import { inlineJson } from './editor/document'
 import type { EditorIssue } from './editor/issues'
-import { applyEditorChange, editorMessage, normalizeSource } from './editor/protocol'
+import {
+  applyEditorChange,
+  type EditorConfig,
+  editorMessage,
+  normalizeSource,
+} from './editor/protocol'
 import { useTheme } from './theme'
-import { webRuntime } from './web-runtime'
+import { inlineJson } from './web-page'
+import { runtimeSourceProps, useWebRuntime } from './web-runtime'
 import { useWebViewForegroundReload } from './webview-resume'
 
 export type SourceEditorHandle = {
@@ -62,7 +66,6 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
       failure.current = message
       latest.current.onError(message)
     }, [])
-    const [uri, setUri] = useState<string | null>(null)
     const [ready, setReady] = useState(false)
     const [nativeSession, setNativeSession] = useState(0)
     const theme = useMemo(
@@ -115,19 +118,9 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
       revealIssue: (index) => inject(`window.typoEditor?.revealIssue(${index})`),
     }))
 
-    useEffect(() => {
-      let cancelled = false
-      void webRuntime('editor')
-        .then((path) => {
-          if (!cancelled) setUri(path)
-        })
-        .catch((cause: unknown) => {
-          if (!cancelled) fail(cause instanceof Error ? cause.message : 'Cannot load the editor.')
-        })
-      return () => {
-        cancelled = true
-      }
-    }, [fail])
+    const [uri] = useWebRuntime('editor', (cause: unknown) =>
+      fail(cause instanceof Error ? cause.message : 'Cannot load the editor.')
+    )
     useWebViewForegroundReload(() => {
       ++session.current
       setReady(false)
@@ -201,17 +194,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
             <WebView<object>
               key={nativeSession}
               ref={web}
-              source={{ uri }}
+              {...runtimeSourceProps(uri)}
               style={{ flex: 1, backgroundColor: colors.paper }}
-              originWhitelist={['file://*']}
-              allowFileAccess
-              allowFileAccessFromFileURLs
-              javaScriptEnabled
-              domStorageEnabled={false}
-              setSupportMultipleWindows={false}
-              onShouldStartLoadWithRequest={(request) =>
-                request.url === uri || request.url === 'about:blank'
-              }
               onLoadStart={() => {
                 setReady(false)
               }}
@@ -235,9 +219,16 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
                   if (message.type === 'boot') {
                     bootValue.current = normalizeSource(latest.current.value)
                     bootDocument.current = latest.current.documentId
-                    inject(
-                      `window.typoStart(${inlineJson({ documentId: latest.current.documentId, source: latest.current.value, session: session.current, editable: latest.current.editable, template: latest.current.template, theme, issues: latest.current.issues })})`
-                    )
+                    const config: EditorConfig = {
+                      documentId: latest.current.documentId,
+                      source: latest.current.value,
+                      session: session.current,
+                      editable: latest.current.editable,
+                      template: latest.current.template,
+                      theme,
+                      issues: latest.current.issues,
+                    }
+                    inject(`window.typoStart(${inlineJson(config)})`)
                   } else if (message.type === 'ready') {
                     failure.current = null
                     warning.current = null

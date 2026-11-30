@@ -12,8 +12,8 @@ import {
   packageKey,
 } from './compiler/protocol'
 import { CompilerTransport } from './compiler/transport'
-import { inlineJson } from './editor/document'
-import { webRuntime } from './web-runtime'
+import { inlineJson } from './web-page'
+import { runtimeSourceProps, useWebRuntime } from './web-runtime'
 import { useWebViewForegroundReload } from './webview-resume'
 
 export type CompilerHandle = { compile: (input: CompileInput) => Promise<CompileResult> }
@@ -29,7 +29,6 @@ type Job = {
 
 export const CompilerHost = forwardRef<CompilerHandle>(function CompilerHost(_props, ref) {
   const web = useRef<WebView<object>>(null)
-  const [uri, setUri] = useState<string | null>(null)
   const [started, setStarted] = useState(false)
   const [booted, setBooted] = useState(false)
   const [revision, setRevision] = useState(0)
@@ -55,14 +54,11 @@ export const CompilerHost = forwardRef<CompilerHandle>(function CompilerHost(_pr
     setBooted(false)
     setSession((value) => value + 1)
   }, [])
-  const loadRuntime = useCallback(() => {
-    void webRuntime('compiler')
-      .then((path) => setUri(path))
-      .catch((cause: unknown) => {
-        loadError.current = cause instanceof Error ? cause.message : 'Cannot load the compiler.'
-        fail(loadError.current)
-      })
-  }, [fail])
+  const [uri, loadRuntime] = useWebRuntime(started ? 'compiler' : null, (cause: unknown) => {
+    const message = cause instanceof Error ? cause.message : 'Cannot load the compiler.'
+    loadError.current = message
+    fail(message)
+  })
   useWebViewForegroundReload(() => {
     if (booted && !job.current) restart()
   }, !!uri)
@@ -100,9 +96,6 @@ export const CompilerHost = forwardRef<CompilerHandle>(function CompilerHost(_pr
   }))
   useEffect(() => () => fail('The compiler was closed.'), [fail])
   useEffect(() => {
-    if (started) loadRuntime()
-  }, [loadRuntime, started])
-  useEffect(() => {
     if (!booted || revision === 0 || !job.current) return
     const current = job.current
     web.current?.injectJavaScript(
@@ -123,16 +116,7 @@ export const CompilerHost = forwardRef<CompilerHandle>(function CompilerHost(_pr
         <WebView<object>
           key={session}
           ref={web}
-          source={{ uri }}
-          originWhitelist={['file://*']}
-          allowFileAccess
-          allowFileAccessFromFileURLs
-          javaScriptEnabled
-          domStorageEnabled={false}
-          setSupportMultipleWindows={false}
-          onShouldStartLoadWithRequest={(request) =>
-            request.url === uri || request.url === 'about:blank'
-          }
+          {...runtimeSourceProps(uri)}
           onError={() => {
             loadError.current = 'The on-device compiler could not load.'
             fail(loadError.current)

@@ -6,7 +6,7 @@ import type { PdfRecord } from './workspace'
 // Bump when compiler behavior, bundled fonts, or dependency tracking changes.
 const CACHE_VERSION = 'typst-0.8.0-rc3-3'
 
-export function parsePdfRecord(value: unknown, directory: string): PdfRecord | null {
+function parsePdfRecord(value: unknown, directory: string): PdfRecord | null {
   if (!value || typeof value !== 'object') return null
   const record = value as PdfRecord
   if (

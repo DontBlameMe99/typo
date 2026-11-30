@@ -38,7 +38,6 @@ test('compiler input reads are shared across edits and refreshed on demand', asy
   expect(reads).toBe(1)
   expect((await inputs.get(true))[0].path).toBe('new.typ')
   expect(reads).toBe(2)
-  inputs.loadedAt -= 15001
   await inputs.get()
   expect(reads).toBe(2)
   await inputs.get(true)
@@ -67,7 +66,6 @@ test('a failed input refresh invalidates old snapshots and allows retry', async 
   })
   await inputs.get()
   await expect(inputs.get(true)).rejects.toThrow('Permission denied')
-  expect(inputs.loadedAt).toBe(0)
   await inputs.get()
   expect(reads).toBe(3)
 })

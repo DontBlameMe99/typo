@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   ActivityIndicator,
-  AppState,
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
@@ -16,11 +15,13 @@ import { isRootTemplate } from './core'
 import { ErrorBanner } from './ErrorBanner'
 import { Icon } from './icons'
 import { invalidateVaultIndex, loadVaultIndexSync } from './library-cache'
-import { finishQuickNote } from './quick-note-native'
 import {
   QuickSheetRoot,
+  QuickStatus,
   QuickToolbar,
   quickErrorText,
+  useQuickClose,
+  useQuickFailure,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
@@ -97,10 +98,8 @@ function ShareSheet({ text }: { text: string }) {
     }
   }, [shared])
 
-  const close = useCallback(() => {
-    Keyboard.dismiss()
-    finishQuickNote()
-  }, [])
+  const close = useQuickClose()
+  const failed = useQuickFailure({ alive, setError, setSaving })
   useQuickSheet(close, saving)
   useEffect(() => {
     if (mode !== 'new' || saving) return
@@ -143,16 +142,6 @@ function ShareSheet({ text }: { text: string }) {
       .sort((a, b) => a.path.localeCompare(b.path))
       .slice(0, 60)
   }, [state, query])
-
-  function failed(cause: unknown, fallback: string) {
-    if (!alive.current) return
-    if (AppState.currentState !== 'active') {
-      finishQuickNote()
-      return
-    }
-    setError(quickErrorText(cause, fallback))
-    setSaving(false)
-  }
 
   async function append(note: Note) {
     if (state.kind !== 'ready' || saving) return
@@ -223,21 +212,11 @@ function ShareSheet({ text }: { text: string }) {
             }
           }}
         />
-        {state.kind === 'loading' ? (
-          <View style={s.center}>
-            <ActivityIndicator color={colors.accent} />
-          </View>
-        ) : state.kind === 'missing' || state.kind === 'error' ? (
-          <View style={s.center}>
-            <Text style={s.notice}>{state.message}</Text>
-            <Pressable
-              accessibilityRole="button"
-              onPress={close}
-              style={({ pressed }) => [s.noticeButton, pressed && s.pressed]}
-            >
-              <Text style={s.noticeButtonText}>Close</Text>
-            </Pressable>
-          </View>
+        {state.kind !== 'ready' ? (
+          <QuickStatus
+            status={state.kind === 'loading' ? 'loading' : { message: state.message }}
+            onClose={close}
+          />
         ) : mode === 'new' ? (
           <ScrollView
             style={s.flex}

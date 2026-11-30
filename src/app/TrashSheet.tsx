@@ -1,12 +1,12 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { ErrorBanner } from '../ErrorBanner'
 import { Icon } from '../icons'
 import { SearchField } from '../search-field'
 import { useTheme } from '../theme'
 import type { Vault } from '../types'
-import { listTrashedItems, type TrashedItem } from '../vault'
-import { errorText } from './shared'
+import { listTrashedItems, type TrashedItem } from '../vault-trash'
+import { errorText, useAlive } from './shared'
 import { useStyles } from './styles'
 import { BottomSheet } from './ui'
 
@@ -26,13 +26,7 @@ export function TrashSheet({
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const alive = useRef(true)
-  useEffect(() => {
-    alive.current = true
-    return () => {
-      alive.current = false
-    }
-  }, [])
+  const alive = useAlive()
 
   const reload = useCallback(async () => {
     try {
@@ -43,7 +37,7 @@ export function TrashSheet({
     } finally {
       if (alive.current) setLoading(false)
     }
-  }, [vault])
+  }, [alive, vault])
   useEffect(() => {
     void reload()
   }, [reload])

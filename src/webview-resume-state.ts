@@ -1,4 +1,4 @@
-export type WebViewResumeState = {
+type WebViewResumeState = {
   backgrounded: boolean
   tileBackgroundSession: number | null
   handled: number

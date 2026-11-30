@@ -1,8 +1,8 @@
 export const MAX_CANVAS_PIXELS = 4_000_000
 export const MAX_CANVAS_SIDE = 4096
 export const MAX_PDF_BYTES = 100 * 1024 * 1024
-export const MIN_ZOOM = 0.5
-export const MAX_ZOOM = 4
+const MIN_ZOOM = 0.5
+const MAX_ZOOM = 4
 // Recently rendered pages kept outside the viewport, bounded by the pixels they hold
 // so a scroll back is cheap without keeping more canvases than a phone can afford.
 export const MAX_CACHED_PAGES = 4
@@ -65,8 +65,8 @@ export function retainPages(
 // Pages stack with a fixed gap inside the padded page column, so their offsets
 // follow from the sizes PDF.js reports. Reading offsetTop would force a reflow of
 // every page during a scroll, which is what this geometry replaces.
-export const PAGE_GAP = 16
-export const PAGE_PADDING = 24
+const PAGE_GAP = 16
+const PAGE_PADDING = 24
 
 export type PageGeometry = { tops: number[]; bottoms: number[] }
 

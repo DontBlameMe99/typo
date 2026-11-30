@@ -1,13 +1,23 @@
 import { DMSans_400Regular, DMSans_600SemiBold, useFonts } from '@expo-google-fonts/dm-sans'
 import * as SplashScreen from 'expo-splash-screen'
 import type * as React from 'react'
-import { useEffect, useMemo } from 'react'
-import { AppState, BackHandler, Pressable, StyleSheet, Text, View } from 'react-native'
+import { useCallback, useEffect, useMemo } from 'react'
+import {
+  ActivityIndicator,
+  AppState,
+  BackHandler,
+  Keyboard,
+  Pressable,
+  StyleSheet,
+  Text,
+  View,
+} from 'react-native'
 import {
   initialWindowMetrics,
   SafeAreaProvider,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context'
+import { finishQuickTile } from './quick-tile-native'
 import { markQuickTileOpened } from './quick-tile-session'
 import { ThemeProvider, useTheme } from './theme'
 
@@ -52,6 +62,66 @@ export function useQuickSheet(close: () => void, saving: boolean): void {
     })
     return () => subscription.remove()
   }, [close])
+}
+
+export function useQuickClose(): () => void {
+  return useCallback(() => {
+    Keyboard.dismiss()
+    finishQuickTile()
+  }, [])
+}
+
+export function useQuickFailure({
+  alive,
+  setError,
+  setSaving,
+}: {
+  alive: React.RefObject<boolean>
+  setError: (message: string) => void
+  setSaving: (saving: boolean) => void
+}): (cause: unknown, fallback: string) => void {
+  return useCallback(
+    (cause: unknown, fallback: string) => {
+      if (!alive.current) return
+      // The error is only safe to keep on screen while the sheet is in front.
+      if (AppState.currentState !== 'active') {
+        finishQuickTile()
+        return
+      }
+      setError(quickErrorText(cause, fallback))
+      setSaving(false)
+    },
+    [alive, setError, setSaving]
+  )
+}
+
+export function QuickStatus({
+  status,
+  onClose,
+}: {
+  status: 'loading' | { message: string }
+  onClose: () => void
+}) {
+  const { colors } = useTheme()
+  const s = useQuickStyles()
+  return (
+    <View style={s.center}>
+      {status === 'loading' ? (
+        <ActivityIndicator color={colors.accent} />
+      ) : (
+        <>
+          <Text style={s.notice}>{status.message}</Text>
+          <Pressable
+            accessibilityRole="button"
+            onPress={onClose}
+            style={({ pressed }) => [s.noticeButton, pressed && s.pressed]}
+          >
+            <Text style={s.noticeButtonText}>Close</Text>
+          </Pressable>
+        </>
+      )}
+    </View>
+  )
 }
 
 export function QuickToolbar({

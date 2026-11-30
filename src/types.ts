@@ -1,4 +1,4 @@
-import { sha256 } from './hash'
+import { pdfFingerprint, sha256 } from './hash'
 
 export type Vault = {
   uri: string
@@ -23,7 +23,7 @@ export function hasCurrentPdf(note: Note): boolean {
   const cached = hashes.get(note)
   const hash = cached?.source === note.source ? cached.hash : sha256(note.source)
   hashes.set(note, { source: note.source, hash })
-  return note.pdfHash === (note.sharedHash ? sha256(`${note.sharedHash}${hash}\n`) : hash)
+  return note.pdfHash === pdfFingerprint(hash, note.sharedHash)
 }
 
 export type SearchMode = 'all' | 'names' | 'content'

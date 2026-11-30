@@ -14,6 +14,7 @@ import {
   retainPages,
 } from '../src/pdf/layout'
 import { RenderQueue } from '../src/pdf/render-queue'
+import { selectionBands } from '../src/pdf/selection'
 import { deferred } from './helpers/deferred'
 
 const tick = () => new Promise<void>((resolve) => queueMicrotask(resolve))
@@ -113,6 +114,53 @@ describe('PDF page retention', () => {
       drop: [0, 1],
     })
     expect(MAX_CACHED_PIXELS).toBeGreaterThan(0)
+  })
+})
+
+describe('PDF selection bands', () => {
+  const range = (rects: [number, number, number, number][]) =>
+    ({
+      getClientRects: () =>
+        rects.map(([left, top, width, height]) => ({
+          left,
+          top,
+          width,
+          height,
+          right: left + width,
+          bottom: top + height,
+        })),
+    }) as unknown as Range
+  const bounds = (left: number, top: number) => ({ left, top }) as DOMRect
+
+  test('merges neighbouring boxes of one line into a single band', () => {
+    const bands = selectionBands(
+      range([
+        [0, 0, 20, 10],
+        [22, 0, 20, 10],
+      ]),
+      bounds(0, 0)
+    )
+    expect(bands).toEqual([{ left: 0, top: 0, right: 42, bottom: 10 }])
+  })
+
+  test('keeps boxes on separate lines apart and ignores empty ones', () => {
+    const bands = selectionBands(
+      range([
+        [0, 0, 20, 10],
+        [0, 0, 0, 10],
+        [0, 40, 20, 10],
+      ]),
+      bounds(0, 0)
+    )
+    expect(bands).toEqual([
+      { left: 0, top: 0, right: 20, bottom: 10 },
+      { left: 0, top: 40, right: 20, bottom: 50 },
+    ])
+  })
+
+  test('measures boxes from the corner of the selection surface', () => {
+    const bands = selectionBands(range([[10, 20, 30, 10]]), bounds(10, 5))
+    expect(bands).toEqual([{ left: 0, top: 15, right: 30, bottom: 25 }])
   })
 })
 

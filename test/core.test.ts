@@ -1,10 +1,8 @@
 import { describe, expect, test } from 'bun:test'
 import {
   buildNoteSource,
-  createNoteSearch,
   DEFAULT_TEMPLATE,
   extractTitle,
-  foldersFromNotes,
   isRootTemplate,
   noteFilename,
   notePreview,
@@ -13,6 +11,7 @@ import {
   resetDateFormatters,
   sortNotes,
 } from '../src/core'
+import { createNoteSearch } from '../src/search/engine'
 import type { Note } from '../src/types'
 
 const note = (path: string, source: string): Note => ({
@@ -79,16 +78,6 @@ describe('vault naming and templates', () => {
       'unknown placeholder {{date}}'
     )
     expect(buildNoteSource('Title', 'Body', '{{title}}')).toBe('Title')
-  })
-  test('derives every browsable parent folder from note paths', () => {
-    expect(foldersFromNotes(notes)).toEqual(['', 'uni', 'uni/math'])
-    expect(foldersFromNotes([])).toEqual([''])
-    expect(foldersFromNotes([note('a/b/c/deep.typ', '#title[Deep]')])).toEqual([
-      '',
-      'a',
-      'a/b',
-      'a/b/c',
-    ])
   })
   test('extracts nested and multiline titles without treating code as metadata', () => {
     expect(extractTitle('#title[An [inner] title]', 'other.typ')).toBe('An [inner] title')

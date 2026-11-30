@@ -2,7 +2,7 @@
 // ANDROID_SERIAL or ADB when several emulators are running.
 
 export const ADB = process.env.ADB ?? 'adb'
-export const SERIAL = process.env.ANDROID_SERIAL ?? ''
+const SERIAL = process.env.ANDROID_SERIAL ?? ''
 export const ADB_ARGS = SERIAL ? ['-s', SERIAL] : []
 
 export class AdbError extends Error {}
@@ -46,7 +46,7 @@ const UI_DUMP = '/sdcard/typo-ui.xml'
  * yields no nodes: callers retry on their next poll instead of reading the
  * previous screen or failing the run.
  */
-export async function screenNodes(): Promise<UiNode[]> {
+async function screenNodes(): Promise<UiNode[]> {
   // A stale dump would hand out the previous screen's coordinates, so stop
   // unless the old file is gone and the new dump succeeded.
   if ((await tryAdb('shell', 'rm', '-f', UI_DUMP)).exitCode !== 0) return []
@@ -91,6 +91,17 @@ function matches(node: UiNode, text: string) {
   return node.text === text || node.label === text
 }
 
+async function tapCenter(bounds: UiNode['bounds']) {
+  const [left, top, right, bottom] = bounds
+  await adb(
+    'shell',
+    'input',
+    'tap',
+    `${Math.round((left + right) / 2)}`,
+    `${Math.round((top + bottom) / 2)}`
+  )
+}
+
 const NOT_RESPONDING = /(?:isn't|is not) responding/iu
 // The ANR dialog window title names the app, but not its package.
 const ANR_WINDOW = /not responding/iu
@@ -106,14 +117,7 @@ async function dismissAnr(nodes: UiNode[]) {
   // Never tap "Close app": killing the app under test ends the measurement.
   const wait = nodes.find((node) => matches(node, 'Wait'))
   if (!wait) return false
-  const [left, top, right, bottom] = wait.bounds
-  await adb(
-    'shell',
-    'input',
-    'tap',
-    `${Math.round((left + right) / 2)}`,
-    `${Math.round((top + bottom) / 2)}`
-  )
+  await tapCenter(wait.bounds)
   return true
 }
 
@@ -141,14 +145,7 @@ export async function tapText(text: string, timeout = 30_000) {
           candidate.label.toLowerCase().includes(text.toLowerCase())
       )
     if (node) {
-      const [left, top, right, bottom] = node.bounds
-      await adb(
-        'shell',
-        'input',
-        'tap',
-        `${Math.round((left + right) / 2)}`,
-        `${Math.round((top + bottom) / 2)}`
-      )
+      await tapCenter(node.bounds)
       return
     }
     await wait(500)
@@ -226,4 +223,12 @@ export async function hasText(text: string, timeout = 0) {
     if (Date.now() >= deadline) return false
     await wait(500)
   }
+}
+
+/** Waits for a text and fails with the failure and the last screen it read. */
+export async function waitForText(text: string, timeout: number, failure: string) {
+  const deadline = Date.now() + timeout
+  while (Date.now() < deadline && !(await hasText(text))) await wait(1000)
+  if (await hasText(text)) return
+  throw new Error(`${failure}\nlast screen: ${await screenSummary()}`)
 }

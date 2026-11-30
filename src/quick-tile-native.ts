@@ -6,6 +6,6 @@ type TypoQuickNoteModule = {
 
 const nativeModule = requireOptionalNativeModule<TypoQuickNoteModule>('TypoQuickNote')
 
-export function finishQuickNote(): void {
+export function finishQuickTile(): void {
   nativeModule?.finish()
 }

@@ -11,7 +11,7 @@ import { commandCompletionAt } from './completion'
 import { isLiteralPosition } from './literal'
 import type { Highlight } from './syntax'
 
-export type GhostSuggestion = {
+type GhostSuggestion = {
   pos: number
   text: string
 }
@@ -162,29 +162,18 @@ const ghostKeys = Prec.highest(
   ])
 )
 
+const acceptPointer = (event: Event, view: EditorView) => {
+  if (!(event.target instanceof Element) || !event.target.closest('.cm-ghost-text')) return false
+  event.preventDefault()
+  acceptGhost(view)
+  return true
+}
+
 const ghostPointer = Prec.highest(
   EditorView.domEventHandlers({
-    pointerdown(event, view) {
-      if (!(event.target instanceof Element) || !event.target.closest('.cm-ghost-text'))
-        return false
-      event.preventDefault()
-      acceptGhost(view)
-      return true
-    },
-    touchstart(event, view) {
-      if (!(event.target instanceof Element) || !event.target.closest('.cm-ghost-text'))
-        return false
-      event.preventDefault()
-      acceptGhost(view)
-      return true
-    },
-    mousedown(event, view) {
-      if (!(event.target instanceof Element) || !event.target.closest('.cm-ghost-text'))
-        return false
-      event.preventDefault()
-      acceptGhost(view)
-      return true
-    },
+    pointerdown: acceptPointer,
+    touchstart: acceptPointer,
+    mousedown: acceptPointer,
   })
 )
 

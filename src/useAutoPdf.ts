@@ -4,7 +4,7 @@ import { diagnosticsOf, isDiagnosticsFailure } from './compiler/protocol'
 import { CompilationQueue } from './compiler/queue'
 import type { PdfPreview, PdfWorkspace } from './compiler/workspace'
 import { hasCurrentPdf, type Note } from './types'
-import { preparePdf, releasePdf } from './vault'
+import { preparePdf, releasePdf } from './vault-pdf'
 
 // Aligned with the vault refresh, which is the slowest thing that can clear a transient failure.
 const RETRY_DELAY = 15000

@@ -1,15 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
-import {
-  ActivityIndicator,
-  AppState,
-  Keyboard,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { KeyboardAvoidingView, ScrollView, Text, TextInput, View } from 'react-native'
 import { listHeadings } from './append'
 import { ErrorBanner } from './ErrorBanner'
 import {
@@ -17,11 +7,13 @@ import {
   quickAppendLabel,
   readQuickAppendTarget,
 } from './quick-append-config'
-import { finishQuickNote } from './quick-note-native'
 import {
   QuickSheetRoot,
+  QuickStatus,
   QuickToolbar,
   quickErrorText,
+  useQuickClose,
+  useQuickFailure,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
@@ -108,10 +100,8 @@ function QuickAppend() {
     }
   }, [])
 
-  const close = useCallback(() => {
-    Keyboard.dismiss()
-    finishQuickNote()
-  }, [])
+  const close = useQuickClose()
+  const failed = useQuickFailure({ alive, setError, setSaving })
   useQuickSheet(close, saving)
 
   async function append() {
@@ -122,13 +112,7 @@ function QuickAppend() {
       await appendToNoteAtPath(state.vault, state.target.notePath, state.target.section, text)
       if (alive.current) close()
     } catch (cause) {
-      if (!alive.current) return
-      if (AppState.currentState !== 'active') {
-        finishQuickNote()
-        return
-      }
-      setError(quickErrorText(cause, 'Could not append to the note.'))
-      setSaving(false)
+      failed(cause, 'Could not append to the note.')
     }
   }
 
@@ -151,21 +135,11 @@ function QuickAppend() {
             onClose={close}
             onSubmit={() => void append()}
           />
-          {state.kind === 'loading' ? (
-            <View style={s.center}>
-              <ActivityIndicator color={colors.accent} />
-            </View>
-          ) : state.kind === 'missing' || state.kind === 'error' ? (
-            <View style={s.center}>
-              <Text style={s.notice}>{state.message}</Text>
-              <Pressable
-                accessibilityRole="button"
-                onPress={close}
-                style={({ pressed }) => [s.noticeButton, pressed && s.pressed]}
-              >
-                <Text style={s.noticeButtonText}>Close</Text>
-              </Pressable>
-            </View>
+          {state.kind !== 'ready' ? (
+            <QuickStatus
+              status={state.kind === 'loading' ? 'loading' : { message: state.message }}
+              onClose={close}
+            />
           ) : (
             <ScrollView
               style={s.flex}

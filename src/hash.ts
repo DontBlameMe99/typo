@@ -77,3 +77,9 @@ export function sha256(value: string): string {
   for (const word of state) hex += word.toString(16).padStart(8, '0')
   return hex
 }
+
+// The value a PDF sidecar hash is compared against: a shared-style hash folds
+// into the note source hash, so the writer and the check must agree exactly.
+export function pdfFingerprint(sourceHash: string, sharedHash?: string): string {
+  return sharedHash ? sha256(`${sharedHash}${sourceHash}\n`) : sourceHash
+}

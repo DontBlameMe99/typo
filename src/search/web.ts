@@ -1,5 +1,6 @@
-import { createNoteSearch } from '../core'
 import type { Note } from '../types'
+import { send } from '../web-page'
+import { createNoteSearch } from './engine'
 import type { SearchRequest } from './protocol'
 
 declare global {
@@ -11,7 +12,6 @@ declare global {
 const notes = new Map<string, Note>()
 const search = createNoteSearch([])
 let latest = 0
-const send = (message: object) => window.ReactNativeWebView?.postMessage(JSON.stringify(message))
 
 window.typoSearch = async (request) => {
   latest = request.id

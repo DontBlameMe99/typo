@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { SearchTransport } from '../src/search/protocol'
+import { SearchTransport } from '../src/search/transport'
 import { makeNote } from './helpers/note'
 
 const note = makeNote()

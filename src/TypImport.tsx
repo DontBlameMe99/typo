@@ -1,18 +1,20 @@
 import { File } from 'expo-file-system'
-import { useCallback, useEffect, useRef, useState } from 'react'
-import { ActivityIndicator, AppState, Keyboard, Pressable, Text, View } from 'react-native'
+import { useEffect, useRef, useState } from 'react'
+import { AppState, View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { FolderSheet } from './app/FolderSheet'
 import { announceNoteImported } from './import-events'
 import { invalidateVaultIndex, loadVaultIndexSync } from './library-cache'
-import { finishQuickNote } from './quick-note-native'
 import {
   QuickSheetRoot,
+  QuickStatus,
   QuickToolbar,
   quickErrorText,
+  useQuickClose,
   useQuickSheet,
   useQuickStyles,
 } from './quick-sheet'
+import { finishQuickTile } from './quick-tile-native'
 import { useTheme } from './theme'
 import type { Vault } from './types'
 import {
@@ -52,16 +54,13 @@ export default function TypImport({
 }
 
 function ImportSheet({ uri, name, error }: { uri: string; name: string; error: string }) {
-  const { colors, ready } = useTheme()
+  const { ready } = useTheme()
   const s = useQuickStyles()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [saving, setSaving] = useState(false)
   const alive = useRef(true)
 
-  const close = useCallback(() => {
-    Keyboard.dismiss()
-    finishQuickNote()
-  }, [])
+  const close = useQuickClose()
   useQuickSheet(close, saving)
 
   useEffect(() => {
@@ -126,7 +125,7 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
       setSaving(false)
       if (alive.current) close()
     } catch (cause) {
-      if (AppState.currentState !== 'active') finishQuickNote()
+      if (AppState.currentState !== 'active') finishQuickTile()
       setSaving(false)
       throw cause
     }
@@ -149,22 +148,10 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
             onClose={close}
             onSubmit={() => {}}
           />
-          <View style={s.center}>
-            {state.kind === 'loading' ? (
-              <ActivityIndicator color={colors.accent} />
-            ) : (
-              <>
-                <Text style={s.notice}>{state.message}</Text>
-                <Pressable
-                  accessibilityRole="button"
-                  onPress={close}
-                  style={({ pressed }) => [s.noticeButton, pressed && s.pressed]}
-                >
-                  <Text style={s.noticeButtonText}>Close</Text>
-                </Pressable>
-              </>
-            )}
-          </View>
+          <QuickStatus
+            status={state.kind === 'loading' ? 'loading' : { message: state.message }}
+            onClose={close}
+          />
         </View>
       </View>
     )
@@ -202,6 +189,5 @@ function sharedName(uri: string, title: string): string {
   } catch {
     // A provider can return an URI that cannot be decoded as a filename.
   }
-  if (/\.typ$/iu.test(title)) return title
   return title
 }

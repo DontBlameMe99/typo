@@ -8,7 +8,7 @@ const path = FileSystem.documentDirectory
   ? `${FileSystem.documentDirectory}typo-appearance.json`
   : null
 
-export const restoreError = 'Could not restore appearance. Choose your settings again to save them.'
+const restoreError = 'Could not restore appearance. Choose your settings again to save them.'
 export const saveError =
   'Appearance could not be saved. Your selection still applies for this session.'
 

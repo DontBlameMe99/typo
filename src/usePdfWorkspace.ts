@@ -4,7 +4,7 @@ import type { CompilerHandle } from './CompilerHost'
 import { pdfStorage } from './compiler/pdf-storage'
 import { PdfWorkspace } from './compiler/workspace'
 import type { Note, Vault } from './types'
-import { type CompileFileCache, createPdfWriter, loadCompileFiles } from './vault'
+import { type CompileFileCache, createPdfWriter, loadCompileFiles } from './vault-pdf'
 
 export function usePdfWorkspace(input: {
   vault: Vault | null
