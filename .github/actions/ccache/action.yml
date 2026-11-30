@@ -1,0 +1,31 @@
+name: ccache
+description: Cache the C++ compilation that the React Native Android build spends most of its time in
+
+runs:
+  using: composite
+  steps:
+    # React Native's CMake files pass ccache as the compile and link launcher
+    # whenever it is on PATH, so installing it is the entire integration.
+    - name: Install ccache
+      shell: bash
+      run: |
+        if ! command -v ccache >/dev/null 2>&1; then
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ccache
+        fi
+
+    - name: Restore ccache
+      uses: actions/cache@v5
+      with:
+        path: ~/.cache/ccache
+        key: ccache-${{ runner.os }}-${{ hashFiles('bun.lock') }}-${{ hashFiles('app.json') }}
+        restore-keys: ccache-${{ runner.os }}-
+
+    - name: Configure ccache
+      shell: bash
+      run: |
+        echo "CCACHE_DIR=$HOME/.cache/ccache" >> "$GITHUB_ENV"
+        echo "CCACHE_MAXSIZE=2G" >> "$GITHUB_ENV"
+        echo "CCACHE_COMPRESS=true" >> "$GITHUB_ENV"
+        # Key on the compiler's contents so a toolchain bump cannot reuse objects.
+        echo "CCACHE_COMPILERCHECK=content" >> "$GITHUB_ENV"

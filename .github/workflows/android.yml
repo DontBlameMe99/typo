@@ -41,6 +41,8 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      - uses: ./.github/actions/ccache
+
       - run: bun run build:web
 
       - run: bunx expo prebuild -p android --clean
@@ -55,7 +57,7 @@ jobs:
             # Tester builds keep x86_64 so emulators can install them.
             abis=arm64-v8a,x86_64
           fi
-          ./gradlew assembleRelease -PreactNativeArchitectures=$abis
+          ./gradlew assembleRelease -PreactNativeArchitectures=$abis --build-cache
 
       # The keystore is only available to this step, not the build steps.
       - name: Sign APK

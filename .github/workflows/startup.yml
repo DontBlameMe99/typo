@@ -43,13 +43,15 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      - uses: ./.github/actions/ccache
+
       - run: bun run build:web
 
       - run: bunx expo prebuild -p android --clean
 
       - name: Build probe APK
         working-directory: android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --console=plain
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --console=plain --build-cache
 
       # The emulator runner silently falls back to full software emulation
       # without this rule, which turns a one minute boot into ten.
