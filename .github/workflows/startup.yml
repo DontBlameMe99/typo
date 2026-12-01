@@ -43,6 +43,14 @@ jobs:
 
       - uses: ./.github/actions/setup
 
+      - run: bun run build:web
+
+      - run: bunx expo prebuild -p android --clean
+
+      - name: Build probe APK
+        working-directory: android
+        run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --console=plain
+
       # The emulator runner silently falls back to full software emulation
       # without this rule, which turns a one minute boot into ten.
       - name: Enable KVM
@@ -52,76 +60,6 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
-      # The image no longer puts the SDK tools on PATH, so find them once and
-      # hand them to every later step. The measurement step needs adb too.
-      - name: Locate the Android SDK
-        run: |
-          set -euo pipefail
-          root=""
-          for candidate in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" /usr/local/lib/android/sdk "$HOME/android-sdk"; do
-            [ -n "$candidate" ] || continue
-            if [ -d "$candidate" ]; then root="$candidate"; break; fi
-          done
-          if [ -z "$root" ]; then
-            echo 'No Android SDK directory was found.' >&2
-            exit 1
-          fi
-          bins=()
-          cmdtools=""
-          for dir in "$root"/cmdline-tools/latest/bin "$root"/cmdline-tools/*/bin "$root"/tools/bin; do
-            if [ -x "$dir/sdkmanager" ]; then cmdtools="$dir"; break; fi
-          done
-          if [ -z "$cmdtools" ]; then
-            echo "No sdkmanager under $root." >&2
-            exit 1
-          fi
-          bins=("$cmdtools")
-          for dir in "$root/platform-tools" "$root/emulator"; do
-            if [ -d "$dir" ]; then bins+=("$dir"); fi
-          done
-          joined="$(IFS=:; echo "${bins[*]}")"
-          echo "ANDROID_SDK_ROOT=$root" >> "$GITHUB_ENV"
-          echo "PATH=$joined:$PATH" >> "$GITHUB_ENV"
-
-      # The boot is the slowest part of the measurement and nothing in it needs
-      # the app, so it starts here and runs while Gradle builds the APK.
-      - name: Start the emulator
-        run: |
-          set -euo pipefail
-          ( yes || true ) | sdkmanager --install emulator "system-images;android-35;google_apis;x86_64" > /dev/null
-          # Pin the AVD home, because avdmanager otherwise picks a directory
-          # that depends on how the image was provisioned.
-          export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
-          mkdir -p "$ANDROID_AVD_HOME"
-          echo no | avdmanager create avd --force --name typo \
-            --package "system-images;android-35;google_apis;x86_64" \
-            --device pixel_7
-          config="$ANDROID_AVD_HOME/typo.avd/config.ini"
-          if [ ! -f "$config" ]; then
-            config="$(find "$HOME" "$ANDROID_SDK_ROOT" -maxdepth 6 -path '*typo.avd/config.ini' -print -quit 2>/dev/null || true)"
-          fi
-          if [ ! -f "$config" ]; then
-            echo 'The AVD was created but its config.ini was not found.' >&2
-            avdmanager list avd >&2 || true
-            exit 1
-          fi
-          # The cores, memory and heap the measurement is recorded against.
-          sed -i '/^hw\.cpu\.ncore=/d;/^hw\.ramSize=/d;/^vm\.heapSize=/d' "$config"
-          printf 'hw.cpu.ncore=2\nhw.ramSize=4096\nvm.heapSize=512\n' >> "$config"
-          nohup emulator @typo \
-            -no-snapshot -no-window -no-audio -no-boot-anim \
-            -gpu swiftshader_indirect -camera-back none -camera-front none \
-            > "$RUNNER_TEMP/emulator.log" 2>&1 &
-          echo "$!" > "$RUNNER_TEMP/emulator.pid"
-
-      - run: bun run build:web
-
-      - run: bunx expo prebuild -p android --clean
-
-      - name: Build probe APK
-        working-directory: android
-        run: ./gradlew assembleRelease -PreactNativeArchitectures=x86_64 --console=plain
-
       # The Gradle daemon holds a gigabyte or two, and the emulator needs the
       # cores and memory more than the build cache does.
       - name: Stop the Gradle daemon
@@ -129,33 +67,29 @@ jobs:
         run: ./gradlew --stop
 
       - name: Measure
-        run: |
-          set -euo pipefail
-          adb wait-for-device
-          booted=""
-          for _ in $(seq 1 450); do
-            if [ "$(adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = "1" ]; then
-              booted=1
-              break
-            fi
-            sleep 2
-          done
-          if [ -z "$booted" ]; then
-            echo 'The emulator did not finish booting.' >&2
-            tail -50 "$RUNNER_TEMP/emulator.log" >&2 || true
-            exit 1
-          fi
-          adb shell settings put global window_animation_scale 0
-          adb shell settings put global transition_animation_scale 0
-          adb shell settings put global animator_duration_scale 0
-          # Boot completion does not wait for Google setup, which can cover the picker.
-          adb shell settings put global device_provisioned 1
-          adb shell settings put secure user_setup_complete 1
-          adb shell am force-stop com.google.android.googlesdksetup || true
-          mkdir -p "$GITHUB_WORKSPACE/startup"
-          adb install -r "$GITHUB_WORKSPACE/android/app/build/outputs/apk/release/app-release.apk"
-          bun scripts/startup-seed.ts --notes 200
-          bun scripts/startup.ts --runs 7 --json "$GITHUB_WORKSPACE/startup/head.json"
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          target: google_apis
+          arch: x86_64
+          profile: pixel_7
+          cores: 2
+          ram-size: 4096M
+          heap-size: 512M
+          disable-animations: true
+          emulator-boot-timeout: 900
+          emulator-options: >-
+            -no-snapshot -no-window -no-audio -no-boot-anim
+            -gpu swiftshader_indirect -camera-back none -camera-front none
+          script: |
+            mkdir -p "$GITHUB_WORKSPACE/startup"
+            # Boot completion does not wait for Google setup, which can cover the picker.
+            adb shell settings put global device_provisioned 1
+            adb shell settings put secure user_setup_complete 1
+            adb shell am force-stop com.google.android.googlesdksetup
+            adb install -r "$GITHUB_WORKSPACE/android/app/build/outputs/apk/release/app-release.apk"
+            bun scripts/startup-seed.ts --notes 200
+            bun scripts/startup.ts --runs 7 --json "$GITHUB_WORKSPACE/startup/head.json"
 
       - uses: actions/upload-artifact@v6
         with:
