@@ -10,8 +10,10 @@ import type { StartupReport } from './startup'
 // Bumping the method invalidates every recorded floor, which is required
 // whenever the measurement itself changes.
 // The emulator configuration is part of the measurement: 2 cores instead of 4
-// so the guest keeps up with the host and stops throwing launcher ANRs.
-export const METHOD = 2
+// so the guest keeps up with the host and stops throwing launcher ANRs. The
+// emulator also boots while Gradle builds now, so it is measured after the
+// guest has settled instead of moments after boot.
+export const METHOD = 3
 export const FAIL_MARGIN = 0.25
 export const WARN_MARGIN = 0.15
 // The emulator cannot resolve better than this, and an unchanged app still
