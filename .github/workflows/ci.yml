@@ -65,7 +65,7 @@ jobs:
           issue-number: ${{ github.event.pull_request.number }}
 
   performance:
-    name: Performance
+    name: Performance shard ${{ matrix.shard }}
     # A manual run measures the way a main run does, which is how a change to
     # this job can be timed before it lands.
     if: >-
@@ -77,6 +77,13 @@ jobs:
     env:
       BASE_SHA: ${{ github.event.pull_request.base.sha }}
       RUN_KIND: ${{ github.event_name == 'pull_request' && 'pull_request' || 'push' }}
+      SHARDS: 4
+    strategy:
+      # Every shard is needed to publish a complete measurement, so a failure is
+      # reported once the rest have finished rather than cancelling them.
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
     steps:
       # pull_request checks out the merge commit, so base-only changes are
       # included in the PR measurement.
@@ -84,10 +91,10 @@ jobs:
 
       - uses: ./.github/actions/setup
 
-      # The floors live on their own branch so no contributor can move them in a PR.
-      - name: Plan variants
+      - name: Plan shard
         run: |
-          mkdir -p performance/raw
+          mkdir -p performance/raw performance/raw-anchors
+          # The floors live on their own branch so no contributor can move them in a PR.
           floor="$RUNNER_TEMP/performance-floor.json"
           if git fetch --depth=1 origin floors; then
             git show FETCH_HEAD:.github/performance-floor.json > "$floor" || rm -f "$floor"
@@ -97,10 +104,20 @@ jobs:
             --head "$(git rev-parse HEAD)" \
             --base "$BASE_SHA" \
             --kind "$RUN_KIND" \
-            --meta performance/meta.json > "$RUNNER_TEMP/variant-shas.txt"
+            --meta performance/meta.json > /dev/null
+          node .github/scripts/performance-shard.cjs plan \
+            --meta performance/meta.json \
+            --shards "$SHARDS" \
+            --index "${{ matrix.shard }}" > "$RUNNER_TEMP/anchor-shas.txt"
 
       - name: Prepare variants
         run: |
+          set -euo pipefail
+          shas="$RUNNER_TEMP/shard-shas.txt"
+          : > "$shas"
+          if [ -n "$BASE_SHA" ]; then printf '%s\n' "$BASE_SHA" >> "$shas"; fi
+          cat "$RUNNER_TEMP/anchor-shas.txt" >> "$shas"
+          sort -u "$shas" -o "$shas"
           : > "$RUNNER_TEMP/variant-dirs.txt"
           while read -r sha; do
             [ -n "$sha" ] || continue
@@ -109,26 +126,24 @@ jobs:
             git worktree add --detach "$dir" FETCH_HEAD
             (cd "$dir" && bun install --frozen-lockfile)
             printf '%s %s\n' "$sha" "$dir" >> "$RUNNER_TEMP/variant-dirs.txt"
-          done < "$RUNNER_TEMP/variant-shas.txt"
+          done < "$shas"
 
       # Every commit is measured in the same session, so runner speed cancels out.
       # The commit under test and its base are timed three times: they are the two
       # sides of the comparison that can fail a pull request. A ceiling anchor is
       # already merged code that only has to say where it sits on this runner, so
-      # one run is enough. The anchors are spread across the three rounds so both
-      # sides are sampled under the same conditions.
+      # one run is enough, and it is placed between the head rounds so both sides
+      # are sampled under the same conditions.
       - name: Measure
         run: |
           set -euo pipefail
           head="$(git rev-parse HEAD)"
-          mkdir -p performance/raw performance/raw-anchors
           measure() {
             ( cd "$1" && bun scripts/benchmark.ts --json ) > "$2"
           }
           : > "$RUNNER_TEMP/anchor-dirs.txt"
           while read -r sha dir; do
             [ -n "$sha" ] || continue
-            if [ "$sha" = "$head" ]; then continue; fi
             if [ -n "$BASE_SHA" ] && [ "$sha" = "$BASE_SHA" ]; then continue; fi
             printf '%s %s\n' "$sha" "$dir" >> "$RUNNER_TEMP/anchor-dirs.txt"
           done < "$RUNNER_TEMP/variant-dirs.txt"
@@ -149,10 +164,63 @@ jobs:
           if [ -n "$(ls -A performance/raw-anchors)" ]; then
             bun scripts/performance-aggregate.ts performance/raw-anchors performance 1
           fi
+          # Shards keep only the workloads whose ceiling they measured, so that
+          # each one is compared with a head measured on the same runner.
+          node .github/scripts/performance-shard.cjs filter \
+            --meta performance/meta.json \
+            --report "performance/$head.json" \
+            --shards "$SHARDS" \
+            --index "${{ matrix.shard }}" \
+            --out "performance/partial-head-${{ matrix.shard }}.json"
+          rm -f "performance/$head.json"
+          if [ -n "$BASE_SHA" ]; then
+            node .github/scripts/performance-shard.cjs filter \
+              --meta performance/meta.json \
+              --report "performance/$BASE_SHA.json" \
+              --shards "$SHARDS" \
+              --index "${{ matrix.shard }}" \
+              --out "performance/partial-base-${{ matrix.shard }}.json"
+            rm -f "performance/$BASE_SHA.json"
+          fi
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: performance-shard-${{ matrix.shard }}
+          path: performance/*.json
+          if-no-files-found: error
+          # The merge job downloads these within minutes.
+          retention-days: 1
+
+  # Publishers on the default branch read one performance artifact, so the shards
+  # are joined back into the same three names they have always had.
+  performance-merge:
+    name: Performance
+    needs: performance
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    env:
+      BASE_SHA: ${{ github.event.pull_request.base.sha }}
+      RUN_KIND: ${{ github.event_name == 'pull_request' && 'pull_request' || 'push' }}
+      SHARDS: 4
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/download-artifact@v6
+        with:
+          pattern: performance-shard-*
+          path: performance
+          merge-multiple: true
+
+      - name: Merge shards
+        run: |
+          set -euo pipefail
+          node .github/scripts/performance-shard.cjs merge \
+            --dir performance \
+            --shards "$SHARDS" \
+            --base "$BASE_SHA"
           # Publishers on the default branch still read the pr.json and base.json names.
           if [ "$RUN_KIND" = "pull_request" ]; then
-            cp "performance/$head.json" performance/pr.json
-            cp "performance/$BASE_SHA.json" performance/base.json
+            cp performance/head.json performance/pr.json
           fi
 
       - uses: actions/upload-artifact@v6
