@@ -113,7 +113,8 @@ const JITTER_MS = 0.001
 // Both thresholds are measured from the ceiling's worst run, so a PR has to
 // leave the ceiling's observed range before it is reported. Comparing with the
 // ceiling's best run instead would warn on about half of all unchanged
-// workloads, because both sides are a minimum of three noisy rounds.
+// workloads, because both sides are several noisy rounds: three for the commit
+// under test, two for the ceiling it is measured against.
 function regression(label, value, best, worst, ownBest = value, ownWorst = value) {
   const bound = worst ?? best
   const ceilingSpan = worst === undefined ? 0 : worst - best
