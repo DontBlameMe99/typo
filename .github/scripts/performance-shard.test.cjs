@@ -1,4 +1,7 @@
 const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
 const test = require('node:test')
 
 const shard = require('./performance-shard.cjs')
@@ -155,4 +158,40 @@ test('merge joins disjoint shards and rejects a workload measured twice', () => 
     /more than one shard/
   )
   assert.throws(() => shard.merge({ reports: [], label: 'head' }), /no head shards/)
+})
+
+test('a partial is only validated when it holds results', () => {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shard-'))
+  const empty = path.join(dir, 'partial-head-0.json')
+  fs.writeFileSync(empty, JSON.stringify({ results: [] }))
+  assert.deepEqual(shard.readPartial(empty).results, [])
+  const broken = path.join(dir, 'partial-head-1.json')
+  fs.writeFileSync(broken, JSON.stringify({ results: [{ name: 'a' }] }))
+  assert.throws(() => shard.readPartial(broken), /runtime/)
+  const notAnObject = path.join(dir, 'partial-head-2.json')
+  fs.writeFileSync(notAnObject, JSON.stringify([]))
+  assert.throws(() => shard.readPartial(notAnObject), /must be an object/)
+})
+
+test('merge fails when a ceiling commit has no report', () => {
+  const build = (withCeiling) => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'shard-'))
+    fs.writeFileSync(
+      path.join(dir, 'meta.json'),
+      JSON.stringify({ kind: 'push', headSha: HEAD, baseSha: null, floor: { a: A }, budgets: {} })
+    )
+    fs.writeFileSync(path.join(dir, 'partial-head-0.json'), JSON.stringify(report(['a'])))
+    if (withCeiling) fs.writeFileSync(path.join(dir, `${A}.json`), JSON.stringify(report(['a'])))
+    return dir
+  }
+  assert.throws(
+    () => shard.runMerge({ dir: build(false), shards: 1 }),
+    /no measurement for ceiling commits/
+  )
+  const dir = build(true)
+  shard.runMerge({ dir, shards: 1 })
+  assert.deepEqual(
+    JSON.parse(fs.readFileSync(path.join(dir, 'head.json'), 'utf8')).results.map((r) => r.name),
+    ['a']
+  )
 })

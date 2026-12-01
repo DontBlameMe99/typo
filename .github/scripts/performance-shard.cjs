@@ -202,7 +202,17 @@ function main() {
   fail('Use plan, filter, or merge.')
 }
 
-module.exports = { anchorShas, anchorsOf, filter, hashOf, merge, ownerOf, shardOfCommit }
+module.exports = {
+  anchorShas,
+  anchorsOf,
+  filter,
+  hashOf,
+  merge,
+  ownerOf,
+  readPartial,
+  runMerge,
+  shardOfCommit,
+}
 
 if (require.main === module) {
   try {

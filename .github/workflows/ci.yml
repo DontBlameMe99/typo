@@ -66,12 +66,6 @@ jobs:
 
   performance:
     name: Performance shard ${{ matrix.shard }}
-    # A manual run measures the way a main run does, which is how a change to
-    # this job can be timed before it lands.
-    if: >-
-      github.event_name == 'pull_request' ||
-      github.event_name == 'push' ||
-      github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
