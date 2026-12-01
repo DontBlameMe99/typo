@@ -131,9 +131,9 @@ jobs:
       # Every commit is measured in the same session, so runner speed cancels out.
       # The commit under test and its base are timed three times: they are the two
       # sides of the comparison that can fail a pull request. A ceiling anchor is
-      # already merged code that only has to say where it sits on this runner, so
-      # one run is enough, and it is placed between the head rounds so both sides
-      # are sampled under the same conditions.
+      # already merged code, so it is timed twice, which is enough for the
+      # comparison to see its spread. A single round would leave the anchor with no
+      # worst run, and the gate would tighten against one draw instead of a range.
       - name: Measure
         run: |
           set -euo pipefail
@@ -147,22 +147,23 @@ jobs:
             if [ -n "$BASE_SHA" ] && [ "$sha" = "$BASE_SHA" ]; then continue; fi
             printf '%s %s\n' "$sha" "$dir" >> "$RUNNER_TEMP/anchor-dirs.txt"
           done < "$RUNNER_TEMP/variant-dirs.txt"
-          anchors="$(wc -l < "$RUNNER_TEMP/anchor-dirs.txt")"
+          anchor_round() {
+            while read -r sha dir; do
+              measure "$dir" "performance/raw-anchors/$sha-$1.json"
+            done < "$RUNNER_TEMP/anchor-dirs.txt"
+          }
           for run in 1 2 3; do
             measure "$GITHUB_WORKSPACE" "performance/raw/$head-$run.json"
             if [ -n "$BASE_SHA" ]; then
               measure "$RUNNER_TEMP/variants/$BASE_SHA" "performance/raw/$BASE_SHA-$run.json"
             fi
-            first=$(( (run - 1) * anchors / 3 + 1 ))
-            last=$(( run * anchors / 3 ))
-            sed -n "${first},${last}p" "$RUNNER_TEMP/anchor-dirs.txt" |
-              while read -r sha dir; do
-                measure "$dir" "performance/raw-anchors/$sha-1.json"
-              done
+            # The anchor rounds sit between the head rounds, so both sides are
+            # sampled under the same conditions.
+            if [ "$run" -lt 3 ]; then anchor_round "$run"; fi
           done
           bun scripts/performance-aggregate.ts performance/raw performance 3
           if [ -n "$(ls -A performance/raw-anchors)" ]; then
-            bun scripts/performance-aggregate.ts performance/raw-anchors performance 1
+            bun scripts/performance-aggregate.ts performance/raw-anchors performance 2
           fi
           # Shards keep only the workloads whose ceiling they measured, so that
           # each one is compared with a head measured on the same runner.

@@ -69,17 +69,17 @@ function anchorsOf({ meta, shards, index }) {
   return anchors.filter((sha) => shardOfCommit(sha, anchors, shards) === index)
 }
 
-// Keep only the workloads this shard owns. An owned workload that is missing
-// means the shard measured something different from what it planned.
-function filter({ report, meta, shards, index, label }) {
+// Keep only the workloads this shard owns. A shard can own none of them, for
+// instance just after a timing-method bump puts every ceiling on one commit, so
+// an empty result is a real answer rather than a mistake.
+function filter({ report, meta, shards, index }) {
   const anchors = anchorShas(meta)
-  const kept = report.results.filter(
-    (result) => ownerOf({ meta, anchors, shards, name: result.name }) === index
-  )
-  const expected = report.results.length === 0 ? 0 : kept.length
-  if (expected === 0 && report.results.length > 0)
-    fail(`${label} kept no workloads for shard ${index}`)
-  return { ...report, results: kept }
+  return {
+    ...report,
+    results: report.results.filter(
+      (result) => ownerOf({ meta, anchors, shards, name: result.name }) === index
+    ),
+  }
 }
 
 function merge({ reports, label }) {
@@ -131,9 +131,19 @@ function runFilter(args) {
     meta,
     shards: positive(Number(args.shards), '--shards'),
     index: Number(args.index),
-    label: path.basename(args.report),
   })
   fs.writeFileSync(args.out, `${JSON.stringify(filtered, null, 2)}\n`)
+}
+
+// A shard that owns no workload writes an empty partial, and the report
+// validator requires at least one result, so only a populated partial is
+// checked. What has to be complete is the union, and merge enforces that.
+function readPartial(file) {
+  const report = readJson(file)
+  if (report === null || typeof report !== 'object' || Array.isArray(report))
+    fail(`${file} must be an object`)
+  if (!Array.isArray(report.results)) fail(`${file}.results must be an array`)
+  return report.results.length === 0 ? report : validateReport(report, path.basename(file))
 }
 
 function runMerge(args) {
@@ -145,24 +155,37 @@ function runMerge(args) {
     for (let index = 0; index < shards; index++) {
       const file = path.join(args.dir, `${prefix}-${index}.json`)
       if (!fs.existsSync(file)) fail(`shard ${index} is missing ${path.basename(file)}`)
-      files.push(validateReport(readJson(file), path.basename(file)))
+      files.push(readPartial(file))
     }
     return files
   }
   // Publishers and the ceiling update both read the head by its commit name.
   const meta = validateMeta(readJson(path.join(args.dir, 'meta.json')), 'meta.json')
-  const head = merge({ reports: collect('partial-head'), label: 'head' })
+  const head = validateReport(
+    merge({ reports: collect('partial-head'), label: 'head' }),
+    'head.json'
+  )
   fs.writeFileSync(path.join(args.dir, 'head.json'), `${JSON.stringify(head, null, 2)}\n`)
   fs.copyFileSync(path.join(args.dir, 'head.json'), path.join(args.dir, `${meta.headSha}.json`))
   const written = ['head.json', `${meta.headSha}.json`]
   if (base) {
-    const merged = merge({ reports: collect('partial-base'), label: 'base' })
-    if (merged.results.length !== head.results.length)
-      fail('the merged base measured a different number of workloads than the head')
+    // The head and the base are allowed to measure different workloads. A pull
+    // request that adds one to the benchmark has it in the head only, and the
+    // report already has rows for workloads that are new or missing.
+    const merged = validateReport(
+      merge({ reports: collect('partial-base'), label: 'base' }),
+      'base.json'
+    )
     fs.writeFileSync(path.join(args.dir, 'base.json'), `${JSON.stringify(merged, null, 2)}\n`)
     fs.copyFileSync(path.join(args.dir, 'base.json'), path.join(args.dir, `${base}.json`))
     written.push('base.json', `${base}.json`)
   }
+  // A ceiling commit with no report would drop out of the comparison without a
+  // word, so make that loud rather than letting the report call it missing.
+  const absent = [...new Set(Object.values(meta.floor))].filter(
+    (sha) => !fs.existsSync(path.join(args.dir, `${sha}.json`))
+  )
+  if (absent.length > 0) fail(`no measurement for ceiling commits ${absent.join(', ')}`)
   // The partials are the shard's private view; only the merged reports are shared.
   for (let index = 0; index < shards; index++)
     for (const prefix of ['partial-head', 'partial-base'])

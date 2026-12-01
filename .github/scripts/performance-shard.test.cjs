@@ -99,7 +99,7 @@ test('a base that holds a ceiling does not break the split on a pull request', (
   assert.equal(owners(['a'], floor, 4, BASE)[0], 0)
   const kept = [0, 1].map((index) =>
     shard
-      .filter({ report: report(['a', 'b', 'c']), meta: m, shards: 2, index, label: 'head' })
+      .filter({ report: report(['a', 'b', 'c']), meta: m, shards: 2, index })
       .results.map((result) => result.name)
   )
   assert.deepEqual(kept[0].sort(), ['a', 'b'])
@@ -113,7 +113,7 @@ test('filter keeps only the owned workloads', () => {
   const m = meta(floor)
   const kept = names.map((_, index) =>
     shard
-      .filter({ report: report(names), meta: m, shards, index, label: 'head' })
+      .filter({ report: report(names), meta: m, shards, index })
       .results.map((result) => result.name)
   )
   assert.deepEqual(
@@ -122,6 +122,26 @@ test('filter keeps only the owned workloads', () => {
     'each workload is kept by exactly one shard'
   )
   assert.equal(new Set(kept.flat()).size, names.length, 'no workload is kept twice')
+})
+
+test('a shard that owns nothing keeps nothing instead of failing', () => {
+  // Every ceiling on one commit is the state just after a timing-method bump,
+  // because the update records all of them at the same head.
+  const m = meta({ a: A, b: A })
+  const kept = [0, 1, 2, 3].map(
+    (index) =>
+      shard.filter({ report: report(['a', 'b']), meta: m, shards: 4, index }).results.length
+  )
+  assert.deepEqual(kept, [2, 0, 0, 0])
+  // An empty partial still merges, and the union keeps every workload.
+  const merged = shard.merge({
+    reports: [report(['a', 'b']), report([]), report([]), report([])],
+    label: 'head',
+  })
+  assert.deepEqual(
+    merged.results.map((result) => result.name),
+    ['a', 'b']
+  )
 })
 
 test('merge joins disjoint shards and rejects a workload measured twice', () => {
