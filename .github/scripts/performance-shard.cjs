@@ -55,12 +55,15 @@ function hashOf(name) {
 function ownerOf({ meta, anchors, shards, name }) {
   const sha = meta.floor[name]
   if (!sha) return hashOf(name) % shards
-  if (sha === meta.headSha) return 0
+  // The head and the base are measured by every shard rather than by the shard
+  // that owns their commit, so a workload using either as its ceiling is kept by
+  // the first shard and compared against the head that shard measured.
+  if (sha === meta.headSha || sha === meta.baseSha) return 0
   return shardOfCommit(sha, anchors, shards)
 }
 
-// The ceiling commits this shard measures. Workloads whose ceiling is the head
-// itself are measured on the first shard, so they stay with a head measurement.
+// The ceiling commits this shard measures. The head and the base are measured
+// separately by every shard, so they are never shard anchors.
 function anchorsOf({ meta, shards, index }) {
   const anchors = anchorShas(meta)
   return anchors.filter((sha) => shardOfCommit(sha, anchors, shards) === index)

@@ -92,6 +92,20 @@ test('a workload whose ceiling is the head stays on the first shard', () => {
   assert.equal(owners(['a'], { a: HEAD }, 4)[0], 0)
 })
 
+test('a base that holds a ceiling does not break the split on a pull request', () => {
+  // Only a pull request has a base, so only it can find the base in the floor.
+  const floor = { a: BASE, b: A, c: B }
+  const m = meta(floor, BASE)
+  assert.equal(owners(['a'], floor, 4, BASE)[0], 0)
+  const kept = [0, 1].map((index) =>
+    shard
+      .filter({ report: report(['a', 'b', 'c']), meta: m, shards: 2, index, label: 'head' })
+      .results.map((result) => result.name)
+  )
+  assert.deepEqual(kept[0].sort(), ['a', 'b'])
+  assert.deepEqual(kept[1], ['c'])
+})
+
 test('filter keeps only the owned workloads', () => {
   const names = ['a', 'b', 'c']
   const floor = { a: A, b: B, c: C }
