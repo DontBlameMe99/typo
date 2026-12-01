@@ -52,12 +52,43 @@ jobs:
           sudo udevadm control --reload-rules
           sudo udevadm trigger --name-match=kvm
 
+      # The image no longer puts the SDK tools on PATH, so find them once and
+      # hand them to every later step. The measurement step needs adb too.
+      - name: Locate the Android SDK
+        run: |
+          set -euo pipefail
+          root=""
+          for candidate in "${ANDROID_SDK_ROOT:-}" "${ANDROID_HOME:-}" /usr/local/lib/android/sdk "$HOME/android-sdk"; do
+            [ -n "$candidate" ] || continue
+            if [ -d "$candidate" ]; then root="$candidate"; break; fi
+          done
+          if [ -z "$root" ]; then
+            echo 'No Android SDK directory was found.' >&2
+            exit 1
+          fi
+          bins=()
+          cmdtools=""
+          for dir in "$root"/cmdline-tools/latest/bin "$root"/cmdline-tools/*/bin "$root"/tools/bin; do
+            if [ -x "$dir/sdkmanager" ]; then cmdtools="$dir"; break; fi
+          done
+          if [ -z "$cmdtools" ]; then
+            echo "No sdkmanager under $root." >&2
+            exit 1
+          fi
+          bins=("$cmdtools")
+          for dir in "$root/platform-tools" "$root/emulator"; do
+            if [ -d "$dir" ]; then bins+=("$dir"); fi
+          done
+          joined="$(IFS=:; echo "${bins[*]}")"
+          echo "ANDROID_SDK_ROOT=$root" >> "$GITHUB_ENV"
+          echo "PATH=$joined:$PATH" >> "$GITHUB_ENV"
+
       # The boot is the slowest part of the measurement and nothing in it needs
       # the app, so it starts here and runs while Gradle builds the APK.
       - name: Start the emulator
         run: |
           set -euo pipefail
-          yes | sdkmanager --install "system-images;android-35;google_apis;x86_64" > /dev/null
+          ( yes || true ) | sdkmanager --install emulator "system-images;android-35;google_apis;x86_64" > /dev/null
           echo no | avdmanager create avd --force --name typo \
             --package "system-images;android-35;google_apis;x86_64" \
             --device pixel_7
@@ -65,9 +96,7 @@ jobs:
           # The cores, memory and heap the measurement is recorded against.
           sed -i '/^hw\.cpu\.ncore=/d;/^hw\.ramSize=/d;/^vm\.heapSize=/d' "$config"
           printf 'hw.cpu.ncore=2\nhw.ramSize=4096\nvm.heapSize=512\n' >> "$config"
-          emulator="$ANDROID_SDK_ROOT/emulator/emulator"
-          if [ ! -x "$emulator" ]; then emulator="$ANDROID_HOME/emulator/emulator"; fi
-          nohup "$emulator" @typo \
+          nohup emulator @typo \
             -no-snapshot -no-window -no-audio -no-boot-anim \
             -gpu swiftshader_indirect -camera-back none -camera-front none \
             > "$RUNNER_TEMP/emulator.log" 2>&1 &
