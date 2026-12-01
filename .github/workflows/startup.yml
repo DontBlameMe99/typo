@@ -89,10 +89,22 @@ jobs:
         run: |
           set -euo pipefail
           ( yes || true ) | sdkmanager --install emulator "system-images;android-35;google_apis;x86_64" > /dev/null
+          # Pin the AVD home, because avdmanager otherwise picks a directory
+          # that depends on how the image was provisioned.
+          export ANDROID_AVD_HOME="${ANDROID_AVD_HOME:-$HOME/.android/avd}"
+          mkdir -p "$ANDROID_AVD_HOME"
           echo no | avdmanager create avd --force --name typo \
             --package "system-images;android-35;google_apis;x86_64" \
             --device pixel_7
-          config="$HOME/.android/avd/typo.avd/config.ini"
+          config="$ANDROID_AVD_HOME/typo.avd/config.ini"
+          if [ ! -f "$config" ]; then
+            config="$(find "$HOME" "$ANDROID_SDK_ROOT" -maxdepth 6 -path '*typo.avd/config.ini' -print -quit 2>/dev/null || true)"
+          fi
+          if [ ! -f "$config" ]; then
+            echo 'The AVD was created but its config.ini was not found.' >&2
+            avdmanager list avd >&2 || true
+            exit 1
+          fi
           # The cores, memory and heap the measurement is recorded against.
           sed -i '/^hw\.cpu\.ncore=/d;/^hw\.ramSize=/d;/^vm\.heapSize=/d' "$config"
           printf 'hw.cpu.ncore=2\nhw.ramSize=4096\nvm.heapSize=512\n' >> "$config"
