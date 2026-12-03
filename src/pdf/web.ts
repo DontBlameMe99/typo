@@ -780,6 +780,7 @@ scroll.addEventListener('touchstart', (event) => {
               content: contentHeight(geometry),
               count: session?.pages.length ?? 0,
               viewport: { width: scroll.clientWidth, height: scroll.clientHeight },
+              scroll: { x: scroll.scrollLeft, y: scroll.scrollTop },
             }
           : null,
       point,
