@@ -114,6 +114,8 @@ export type PinchView = {
   content: number
   count: number
   viewport: { width: number; height: number }
+  // Where the column was scrolled to when the fingers landed.
+  scroll: { x: number; y: number }
   // The fingers right now, in viewport coordinates.
   point: { x: number; y: number }
 }
@@ -135,7 +137,12 @@ export function pinchView(view: PinchView): { dx: number; dy: number } {
     width + 2 * PAGE_PADDING - viewport.width
   )
   const scrollY = clamp(top + anchor.y * height - point.y, 0, content - viewport.height)
-  return { dx: left - page.left * scale - scrollX, dy: top - page.top * scale - scrollY }
+  // The painted column is inside the scroller, so its own scroll offset comes off
+  // the transform before the new one is applied.
+  return {
+    dx: left - page.left * scale - scrollX + view.scroll.x,
+    dy: top - page.top * scale - scrollY + view.scroll.y,
+  }
 }
 
 function clamp(value: number, low: number, high: number): number {

@@ -622,6 +622,21 @@ test('pinch coalesces moves per frame and commits the layout once the fingers li
   }
 })
 
+test('a pinch after a scroll paints the point the fingers hold', async () => {
+  const view = await viewer()
+  try {
+    // Pinching halfway down the document used to paint the column a full scroll
+    // offset away from the fingers, so the page jumped when the fingers lifted.
+    view.scroll.scrollTop = 1000
+    view.scroll.dispatch('touchstart', touches(100))
+    view.scroll.dispatch('touchmove', touches(200))
+    await view.frame()
+    expect(view.pages.style.transform).toBe('translate3d(-180px, -1200px, 0) scale(2)')
+  } finally {
+    await view.close()
+  }
+})
+
 test('a pinch out parks the pages where the clamped commit leaves them', async () => {
   const view = await viewer()
   try {
