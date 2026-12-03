@@ -1,16 +1,16 @@
 {
   "method": 2,
-  "sha": "a6b526e94ceae81319b8e875c744c0ee4b9c5015",
-  "bestMs": 1672,
-  "medianMs": 1889,
+  "sha": "d2730a524827f06140912dc5acc6bf2eda918e83",
+  "bestMs": 1785,
+  "medianMs": 2058,
   "phases": {
-    "bundle": 173,
-    "commit": 540,
-    "fonts": 188,
-    "library": 196,
-    "paint": 789,
-    "reveal": 540,
-    "theme": 174,
-    "visible": 580
+    "bundle": 232,
+    "commit": 506,
+    "fonts": 243,
+    "library": 247,
+    "paint": 1092,
+    "reveal": 506,
+    "theme": 234,
+    "visible": 521
   }
 }
