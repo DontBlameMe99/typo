@@ -21,34 +21,32 @@ const tick = () => new Promise<void>((resolve) => queueMicrotask(resolve))
 
 describe('PDF layout', () => {
   test('fits page width with a margin and uses the screen pixel ratio', () => {
-    const layout = pageLayout(600, 800, 384, 1, 2)
+    const layout = pageLayout(600, 800, 384, 2)
     expect(layout.cssWidth).toBeCloseTo(336)
     expect(layout.cssHeight).toBeCloseTo(448)
     expect(layout.width).toBe(672)
     expect(layout.height).toBe(896)
   })
 
-  test('caps canvas pixels and each side at high zoom on large screens', () => {
+  test('caps canvas pixels and each side on large screens', () => {
     for (const [width, height] of [
       [600, 800],
       [200, 10000],
       [10000, 200],
     ]) {
-      for (const zoom of [0.5, 1, 4]) {
-        const layout = pageLayout(width, height, 2500, zoom, 4)
-        expect(layout.width * layout.height).toBeLessThanOrEqual(MAX_CANVAS_PIXELS)
-        expect(layout.width).toBeLessThanOrEqual(MAX_CANVAS_SIDE)
-        expect(layout.height).toBeLessThanOrEqual(MAX_CANVAS_SIDE)
-        expect(layout.width).toBeGreaterThan(0)
-        expect(layout.height).toBeGreaterThan(0)
-      }
+      const layout = pageLayout(width, height, 2500, 4)
+      expect(layout.width * layout.height).toBeLessThanOrEqual(MAX_CANVAS_PIXELS)
+      expect(layout.width).toBeLessThanOrEqual(MAX_CANVAS_SIDE)
+      expect(layout.height).toBeLessThanOrEqual(MAX_CANVAS_SIDE)
+      expect(layout.width).toBeGreaterThan(0)
+      expect(layout.height).toBeGreaterThan(0)
     }
   })
 
   test('rejects invalid page dimensions and clamps page and zoom input', () => {
     for (const value of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
-      expect(() => pageLayout(value, 800, 384, 1, 1)).toThrow('invalid dimensions')
-    expect(() => pageLayout(1, 1e308, 384, 4, 1)).toThrow('invalid dimensions')
+      expect(() => pageLayout(value, 800, 384, 1)).toThrow('invalid dimensions')
+    expect(() => pageLayout(1, 1e308, 384, 1)).toThrow('invalid dimensions')
     expect(clampPage(-5, 50)).toBe(1)
     expect(clampPage(500, 50)).toBe(50)
     expect(clampPage(2.6, 50)).toBe(3)

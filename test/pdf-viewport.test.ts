@@ -40,6 +40,8 @@ class Node {
     height: '',
     left: '',
     top: '',
+    transform: '',
+    transformOrigin: '',
     setProperty: (key: string, value: string) => this.properties.set(key, value),
   }
   width = 0
@@ -401,20 +403,23 @@ test('a scroll that still needs the page in flight lets its raster finish', asyn
   }
 })
 
-test('zooming redraws a cached page without parsing it again', async () => {
+test('zooming keeps the painted page instead of drawing it again', async () => {
   const view = await viewer()
   try {
     const fetches = view.fetches.get(1) ?? 0
+    const painted = view.pages.children[0].children[0]
     view.renders.length = 0
-    view.scroll.dispatch('touchstart', touches(100))
-    view.scroll.dispatch('touchmove', touches(200))
-    view.scroll.dispatch('touchend')
-    await settle()
-    view.scroll.dispatch('touchstart', touches(200))
-    view.scroll.dispatch('touchmove', touches(100))
-    view.scroll.dispatch('touchend')
-    await settle()
-    expect(view.renders).toContain(1)
+    for (const [from, to] of [
+      [100, 200],
+      [200, 100],
+    ]) {
+      view.scroll.dispatch('touchstart', touches(from))
+      view.scroll.dispatch('touchmove', touches(to))
+      view.scroll.dispatch('touchend')
+      await settle()
+    }
+    expect(view.renders).toEqual([])
+    expect(view.pages.children[0].children[0]).toBe(painted)
     expect(view.fetches.get(1)).toBe(fetches)
     expect(view.cleanups.get(1)).toBe(1)
   } finally {
@@ -584,29 +589,51 @@ test('a superseded raster cannot publish a canvas after a jump or source change'
   }
 })
 
-test('pinch coalesces moves per frame and flushes the last anchored zoom before raster', async () => {
+test('pinch coalesces moves per frame and commits the layout once the fingers lift', async () => {
   const view = await viewer()
   try {
     view.renders.length = 0
     view.scroll.dispatch('touchstart', touches(100))
     for (const distance of [120, 150, 200]) view.scroll.dispatch('touchmove', touches(distance))
+    // The gesture only moves the pages on the compositor, so no page is laid out
+    // or measured while the fingers are down.
     expect(view.pages.properties.get('--page-width')).toBe('336px')
     expect(view.frames.size).toBe(1)
     await view.frame()
-    expect(view.pages.properties.get('--page-width')).toBe('672px')
-    expect(view.scroll.scrollLeft).toBe(156)
-    expect(view.scroll.scrollTop).toBe(176)
+    expect(view.pages.properties.get('--page-width')).toBe('336px')
+    // The painted page corner is the corner the commit will put there.
+    expect(view.pages.style.transform).toBe('translate3d(-180px, -200px, 0) scale(2)')
     expect(view.renders).toEqual([])
     view.scroll.dispatch('touchmove', touches(250))
     view.scroll.dispatch('touchmove', touches(300))
     view.scroll.dispatch('touchend')
     expect(view.frames.size).toBe(0)
+    expect(view.pages.style.transform).toBe('')
     expect(view.pages.properties.get('--page-width')).toBe('1008px')
     expect(view.scroll.scrollLeft).toBe(312)
     expect(view.scroll.scrollTop).toBe(352)
     await settle()
-    expect(view.renders[0]).toBe(1)
-    expect(view.pages.children[0].children[0].width).toBe(pageLayout(600, 800, 384, 3, 2).width)
+    // The page is already drawn at the width it now occupies, so a pinch costs no
+    // drawing at all: the same canvas is stretched and left alone.
+    expect(view.renders).toEqual([])
+    expect(view.pages.children[0].children[0].width).toBe(pageLayout(600, 800, 384, 2).width)
+  } finally {
+    await view.close()
+  }
+})
+
+test('a pinch out parks the pages where the clamped commit leaves them', async () => {
+  const view = await viewer()
+  try {
+    // Zooming out leaves a column narrower than the viewport, so the scroll a commit
+    // asks for is clamped away and the page ends up centred. The painted offset is
+    // the corner the centred page will have, not the one the fingers held.
+    view.scroll.dispatch('touchstart', touches(200))
+    view.scroll.dispatch('touchmove', touches(100))
+    await view.frame()
+    expect(view.pages.style.transform).toBe('translate3d(96px, 12px, 0) scale(0.5)')
+    view.scroll.dispatch('touchend')
+    expect(view.pages.properties.get('--page-width')).toBe('168px')
   } finally {
     await view.close()
   }
