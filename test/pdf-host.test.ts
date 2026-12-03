@@ -60,7 +60,15 @@ async function host() {
   let timerId = 0
   let dirty = true
   let props: Props = { source: { uri: 'file:///a.pdf' }, onError: (cause) => errors.push(cause) }
-  let web: { onMessage: (event: { nativeEvent: { data: string } }) => void } | undefined
+  let web:
+    | {
+        onMessage: (event: { nativeEvent: { data: string } }) => void
+        onError: () => void
+        onRenderProcessGone: () => void
+      }
+    | undefined
+  let mounts = 0
+  let webKey: unknown
   const slot = () => {
     const index = cursor++
     slots[index] ??= {}
@@ -100,10 +108,13 @@ async function host() {
     },
     jsx(
       type: string | ((props: Record<string, unknown>) => unknown),
-      properties: Record<string, unknown>
+      properties: Record<string, unknown>,
+      key?: unknown
     ) {
       if (typeof type === 'function') return type(properties)
       if (type === 'WebView') {
+        if (key !== webKey) mounts++
+        webKey = key
         web = properties as typeof web
         const ref = properties.ref as { current: unknown }
         ref.current = { injectJavaScript: (script: string) => injections.push(script) }
@@ -185,6 +196,7 @@ async function host() {
       visit(tree)
       return found.join('')
     },
+    mounts: () => mounts,
     webOpacity: () =>
       (web as unknown as { style?: { opacity?: number } } | undefined)?.style?.opacity,
     runTimers(delay: number) {
@@ -200,6 +212,16 @@ async function host() {
       if (!web) throw new Error('WebView did not mount')
       web.onMessage({ nativeEvent: { data: JSON.stringify(message) } })
       if (settle) flush()
+    },
+    webError() {
+      if (!web) throw new Error('WebView did not mount')
+      web.onError()
+      flush()
+    },
+    webGone() {
+      if (!web) throw new Error('WebView did not mount')
+      web.onRenderProcessGone()
+      flush()
     },
     source(uri: string) {
       props = { ...props, source: { uri } }
@@ -326,4 +348,50 @@ test('a render acknowledgement is kept while the source is pending', async () =>
   viewer.source('file:///a.pdf')
   expect(viewer.spinner()).toBe(false)
   expect(viewer.webOpacity()).toBe(1)
+})
+
+test('a transient viewer load failure remounts instead of failing the note', async () => {
+  const viewer = await host()
+  expect(viewer.mounts()).toBe(1)
+  viewer.webError()
+  expect(viewer.errors).toHaveLength(0)
+  expect(viewer.mounts()).toBe(2)
+  viewer.message({ type: 'boot' })
+  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
+  expect(viewer.spinner()).toBe(false)
+  expect(viewer.errors).toHaveLength(0)
+})
+
+test('a loaded viewer that is recycled remounts once more', async () => {
+  const viewer = await host()
+  viewer.message({ type: 'boot' })
+  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
+  viewer.webGone()
+  expect(viewer.errors).toHaveLength(0)
+  expect(viewer.mounts()).toBe(2)
+  viewer.message({ type: 'boot' })
+  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
+  expect(viewer.spinner()).toBe(false)
+  // The reload budget is per boot, so the next failure gets its own remount.
+  viewer.webGone()
+  expect(viewer.errors).toHaveLength(0)
+  expect(viewer.mounts()).toBe(3)
+})
+
+test('a viewer that cannot load twice reports the failure', async () => {
+  const viewer = await host()
+  viewer.webError()
+  viewer.webError()
+  expect(viewer.errors.map((error) => error.message)).toEqual([
+    'The offline PDF viewer could not load.',
+  ])
+})
+
+test('a viewer that is recycled twice reports the failure', async () => {
+  const viewer = await host()
+  viewer.webGone()
+  viewer.webGone()
+  expect(viewer.errors.map((error) => error.message)).toEqual([
+    'The PDF viewer stopped. Try reopening the PDF.',
+  ])
 })

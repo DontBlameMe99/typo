@@ -56,6 +56,7 @@ export default function PdfViewer(props: Props) {
   const fade = useRef(new Animated.Value(0)).current
   const shade = useRef(new Animated.Value(1)).current
   const requested = useRef<string | null>(null)
+  const reloads = useRef(0)
   const theme = inlineJson({
     background: palette.crust,
     foreground: colors.ink,
@@ -181,6 +182,19 @@ export default function PdfViewer(props: Props) {
     web.current?.injectJavaScript(`window.typoPdf?.load(${inlineJson(source)});true;`)
   }, [ready, source])
 
+  // A WebView is recycled now and then, and the load after that works. One
+  // remount covers a failed viewer before it becomes a message, the same way
+  // the compiler runtime recovers from a load failure.
+  function recover(cause: Error) {
+    if (reloads.current++ < 1) {
+      setReady(false)
+      setDisplayed(null)
+      setSession((value) => value + 1)
+      return
+    }
+    latest.current.onError(cause)
+  }
+
   return (
     <View style={[{ flex: 1 }, props.style, { backgroundColor: palette.crust }]}>
       {uri && (
@@ -195,12 +209,12 @@ export default function PdfViewer(props: Props) {
           onLoadStart={() => {
             setReady(false)
           }}
-          onError={() => props.onError(new Error('The offline PDF viewer could not load.'))}
+          onError={() => recover(new Error('The offline PDF viewer could not load.'))}
           onRenderProcessGone={() =>
-            props.onError(new Error('The PDF viewer stopped. Try reopening the PDF.'))
+            recover(new Error('The PDF viewer stopped. Try reopening the PDF.'))
           }
           onContentProcessDidTerminate={() =>
-            props.onError(new Error('The PDF viewer stopped. Try reopening the PDF.'))
+            recover(new Error('The PDF viewer stopped. Try reopening the PDF.'))
           }
           onMessage={(event) => {
             try {
@@ -208,6 +222,7 @@ export default function PdfViewer(props: Props) {
               if (message.type === 'boot') {
                 const target = latest.current.source?.uri ?? null
                 requested.current = target
+                reloads.current = 0
                 setDisplayed(null)
                 if (target)
                   web.current?.injectJavaScript(
