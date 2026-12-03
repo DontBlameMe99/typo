@@ -65,8 +65,8 @@ export function retainPages(
 // Pages stack with a fixed gap inside the padded page column, so their offsets
 // follow from the sizes PDF.js reports. Reading offsetTop would force a reflow of
 // every page during a scroll, which is what this geometry replaces.
-const PAGE_GAP = 16
-const PAGE_PADDING = 24
+export const PAGE_GAP = 16
+export const PAGE_PADDING = 24
 
 export type PageGeometry = { tops: number[]; bottoms: number[] }
 
@@ -100,16 +100,59 @@ export function pageLeft(viewport: number, pageWidth: number): number {
   return (Math.max(viewport, pageWidth + 2 * PAGE_PADDING) - pageWidth) / 2
 }
 
+// The content height of the whole column, which is the last page plus the padding.
+export function contentHeight(geometry: PageGeometry): number {
+  return (geometry.bottoms[geometry.bottoms.length - 1] ?? PAGE_PADDING - PAGE_GAP) + PAGE_PADDING
+}
+
+export type PinchView = {
+  scale: number
+  // The fraction of the anchor page the fingers grabbed.
+  anchor: { x: number; y: number }
+  // The anchor page and the document as the committed layout holds them.
+  page: { top: number; left: number; width: number; height: number; index: number }
+  content: number
+  count: number
+  viewport: { width: number; height: number }
+  // The fingers right now, in viewport coordinates.
+  point: { x: number; y: number }
+}
+
+// The transform a pinch paints before the layout catches up. It mirrors the layout
+// the zoom will commit to, including the scroll the browser clamps at the document
+// edges, so lifting the fingers does not move the pages.
+export function pinchView(view: PinchView): { dx: number; dy: number } {
+  const { scale, anchor, page, viewport, point } = view
+  const width = page.width * scale
+  const height = page.height * scale
+  const top = PAGE_PADDING + (page.top - PAGE_PADDING) * scale + page.index * PAGE_GAP * (1 - scale)
+  const left = pageLeft(viewport.width, width)
+  const content =
+    view.content * scale + (1 - scale) * (2 * PAGE_PADDING + (view.count - 1) * PAGE_GAP)
+  const scrollX = clamp(
+    left + anchor.x * width - point.x,
+    0,
+    width + 2 * PAGE_PADDING - viewport.width
+  )
+  const scrollY = clamp(top + anchor.y * height - point.y, 0, content - viewport.height)
+  return { dx: left - page.left * scale - scrollX, dy: top - page.top * scale - scrollY }
+}
+
+function clamp(value: number, low: number, high: number): number {
+  return Math.min(Math.max(value, low), Math.max(low, high))
+}
+
+// A page is rastered once, at the width it is laid out at. A zoom scales the
+// finished bitmap instead of asking for a new one, so the zoom is not a parameter.
 export function pageLayout(
   width: number,
   height: number,
   availableWidth: number,
-  zoom: number,
   pixelRatio: number
 ) {
   if (![width, height, availableWidth].every((value) => Number.isFinite(value) && value > 0))
     throw new Error('The PDF page has invalid dimensions.')
-  const scale = (Math.max(1, availableWidth - 48) / width) * clampZoom(zoom)
+  const scale = Math.max(1, availableWidth - 48) / width
   const cssWidth = width * scale
   const cssHeight = height * scale
   if (!Number.isFinite(cssWidth * cssHeight))

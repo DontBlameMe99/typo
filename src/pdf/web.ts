@@ -8,12 +8,15 @@ import type {
 import { send } from '../web-page'
 import {
   clampZoom,
+  contentHeight,
   MAX_PDF_BYTES,
   type PageGeometry,
+  type PinchView,
   pageAtOffset,
   pageGeometry,
   pageLayout,
   pageLeft,
+  pinchView,
   retainPages,
   viewportPages,
 } from './layout'
@@ -32,7 +35,6 @@ type Page = {
   width: number
   height: number
   canvas: HTMLCanvasElement | null
-  rendered: string
   text: HTMLElement | null
   links: HTMLElement | null
   textLayer: TextLayer | null
@@ -40,7 +42,7 @@ type Page = {
   // its canvas stays in the cache, so a scroll back does not rebuild it.
   layers: boolean
 }
-type Render = { order: number[]; zoom: number; width: number; key: string }
+type Render = { order: number[]; width: number; key: string }
 type Session = {
   uri: string
   abort: AbortController
@@ -142,7 +144,7 @@ let resizeTimer: ReturnType<typeof setTimeout>
 let scrollFrame = 0
 const LAYOUT_BATCH = 16
 // Pages keep their parsed content while they are near the viewport, so scrolling back
-// or zooming redraws without parsing the page again.
+// redraws without parsing the page again.
 const WARM_PAGES = 4
 
 // Page offsets are derived from the page sizes instead of read back from layout, so
@@ -196,6 +198,22 @@ function pageAt(y: number) {
   return pageAtOffset(geometry, y)
 }
 
+// A page is drawn once, at the width it is laid out at. A zoom is a scale of that
+// bitmap rather than a reason to draw the document again, which is why the zoom
+// never appears here.
+function rasterLayout(page: Page) {
+  return pageLayout(
+    page.width,
+    page.height,
+    Math.max(1, scroll.clientWidth),
+    window.devicePixelRatio
+  )
+}
+
+function sharp(page: Page, layout: ReturnType<typeof pageLayout>) {
+  return !!page.canvas && page.canvas.width >= layout.width
+}
+
 function release(current: Session, index: number) {
   const page = current.pages[index]
   page.textLayer?.cancel()
@@ -208,7 +226,6 @@ function release(current: Session, index: number) {
     parkCanvas(page.canvas)
     page.canvas = null
   }
-  page.rendered = ''
   page.layers = false
   const warm = current.warm.get(index)
   if (warm) {
@@ -245,20 +262,20 @@ function requestRender() {
   const firstVisible = pageAt(scroll.scrollTop)
   const lastVisible = pageAt(scroll.scrollTop + scroll.clientHeight)
   const { first, last, order } = viewportPages(firstVisible, lastVisible, current.pages.length)
-  const key = `${zoom}:${scroll.clientWidth}`
+  const key = `${scroll.clientWidth}`
   const requested = `${firstVisible}:${lastVisible}:${key}`
   if (current.requested === requested) return
   current.requested = requested
   const { drop } = retainPages(current.published, first, last, (index) => {
     const page = current.pages[index]
-    if (page.rendered !== key || !page.canvas) return 0
+    if (!page.canvas || !sharp(page, rasterLayout(page))) return 0
     return page.canvas.width * page.canvas.height
   })
   for (const index of drop) release(current, index)
   if (drop.length) current.published = current.published.filter((index) => !drop.includes(index))
   for (let index = firstVisible; index <= lastVisible; index++) requestLayers(current, index)
   watchProgress(current)
-  const render = { order, zoom, width: scroll.clientWidth, key }
+  const render = { order, width: scroll.clientWidth, key }
   current.latest = render
   // A scroll that still needs the page being rasterized lets it finish instead of discarding it.
   const busy =
@@ -440,6 +457,9 @@ async function attachLayers(
   target.element.append(text, links)
   target.text = text
   target.links = links
+  // Text is placed in unscaled page units, so the layer starts at the width its
+  // page holds right now.
+  target.element.style.setProperty('--scale-factor', String(pageWidth / target.width))
   // The selection layer and the link boxes both place themselves on the page's
   // unscaled viewport, so it is built once for both.
   const viewport = page.getViewport({ scale: 1 })
@@ -556,7 +576,7 @@ async function load(uri: string) {
           // A newer viewport stops the rest of this order but keeps the page in flight.
           if (signal.aborted || current.latest !== request) return
           const target = current.pages[index]
-          if (target.rendered === request.key) continue
+          if (!target || sharp(target, rasterLayout(target))) continue
           const page = await warmPage(current, pdf, index)
           let buffer: HTMLCanvasElement | null = null
           let shown = false
@@ -568,9 +588,9 @@ async function load(uri: string) {
               target.width,
               target.height,
               request.width,
-              request.zoom,
               window.devicePixelRatio
             )
+            if (sharp(target, layout)) continue
             buffer = takeCanvas(layout.width, layout.height)
             const task = page.render({
               canvas: buffer,
@@ -594,8 +614,6 @@ async function load(uri: string) {
             )
             target.canvas = buffer
             shown = true
-            target.rendered = request.key
-            target.element.style.setProperty('--scale-factor', String(layout.scale))
             current.published = current.published.filter((value) => value !== index)
             current.published.push(index)
             if (previous) parkCanvas(previous)
@@ -642,7 +660,6 @@ async function load(uri: string) {
             width: viewport.width,
             height: viewport.height,
             canvas: null,
-            rendered: '',
             text: null,
             links: null,
             textLayer: null,
@@ -667,13 +684,34 @@ async function load(uri: string) {
   }
 }
 
-let pinch: {
+type Pinch = {
   distance: number
+  // The zoom the pages are laid out at. They keep that layout and their bitmaps
+  // for the whole gesture.
   zoom: number
   anchor: Anchor | null
+  // The committed layout the preview mirrors, fixed when the fingers land.
+  view: Omit<PinchView, 'scale' | 'point'> | null
+  point: Point
+  scale: number
   pending: { zoom: number; point: Point } | null
-} | null = null
+}
+let pinch: Pinch | null = null
 let pinchFrame = 0
+
+// A pinch only moves the finished pages: the layout and the bitmaps stay put and
+// the compositor scales what is already on screen. Redrawing a page for every
+// frame of the gesture is what made the document crawl.
+function previewPinch(current: Pinch, value: number, point: Point) {
+  current.point = point
+  current.scale = clampZoom(value) / current.zoom
+  if (!current.view) return
+  const { dx, dy } = pinchView({ ...current.view, scale: current.scale, point })
+  pages.style.transform =
+    !dx && !dy && current.scale === 1
+      ? ''
+      : `translate3d(${dx}px, ${dy}px, 0) scale(${current.scale})`
+}
 
 function flushPinch() {
   cancelAnimationFrame(pinchFrame)
@@ -681,13 +719,27 @@ function flushPinch() {
   if (!pinch?.pending) return
   const { zoom, point } = pinch.pending
   pinch.pending = null
-  setZoom(zoom, point, pinch.anchor)
+  previewPinch(pinch, zoom, point)
+}
+
+// The committed layout lands on the pixels the preview showed, so the pages do not
+// move when the gesture ends.
+function endPinch() {
+  const current = pinch
+  pinch = null
+  cancelAnimationFrame(pinchFrame)
+  pinchFrame = 0
+  if (!current) return
+  pages.style.transform = ''
+  setZoom(current.zoom * current.scale, current.point, current.anchor)
+  requestRender()
 }
 
 function cancelPinch() {
   cancelAnimationFrame(pinchFrame)
   pinchFrame = 0
   pinch = null
+  pages.style.transform = ''
 }
 let tap: { point: Point; time: number } | null = null
 let lastTap: { point: Point; time: number } | null = null
@@ -706,11 +758,32 @@ function midpoint(touches: TouchList) {
 scroll.addEventListener('touchstart', (event) => {
   if (event.touches.length === 2) {
     tap = lastTap = null
-    flushPinch()
+    endPinch()
+    const point = midpoint(event.touches)
+    const anchor = anchorAt(point)
+    const index = anchor ? (session?.pages.indexOf(anchor.page) ?? -1) : -1
     pinch = {
       distance: distance(event.touches),
       zoom,
-      anchor: anchorAt(midpoint(event.touches)),
+      anchor,
+      view:
+        anchor && index >= 0
+          ? {
+              anchor: { x: anchor.x, y: anchor.y },
+              page: {
+                top: pageTop(index),
+                left: pageLeft(scroll.clientWidth, pageWidth),
+                width: pageWidth,
+                height: pageHeight(index),
+                index,
+              },
+              content: contentHeight(geometry),
+              count: session?.pages.length ?? 0,
+              viewport: { width: scroll.clientWidth, height: scroll.clientHeight },
+            }
+          : null,
+      point,
+      scale: 1,
       pending: null,
     }
   } else {
@@ -750,8 +823,7 @@ scroll.addEventListener(
     if (pinch) {
       if (event.touches.length < 2) {
         flushPinch()
-        pinch = null
-        requestRender()
+        endPinch()
       }
       return
     }
@@ -775,9 +847,8 @@ scroll.addEventListener(
 )
 scroll.addEventListener('touchcancel', () => {
   flushPinch()
-  pinch = null
+  endPinch()
   tap = lastTap = null
-  requestRender()
 })
 scroll.addEventListener('dblclick', (event) => {
   setZoom(1, localPoint(event.clientX, event.clientY))
