@@ -75,13 +75,8 @@ function decodedSize(base64: string): number {
   return Math.max(0, Math.floor((compact.length * 3) / 4) - padding)
 }
 
-function assertPdfBase64(pdfBase64: string): void {
-  // "%PDF-" encodes to the start of this base64 prefix.
-  const compact =
-    typeof pdfBase64 === 'string' && /\s/u.test(pdfBase64)
-      ? pdfBase64.replace(/\s+/gu, '')
-      : pdfBase64
-  if (typeof compact !== 'string' || !compact.startsWith('JVBERi0')) {
+function assertPdfBytes(pdfBytes: Uint8Array): void {
+  if (pdfBytes.length < 5 || new TextDecoder().decode(pdfBytes.subarray(0, 5)) !== '%PDF-') {
     throw new Error(
       'The compiler returned data that is not a PDF (missing the %PDF- signature). The existing PDF was left unchanged.'
     )
@@ -250,8 +245,8 @@ export async function loadCompileFiles(
 export function createPdfWriter(vault: Vault) {
   const listings: OutputListings = new Map()
   return {
-    write: (note: Note, base64: string, sharedHash?: string) =>
-      writeCompiledPdf(vault, note, base64, listings, sharedHash),
+    write: (note: Note, bytes: Uint8Array, sharedHash?: string) =>
+      writeCompiledPdf(vault, note, bytes, listings, sharedHash),
     hash: (note: Note, sharedHash?: string) => writePdfHash(vault, note, listings, sharedHash),
   }
 }
@@ -302,27 +297,13 @@ async function writeHashFile(
 export async function writeCompiledPdf(
   vault: Vault,
   note: Note,
-  pdfBase64: string,
+  pdfBytes: Uint8Array,
   listings?: OutputListings,
   sharedHash?: string
 ): Promise<string> {
   const output = pdfOutput(note.path)
-  assertPdfBase64(pdfBase64)
-  if (!FileSystem.cacheDirectory) throw new Error('Private cache storage is unavailable.')
-  const staging = `${FileSystem.cacheDirectory}typo-pdf-${Date.now()}-${++pdfSequence}.tmp`
+  assertPdfBytes(pdfBytes)
   try {
-    let bytes: Uint8Array
-    try {
-      await FileSystem.writeAsStringAsync(staging, pdfBase64, { encoding: 'base64' })
-      bytes = await new File(staging).bytes()
-    } catch (error) {
-      throw new Error(`Cannot decode the compiled PDF: ${message(error)}`)
-    }
-    if (bytes.length < 5 || new TextDecoder().decode(bytes.slice(0, 5)) !== '%PDF-') {
-      throw new Error(
-        'The compiler returned data that is not a PDF (missing the %PDF- signature). The existing PDF was left unchanged.'
-      )
-    }
     let current: string
     try {
       current = await FileSystem.readAsStringAsync(note.uri)
@@ -349,7 +330,7 @@ export async function writeCompiledPdf(
       // SAF's ordinary write mode can leave old trailing bytes when a PDF gets shorter.
       const handle = new File(destination).open(FileMode.Truncate)
       try {
-        await handle.writeBytes(bytes)
+        await handle.writeBytes(pdfBytes)
       } finally {
         handle.close()
       }
@@ -361,8 +342,6 @@ export async function writeCompiledPdf(
   } catch (cause) {
     listings?.clear()
     throw cause
-  } finally {
-    await discard(staging)
   }
 }
 
