@@ -1453,8 +1453,8 @@ export function Library({
                     inputRef={searchInput}
                     active={isSearching}
                     style={s.flex}
-                    label="Find a thought"
-                    placeholder="Find a thought…"
+                    label="Search..."
+                    placeholder="Search..."
                     value={query}
                     onChangeText={setQuery}
                     action={
