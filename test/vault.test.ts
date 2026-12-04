@@ -1575,6 +1575,10 @@ function pdfBase64(body = '%PDF-1.7\nbody'): string {
   return Buffer.from(body, 'utf8').toString('base64')
 }
 
+function pdfBytes(body = '%PDF-1.7\nbody'): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(body)
+}
+
 function storedBytes(uri: string): Buffer {
   const file = files.get(uri)
   if (!file) throw new Error(`Missing file ${uri}`)
@@ -2062,14 +2066,14 @@ test('compiled PDFs replace output files with exact bytes and no stale trailing 
   const uri = addFile('note.typ', source)
   const note: Note = { uri, path: 'note.typ', title: 'Note', source, modifiedAt: null }
   const longPdf = `%PDF-1.7\n${'x'.repeat(200)}`
-  const first = await writeCompiledPdf(vault, note, pdfBase64(longPdf))
+  const first = await writeCompiledPdf(vault, note, pdfBytes(longPdf))
   expect(first).toBe(uriFor('out/note.pdf'))
   expect(nameOf(first)).toBe('note.pdf')
   expect(storedBytes(first).toString('utf8')).toBe(longPdf)
   expect(childNamed(root, 'out')).toBeDefined()
   expect(files.get(uriFor('out/hashes/note.sha256'))?.source).toBe(`${sha256(source)}\n`)
   const shortPdf = '%PDF-1.7\nshort'
-  const second = await writeCompiledPdf(vault, note, pdfBase64(shortPdf))
+  const second = await writeCompiledPdf(vault, note, pdfBytes(shortPdf))
   expect(second).toBe(first)
   expect(storedBytes(first).toString('utf8')).toBe(shortPdf)
   expect(files.get(uriFor('out/hashes/note.sha256'))?.source).toBe(`${sha256(source)}\n`)
@@ -2080,9 +2084,9 @@ test('a shared PDF writer avoids rescanning output folders for each note', async
   const one = addFile('one.typ', 'One')
   const two = addFile('two.typ', 'Two')
   const writer = createPdfWriter(vault)
-  await writer.write({ ...noteFor(one, 'One'), path: 'one.typ' }, pdfBase64())
+  await writer.write({ ...noteFor(one, 'One'), path: 'one.typ' }, pdfBytes())
   const firstReads = readDirectoryAsync.mock.calls.length
-  await writer.write({ ...noteFor(two, 'Two'), path: 'two.typ' }, pdfBase64())
+  await writer.write({ ...noteFor(two, 'Two'), path: 'two.typ' }, pdfBytes())
   expect(readDirectoryAsync.mock.calls.length).toBe(firstReads)
   expect(files.get(uriFor('out/two.pdf'))?.bytes).toBeDefined()
 })
@@ -2092,7 +2096,7 @@ test('repairing a stale hash does not touch the PDF', async () => {
   const uri = addFile('note.typ', source)
   const note: Note = { uri, path: 'note.typ', title: 'Note', source, modifiedAt: null }
   const writer = createPdfWriter(vault)
-  await writer.write(note, pdfBase64())
+  await writer.write(note, pdfBytes())
   const pdf = files.get(uriFor('out/note.pdf'))
   files.set(uriFor('out/hashes/note.sha256'), { source: `${'0'.repeat(64)}\n` })
   await writer.hash(note)
@@ -2143,7 +2147,7 @@ test('PDF output lookup reads metadata only for the target path', async () => {
     addFile(`other_${index}.typ`)
     addFile(`out/other_${index}.pdf`, '%PDF-1.7', out)
   }
-  const destination = await writeCompiledPdf(vault, note, pdfBase64())
+  const destination = await writeCompiledPdf(vault, note, pdfBytes())
   expect(destination).toBe(uriFor('out/note.pdf'))
   expect(detailedMetadataReads).toBeLessThan(6)
 })
@@ -2158,7 +2162,7 @@ test('nested notes create matching out directories', async () => {
     source: '#title[Deep]\n',
     modifiedAt: null,
   }
-  const destination = await writeCompiledPdf(vault, note, pdfBase64())
+  const destination = await writeCompiledPdf(vault, note, pdfBytes())
   const out = childNamed(root, 'out')
   expect(out).toBeDefined()
   const nested = out ? childNamed(out, 'notes') : undefined
@@ -2177,7 +2181,7 @@ test('PDF creation rejects a provider URI outside the requested parent', async (
   addFile('out/hashes/note.sha256', 'old hash', hashes)
   const note: Note = { uri, path: 'note.typ', title: 'Note', source, modifiedAt: null }
   createResult = uriFor('elsewhere/note.pdf')
-  await expect(writeCompiledPdf(vault, note, pdfBase64())).rejects.toThrow('requested PDF filename')
+  await expect(writeCompiledPdf(vault, note, pdfBytes())).rejects.toThrow('requested PDF filename')
   expect(handlesClosed).toBe(1)
   expect(files.get(uri)?.source).toBe(source)
 })
@@ -2186,9 +2190,7 @@ test('bad PDF bytes are rejected before the out folder or PDF is created', async
   const source = '#title[Note]\n'
   const uri = addFile('note.typ', source)
   const note: Note = { uri, path: 'note.typ', title: 'Note', source, modifiedAt: null }
-  await expect(
-    writeCompiledPdf(vault, note, Buffer.from('not a pdf').toString('base64'))
-  ).rejects.toThrow('%PDF-')
+  await expect(writeCompiledPdf(vault, note, pdfBytes('not a pdf'))).rejects.toThrow('%PDF-')
   expect(childNamed(root, 'out')).toBeUndefined()
   expect([...files.keys()].some((path) => path.endsWith('note.pdf'))).toBe(false)
 })
@@ -2200,7 +2202,7 @@ test('external source changes stop the PDF write and preserve the old PDF', asyn
   const oldPdf = addFile('out/note.pdf', '%PDF-1.7\nold longer content', out)
   files.set(uri, { source: 'Syncthing changed this file' })
   const note: Note = { uri, path: 'note.typ', title: 'Old', source, modifiedAt: null }
-  await expect(writeCompiledPdf(vault, note, pdfBase64())).rejects.toThrow(
+  await expect(writeCompiledPdf(vault, note, pdfBytes())).rejects.toThrow(
     'changed outside this editor'
   )
   expect(files.get(oldPdf)?.source).toBe('%PDF-1.7\nold longer content')
@@ -2223,7 +2225,7 @@ test('compiled output paths cannot escape the vault', async () => {
       source: '#title[Note]\n',
       modifiedAt: null,
     }
-    await expect(writeCompiledPdf(vault, note, pdfBase64())).rejects.toThrow()
+    await expect(writeCompiledPdf(vault, note, pdfBytes())).rejects.toThrow()
   }
   expect(childNamed(root, 'out')).toBeUndefined()
   expect(files.size).toBe(0)
@@ -2242,7 +2244,7 @@ test('PDF manifests and private bytes survive storage recreation and remain vaul
   await cache.save('nested/note.typ', record)
   const reopened = pdfStorage(root)
   expect(await reopened.read('nested/note.typ')).toEqual(record)
-  expect(await reopened.base64(uri)).toBe(pdfBase64())
+  expect(await reopened.bytes(uri)).toEqual(pdfBytes())
   expect(await reopened.stamp(uri)).not.toBeNull()
   expect(await pdfStorage(`${root}-other`).read('nested/note.typ')).toBeNull()
   expect(await reopened.read('different.typ')).toBeNull()

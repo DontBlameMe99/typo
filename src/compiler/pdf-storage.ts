@@ -112,7 +112,7 @@ export function pdfStorage(vaultUri: string) {
       await FileSystem.writeAsStringAsync(uri, base64, { encoding: 'base64' })
       return uri
     },
-    base64: (uri: string) => FileSystem.readAsStringAsync(uri, { encoding: 'base64' }),
+    bytes: (uri: string) => new File(uri).bytes(),
     async stamp(uri: string): Promise<string | null> {
       // read() already statted this file while validating the record it belongs to.
       const known = observed.get(uri)

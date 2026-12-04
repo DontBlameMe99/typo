@@ -5,6 +5,7 @@ import { type PdfRecord, PdfWorkspace } from '../src/compiler/workspace'
 import { sha256 } from '../src/hash'
 import type { Note } from '../src/types'
 
+const CACHED_PDF = new TextEncoder().encode('%PDF-1.7 Test')
 const note = (path: string, source = '= Test'): Note => ({
   uri: `content://${path}`,
   path,
@@ -18,6 +19,7 @@ function fixture() {
   const stamps = new Map<string, string>()
   const calls: CompileInput[] = []
   const writes: string[] = []
+  const payloads: Uint8Array[] = []
   const hashes: string[] = []
   const published: Note[] = []
   let files: CompileInput['files'] = []
@@ -56,10 +58,11 @@ function fixture() {
           stamps.set(uri, 'private')
           return uri
         },
-        base64: async () => 'JVBERi0xLjcgVGVzdA==',
+        bytes: async () => CACHED_PDF,
         stamp: async (uri) => stamps.get(uri) ?? null,
-        write: async (value) => {
+        write: async (value, bytes) => {
           writes.push(value.path)
+          payloads.push(bytes)
           const uri = `content://out/${value.path}.pdf`
           stamps.set(uri, `${writes.length}`)
           return uri
@@ -73,6 +76,7 @@ function fixture() {
     create,
     calls,
     writes,
+    payloads,
     hashes,
     published,
     manifests,
@@ -276,6 +280,7 @@ test('missing private PDFs recompile and deleted output PDFs restore from the ca
   await idle(workspace)
   expect(f.calls).toHaveLength(2)
   expect(f.writes).toHaveLength(3)
+  expect(f.payloads).toEqual([CACHED_PDF, CACHED_PDF, CACHED_PDF])
   workspace.dispose()
 })
 

@@ -50,9 +50,9 @@ type Storage = {
   read(path: string): Promise<PdfRecord | null>
   save(path: string, record: PdfRecord): Promise<void>
   cache(key: string, base64: string): Promise<string>
-  base64(uri: string): Promise<string>
+  bytes(uri: string): Promise<Uint8Array>
   stamp(uri: string): Promise<string | null>
-  write(note: Note, base64: string, sharedHash: string): Promise<string>
+  write(note: Note, bytes: Uint8Array, sharedHash: string): Promise<string>
   hash(note: Note, sharedHash: string): Promise<void>
 }
 
@@ -330,9 +330,9 @@ export class PdfWorkspace {
     try {
       const output = record.output
       if (!output || (await this.options.storage.stamp(output.uri)) !== output.stamp) {
-        const base64 = await this.options.storage.base64(record.uri)
+        const bytes = await this.options.storage.bytes(record.uri)
         if (this.disposed || this.notes.get(note.uri)?.source !== source) return
-        const uri = await this.options.storage.write(saved, base64, snapshot.sharedHash)
+        const uri = await this.options.storage.write(saved, bytes, snapshot.sharedHash)
         const stamp = await this.options.storage.stamp(uri)
         if (!stamp) throw new Error('Cannot verify the stored PDF.')
         record.output = { uri, stamp }
