@@ -1454,7 +1454,7 @@ export function Library({
                     active={isSearching}
                     style={s.flex}
                     label="Find a thought"
-                    placeholder="Find a thought…"
+                    placeholder="Search..."
                     value={query}
                     onChangeText={setQuery}
                     action={
