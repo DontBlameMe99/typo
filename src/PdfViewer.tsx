@@ -37,6 +37,9 @@ function openLink(url: string) {
 type Props = {
   source: { uri: string } | null
   style?: StyleProp<ViewStyle>
+  // The loading overlay may animate and show. A viewer that is still behind the
+  // source must not, since every frame it asks for redraws the whole screen.
+  active: boolean
   onError: (cause: Error) => void
 }
 
@@ -66,7 +69,7 @@ export default function PdfViewer(props: Props) {
   })
   const source = props.source?.uri ?? null
   const showing = !!source && displayed === source
-  const loading = !showing && waiting
+  const loading = props.active && !showing && waiting
   const { chars, morph, reducedMotion } = useLoadingHeadline(loading, trouble)
 
   useEffect(() => {
@@ -114,9 +117,11 @@ export default function PdfViewer(props: Props) {
   }, [showing])
 
   useEffect(() => {
-    if (!loading) return
+    // The wait is measured while the pane is watched, so a pane that comes back
+    // must not paint the report or the counter of a wait the user already left.
     setElapsed(0)
     setTrouble(false)
+    if (!loading) return
     const tick = setInterval(() => setElapsed((seconds) => seconds + 1), 1000)
     const report = setTimeout(() => setTrouble(true), REPORT_DELAY)
     return () => {
@@ -150,14 +155,15 @@ export default function PdfViewer(props: Props) {
 
   // The finished page dissolves out of the crust under the spinner, so a short
   // compile lands as softly as a long one. The shade covers instantly, and only
-  // a page that has rendered fades in.
+  // a page that has rendered fades in. Off screen it jumps, so the fade neither
+  // runs unseen nor lands half done on the frame the pane arrives.
   useEffect(() => {
     Animated.timing(shade, {
       toValue: showing ? 0 : 1,
-      duration: showing && !reducedMotion.current ? 180 : 0,
+      duration: showing && props.active && !reducedMotion.current ? 180 : 0,
       useNativeDriver: true,
     }).start()
-  }, [shade, showing, reducedMotion])
+  }, [shade, showing, props.active, reducedMotion])
 
   useEffect(() => {
     if (!ready || !source || showing) return

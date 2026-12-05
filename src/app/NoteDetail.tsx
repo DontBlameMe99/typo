@@ -86,9 +86,6 @@ export function NoteDetail({
   const sourceSlide = useAnimatedStyle(() => ({
     transform: [{ translateX: -page.value * contentWidth }],
   }))
-  const pdfSlide = useAnimatedStyle(() => ({
-    transform: [{ translateX: (1 - page.value) * contentWidth }],
-  }))
   useEffect(() => {
     page.value = timing(mode === 'pdf' ? 1 : 0, SLIDE_TIMING)
   }, [mode, page])
@@ -422,7 +419,54 @@ export function NoteDetail({
             style={[s.flex, s.contentClip]}
             onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}
           >
-            <Reanimated.View style={[s.flex, sourceSlide]} {...inert(mode === 'source')}>
+            {/* Under the source on purpose: the page keeps its place, so the
+                viewer paints it before the slide instead of during it. */}
+            <View style={StyleSheet.absoluteFill} {...inert(mode === 'pdf')}>
+              {pdfError && (
+                <View style={s.errorInset}>
+                  <ErrorBanner title="PDF viewer failed" message={pdfError} />
+                  <Action
+                    label="Retry PDF"
+                    onPress={() => {
+                      setPdfError(null)
+                      autoPdf.retry()
+                    }}
+                  />
+                </View>
+              )}
+              {showPdf ? (
+                <Pdf
+                  source={pdfUri ? { uri: pdfUri } : null}
+                  style={s.pdf}
+                  active={active && mode === 'pdf' && !compileError}
+                  onError={(cause) => setPdfError(errorText(cause))}
+                />
+              ) : null}
+              {compileError && !pdfError ? (
+                <Reanimated.View
+                  accessibilityRole="alert"
+                  accessibilityLiveRegion="polite"
+                  style={[s.pdfFailure, failureMotion]}
+                >
+                  <Icon name="alert" size={30} color={colors.coral} />
+                  <Text style={s.pdfFailureTitle}>PDF compilation failed</Text>
+                  <Text numberOfLines={8} style={s.pdfFailureText}>
+                    {failureHint}
+                  </Text>
+                  {issues.length > 0 && (
+                    <Action
+                      label="Check source"
+                      onPress={() => {
+                        switchMode('source')
+                        // Let the source view become visible before revealing the error.
+                        setTimeout(() => editor.current?.revealIssue(revealIndex), 50)
+                      }}
+                    />
+                  )}
+                </Reanimated.View>
+              ) : null}
+            </View>
+            <Reanimated.View style={[s.sourcePane, sourceSlide]} {...inert(mode === 'source')}>
               {isRootTemplate(savedNote.path) && (
                 <TemplateHint
                   onInsert={(placeholder) => editor.current?.insert(placeholder)}
@@ -451,53 +495,6 @@ export function NoteDetail({
                 onSave={(text) => void flushSave(text)}
                 onBack={leave}
               />
-            </Reanimated.View>
-            <Reanimated.View
-              style={[StyleSheet.absoluteFill, pdfSlide, { opacity: contentWidth ? 1 : 0 }]}
-              {...inert(mode === 'pdf')}
-            >
-              {pdfError && (
-                <View style={s.errorInset}>
-                  <ErrorBanner title="PDF viewer failed" message={pdfError} />
-                  <Action
-                    label="Retry PDF"
-                    onPress={() => {
-                      setPdfError(null)
-                      autoPdf.retry()
-                    }}
-                  />
-                </View>
-              )}
-              {showPdf ? (
-                <Pdf
-                  source={pdfUri ? { uri: pdfUri } : null}
-                  style={s.pdf}
-                  onError={(cause) => setPdfError(errorText(cause))}
-                />
-              ) : null}
-              {compileError && !pdfError ? (
-                <Reanimated.View
-                  accessibilityRole="alert"
-                  accessibilityLiveRegion="polite"
-                  style={[s.pdfFailure, failureMotion]}
-                >
-                  <Icon name="alert" size={30} color={colors.coral} />
-                  <Text style={s.pdfFailureTitle}>PDF compilation failed</Text>
-                  <Text numberOfLines={8} style={s.pdfFailureText}>
-                    {failureHint}
-                  </Text>
-                  {issues.length > 0 && (
-                    <Action
-                      label="Check source"
-                      onPress={() => {
-                        switchMode('source')
-                        // Let the source view become visible before revealing the error.
-                        setTimeout(() => editor.current?.revealIssue(revealIndex), 50)
-                      }}
-                    />
-                  )}
-                </Reanimated.View>
-              ) : null}
             </Reanimated.View>
             <View pointerEvents="none" style={s.noteContentFade}>
               <Fade id="note-content-fade" color={colors.paper} mid={0.15} />
