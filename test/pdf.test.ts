@@ -3,6 +3,7 @@ import { pdfHtml } from '../src/pdf/document'
 import {
   clampPage,
   clampZoom,
+  columnOffset,
   MAX_CACHED_PAGES,
   MAX_CACHED_PIXELS,
   MAX_CANVAS_PIXELS,
@@ -10,8 +11,10 @@ import {
   pageAtOffset,
   pageGeometry,
   pageLayout,
-  pageLeft,
   retainPages,
+  scrollLimit,
+  zoomTransform,
+  zoomView,
 } from '../src/pdf/layout'
 import { RenderQueue } from '../src/pdf/render-queue'
 import { selectionBands } from '../src/pdf/selection'
@@ -73,10 +76,48 @@ describe('PDF page geometry', () => {
     expect(pageGeometry([], 336)).toEqual({ tops: [], bottoms: [] })
   })
 
-  test('centers the page column in the viewport', () => {
-    expect(pageLeft(384, 336)).toBe(24)
-    expect(pageLeft(1200, 336)).toBe(432)
-    expect(pageLeft(200, 336)).toBe(24)
+  test('centers the column while it is narrower than the viewport', () => {
+    const column = { width: 384, height: 1000 }
+    expect(columnOffset(column, { width: 384, height: 800 }, 1)).toBe(0)
+    expect(columnOffset(column, { width: 384, height: 800 }, 0.5)).toBe(96)
+    // A wide viewport centers the column, so its page sits 24px inside that offset.
+    expect(columnOffset(column, { width: 1200, height: 800 }, 1)).toBe(408)
+    expect(zoomTransform(column, { width: 384, height: 800 }, 1)).toBe('')
+    expect(zoomTransform(column, { width: 384, height: 800 }, 2)).toBe(
+      'translate3d(0px, 0, 0) scale(2)'
+    )
+    // A column still narrower than a wide viewport stays centered.
+    expect(zoomTransform(column, { width: 900, height: 800 }, 2)).toBe(
+      'translate3d(66px, 0, 0) scale(2)'
+    )
+  })
+
+  test('scrolls the column as far as its scaled pixels reach', () => {
+    const column = { width: 384, height: 1000 }
+    const viewport = { width: 384, height: 800 }
+    expect(scrollLimit(column, viewport, 1)).toEqual({ x: 0, y: 200 })
+    expect(scrollLimit(column, viewport, 2)).toEqual({ x: 384, y: 1200 })
+    expect(scrollLimit(column, viewport, 0.5)).toEqual({ x: 0, y: 0 })
+  })
+
+  test('holds the grabbed point of a page under the fingers', () => {
+    const column = { width: 384, height: 2000 }
+    const viewport = { width: 384, height: 800 }
+    const anchor = { x: 0.5, y: 0.25 }
+    const page = { top: 424, height: 1000 }
+    // Zooming in around a point halfway across a page puts that point back under the
+    // same pixel, and the scroll it lands on is the scroll the gesture painted.
+    expect(
+      zoomView({ column, viewport, zoom: 1, point: { x: 192, y: 400 }, anchor, page })
+    ).toEqual({ x: 0, y: 274 })
+    expect(
+      zoomView({ column, viewport, zoom: 2, point: { x: 192, y: 400 }, anchor, page })
+    ).toEqual({ x: 192, y: 948 })
+    // Zoomed out the column is narrower than the viewport, so it centers and cannot
+    // scroll sideways at all.
+    expect(
+      zoomView({ column, viewport, zoom: 0.5, point: { x: 192, y: 400 }, anchor, page })
+    ).toEqual({ x: 0, y: 0 })
   })
 })
 
@@ -320,12 +361,15 @@ describe('PDF render queue', () => {
 
 test('offline PDF shell has continuous pages, no toolbar or remote scripts, and a restricted CSP', () => {
   const html = pdfHtml()
-  for (const id of ['scroll', 'pages', 'status']) expect(html).toContain(`id="${id}"`)
+  for (const id of ['scroll', 'extent', 'pages', 'status']) expect(html).toContain(`id="${id}"`)
   expect(html).not.toContain('<button')
   expect(html).not.toContain('<nav')
   expect(html).toContain('padding:24px')
   expect(html).toContain('gap:16px')
   expect(html).toContain('box-shadow:0 10px 30px rgba(0,0,0,.5)')
+  // The page keeps a white placeholder only until its canvas is painted, so no white
+  // shows through the canvas edge as a seam at a fractional page offset.
+  expect(html).toContain('.page:has(canvas){background:transparent}')
   expect(html).toContain('height:calc(var(--page-width) * var(--page-ratio))')
   expect(html).toContain('content:attr(data-page)')
   expect(html).toContain('white-space:nowrap')

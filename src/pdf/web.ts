@@ -7,18 +7,22 @@ import type {
 } from 'pdfjs-dist/types/src/display/api'
 import { send } from '../web-page'
 import {
+  type Column,
   clampZoom,
+  columnOffset,
   contentHeight,
   MAX_PDF_BYTES,
+  PAGE_PADDING,
   type PageGeometry,
-  type PinchView,
   pageAtOffset,
   pageGeometry,
   pageLayout,
-  pageLeft,
-  pinchView,
   retainPages,
+  scrollLimit,
+  type Viewport,
   viewportPages,
+  zoomTransform,
+  zoomView,
 } from './layout'
 import { localBytes } from './local'
 import { RenderQueue } from './render-queue'
@@ -83,6 +87,7 @@ function parkCanvas(canvas: HTMLCanvasElement) {
   else canvas.width = canvas.height = 1
 }
 const scroll = element<HTMLElement>('scroll')
+const extent = element<HTMLElement>('extent')
 const pages = element<HTMLElement>('pages')
 const status = element<HTMLElement>('status')
 let selectionCanvas: HTMLCanvasElement | null = null
@@ -149,13 +154,16 @@ const WARM_PAGES = 4
 
 // Page offsets are derived from the page sizes instead of read back from layout, so
 // scrolling and releasing pages never force the browser to lay out the document.
+// The width is the one the viewport gives the column, and a zoom never changes it.
 let pageWidth = 1
 let geometry: PageGeometry = { tops: [], bottoms: [] }
 let geometryKey = ''
 
-function measure(current: Session) {
+function measure() {
+  const current = session
+  if (!current) return
   const width = Math.max(1, scroll.clientWidth)
-  const next = Math.max(1, width - 48) * zoom
+  const next = Math.max(1, width - 2 * PAGE_PADDING)
   const key = `${next}:${current.pages.length}`
   if (key === geometryKey) return
   geometryKey = key
@@ -164,6 +172,20 @@ function measure(current: Session) {
     current.pages.map((page) => page.height / page.width),
     next
   )
+  pages.style.width = `${next + 2 * PAGE_PADDING}px`
+  pages.style.setProperty('--page-width', `${next}px`)
+  // A text layer is placed in the page's own units, so it only needs its factor when
+  // the width it is laid out at changes.
+  for (const page of current.pages)
+    if (page.text) page.element.style.setProperty('--scale-factor', String(next / page.width))
+}
+
+function column(): Column {
+  return { width: pageWidth + 2 * PAGE_PADDING, height: contentHeight(geometry) }
+}
+
+function viewport(): Viewport {
+  return { width: Math.max(1, scroll.clientWidth), height: Math.max(1, scroll.clientHeight) }
 }
 
 function pageTop(index: number) {
@@ -194,8 +216,10 @@ function watchProgress(current: Session) {
   )
 }
 
+// Scroll offsets are pixels the user sees, and the pages are laid out at their base
+// width, so a point in the viewport is scaled down to find the page under it.
 function pageAt(y: number) {
-  return pageAtOffset(geometry, y)
+  return pageAtOffset(geometry, y / zoom)
 }
 
 // A page is drawn once, at the width it is laid out at. A zoom is a scale of that
@@ -258,7 +282,7 @@ function warmPage(current: Session, pdf: PDFDocumentProxy, index: number) {
 function requestRender() {
   const current = session
   if (!current?.queue || !current.pages.length || pinch) return
-  measure(current)
+  measure()
   const firstVisible = pageAt(scroll.scrollTop)
   const lastVisible = pageAt(scroll.scrollTop + scroll.clientHeight)
   const { first, last, order } = viewportPages(firstVisible, lastVisible, current.pages.length)
@@ -283,17 +307,31 @@ function requestRender() {
   current.queue.request(render, !busy)
 }
 
-function resizePreview() {
-  const current = session
-  if (!current?.pages.length) return
-  measure(current)
-  const width = scroll.clientWidth
-  pages.style.width = `${Math.max(width, pageWidth + 48)}px`
-  pages.style.setProperty('--page-width', `${pageWidth}px`)
-  // Text layers scale with the page so a zoom keeps their selection intact.
-  for (const page of current.pages)
-    if (page.text) page.element.style.setProperty('--scale-factor', String(pageWidth / page.width))
-  queueSelectionPaint(true)
+// Zoom is a transform on the column, so a zoom of any size lays nothing out and
+// measures nothing: it moves the pixels the pages already have.
+function applyZoom(value: number, anchor: Anchor | null, point: Point) {
+  measure()
+  const sheet = column()
+  const box = viewport()
+  // The scroller needs a box of its own for the scaled column: a transformed child
+  // does not always extend the scroll range, and without the range the scroll a zoom
+  // asks for is clamped away and the pages scale about the column's corner instead.
+  extent.style.width = `${sheet.width * value + columnOffset(sheet, box, value)}px`
+  extent.style.height = `${sheet.height * value}px`
+  pages.style.transform = zoomTransform(sheet, box, value)
+  if (!anchor) return
+  const index = session?.pages.indexOf(anchor.page) ?? -1
+  if (index < 0) return
+  const target = zoomView({
+    column: sheet,
+    viewport: box,
+    zoom: value,
+    point,
+    anchor,
+    page: { top: pageTop(index), height: pageHeight(index) },
+  })
+  scroll.scrollLeft = target.x
+  scroll.scrollTop = target.y
 }
 
 function clearSelection() {
@@ -378,29 +416,24 @@ function queueSelectionPaint(recompute = false) {
 function anchorAt(point: Point): Anchor | null {
   const current = session
   if (!current) return null
-  measure(current)
+  measure()
   const index = pageAt(scroll.scrollTop + point.y)
   const page = current.pages[index]
   if (!page) return null
+  const left = (scroll.scrollLeft + point.x - columnOffset(column(), viewport(), zoom)) / zoom
   return {
     page,
-    x: (scroll.scrollLeft + point.x - pageLeft(scroll.clientWidth, pageWidth)) / pageWidth,
-    y: (scroll.scrollTop + point.y - pageTop(index)) / Math.max(1, pageHeight(index)),
+    x: (left - PAGE_PADDING) / pageWidth,
+    y: ((scroll.scrollTop + point.y) / zoom - pageTop(index)) / Math.max(1, pageHeight(index)),
   }
 }
 
+// A wheel step or a double tap zooms around the point it holds, which is the same
+// state a pinch paints when the fingers lift.
 function setZoom(value: number, point: Point, anchor = anchorAt(point)) {
-  const next = clampZoom(value)
-  if (zoom !== next) {
-    zoom = next
-    resizePreview()
-  }
-  if (anchor) {
-    const index = session?.pages.indexOf(anchor.page) ?? -1
-    if (index < 0) return
-    scroll.scrollLeft = pageLeft(scroll.clientWidth, pageWidth) + anchor.x * pageWidth - point.x
-    scroll.scrollTop = pageTop(index) + anchor.y * Math.max(1, pageHeight(index)) - point.y
-  }
+  zoom = clampZoom(value)
+  applyZoom(zoom, anchor, point)
+  queueSelectionPaint(true)
 }
 
 async function goTo(current: Session, pdf: PDFDocumentProxy, destination: unknown) {
@@ -414,8 +447,8 @@ async function goTo(current: Session, pdf: PDFDocumentProxy, destination: unknow
       : await pdf.getPageIndex(target as RefProxy)
     const page = current.pages[index]
     if (session !== current || !page) return
-    measure(current)
-    scroll.scrollTo(0, Math.max(0, pageTop(index) - 24))
+    measure()
+    scroll.scrollTo(0, Math.max(0, pageTop(index) * zoom - PAGE_PADDING))
     requestRender()
   } catch {
     // A broken destination should not interrupt the document.
@@ -670,7 +703,7 @@ async function load(uri: string) {
         }
       }
       pages.append(fragment)
-      resizePreview()
+      applyZoom(zoom, null, { x: 0, y: 0 })
       if (start === 1) requestRender()
     }
     loading = false
@@ -686,13 +719,10 @@ async function load(uri: string) {
 
 type Pinch = {
   distance: number
-  // The zoom the pages are laid out at. They keep that layout and their bitmaps
-  // for the whole gesture.
+  // The zoom the column holds. The gesture paints and scrolls the column itself,
+  // so this is only what the fingers have asked for since they landed.
   zoom: number
   anchor: Anchor | null
-  // The committed layout the preview mirrors, fixed when the fingers land.
-  view: Omit<PinchView, 'scale' | 'point'> | null
-  point: Point
   scale: number
   pending: { zoom: number; point: Point } | null
 }
@@ -700,17 +730,20 @@ let pinch: Pinch | null = null
 let pinchFrame = 0
 
 // A pinch only moves the finished pages: the layout and the bitmaps stay put and
-// the compositor scales what is already on screen. Redrawing a page for every
-// frame of the gesture is what made the document crawl.
+// the compositor scales what is already on screen.
+//
+// The hint names the gesture before the first painted frame. Without it the
+// compositor rasterizes the visible pages again whenever the scale changes, so
+// every frame of a pinch pays a repaint of the viewport.
+function hintPinch(painting: boolean) {
+  pages.style.willChange = painting ? 'transform' : ''
+}
+
+// The gesture paints the state the fingers ask for, so lifting them changes
+// nothing: the same corner and the same scroll stay on screen.
 function previewPinch(current: Pinch, value: number, point: Point) {
-  current.point = point
   current.scale = clampZoom(value) / current.zoom
-  if (!current.view) return
-  const { dx, dy } = pinchView({ ...current.view, scale: current.scale, point })
-  pages.style.transform =
-    !dx && !dy && current.scale === 1
-      ? ''
-      : `translate3d(${dx}px, ${dy}px, 0) scale(${current.scale})`
+  applyZoom(current.zoom * current.scale, current.anchor, point)
 }
 
 function flushPinch() {
@@ -722,24 +755,29 @@ function flushPinch() {
   previewPinch(pinch, zoom, point)
 }
 
-// The committed layout lands on the pixels the preview showed, so the pages do not
-// move when the gesture ends.
 function endPinch() {
   const current = pinch
   pinch = null
   cancelAnimationFrame(pinchFrame)
   pinchFrame = 0
+  hintPinch(false)
   if (!current) return
-  pages.style.transform = ''
-  setZoom(current.zoom * current.scale, current.point, current.anchor)
+  zoom = clampZoom(current.zoom * current.scale)
+  queueSelectionPaint(true)
   requestRender()
 }
 
 function cancelPinch() {
   cancelAnimationFrame(pinchFrame)
   pinchFrame = 0
+  hintPinch(false)
+  if (!pinch) return
   pinch = null
-  pages.style.transform = ''
+  applyZoom(zoom, null, { x: 0, y: 0 })
+  const limit = scrollLimit(column(), viewport(), zoom)
+  if (scroll.scrollLeft > limit.x) scroll.scrollLeft = limit.x
+  if (scroll.scrollTop > limit.y) scroll.scrollTop = limit.y
+  queueSelectionPaint(true)
 }
 let tap: { point: Point; time: number } | null = null
 let lastTap: { point: Point; time: number } | null = null
@@ -759,31 +797,13 @@ scroll.addEventListener('touchstart', (event) => {
   if (event.touches.length === 2) {
     tap = lastTap = null
     endPinch()
+    hintPinch(true)
     const point = midpoint(event.touches)
     const anchor = anchorAt(point)
-    const index = anchor ? (session?.pages.indexOf(anchor.page) ?? -1) : -1
     pinch = {
       distance: distance(event.touches),
       zoom,
       anchor,
-      view:
-        anchor && index >= 0
-          ? {
-              anchor: { x: anchor.x, y: anchor.y },
-              page: {
-                top: pageTop(index),
-                left: pageLeft(scroll.clientWidth, pageWidth),
-                width: pageWidth,
-                height: pageHeight(index),
-                index,
-              },
-              content: contentHeight(geometry),
-              count: session?.pages.length ?? 0,
-              viewport: { width: scroll.clientWidth, height: scroll.clientHeight },
-              scroll: { x: scroll.scrollLeft, y: scroll.scrollTop },
-            }
-          : null,
-      point,
       scale: 1,
       pending: null,
     }
@@ -874,7 +894,7 @@ scroll.addEventListener('scroll', () => {
   })
 })
 window.addEventListener('resize', () => {
-  resizePreview()
+  applyZoom(zoom, null, { x: 0, y: 0 })
   queueSelectionPaint(true)
   clearTimeout(resizeTimer)
   resizeTimer = setTimeout(requestRender, 120)

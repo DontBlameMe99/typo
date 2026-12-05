@@ -42,6 +42,7 @@ class Node {
     top: '',
     transform: '',
     transformOrigin: '',
+    willChange: '',
     setProperty: (key: string, value: string) => this.properties.set(key, value),
   }
   width = 0
@@ -123,6 +124,7 @@ const touches = (distance: number, x = 180, y = 200) => [
 
 async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
   const scroll = new Node('scroll')
+  const extent = new Node('extent')
   const pages = new Node('pages')
   const status = new Node('status')
   const frames = new Map<number, () => void>()
@@ -208,7 +210,7 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
   runInNewContext(code, {
     window,
     document: {
-      getElementById: (id: string) => ({ scroll, pages, status })[id],
+      getElementById: (id: string) => ({ scroll, extent, pages, status })[id],
       createElement: (tag: string) => new Node(tag),
       createDocumentFragment: () => new Node('fragment'),
       addEventListener() {},
@@ -248,6 +250,7 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
   await settle()
   return {
     scroll,
+    extent,
     pages,
     frames,
     renders,
@@ -589,31 +592,40 @@ test('a superseded raster cannot publish a canvas after a jump or source change'
   }
 })
 
-test('pinch coalesces moves per frame and commits the layout once the fingers lift', async () => {
+test('a pinch moves the column and the scroll instead of laying the pages out', async () => {
   const view = await viewer()
   try {
     view.renders.length = 0
     view.scroll.dispatch('touchstart', touches(100))
     for (const distance of [120, 150, 200]) view.scroll.dispatch('touchmove', touches(distance))
-    // The gesture only moves the pages on the compositor, so no page is laid out
-    // or measured while the fingers are down.
+    // The pages keep the width they were laid out at for the whole gesture.
     expect(view.pages.properties.get('--page-width')).toBe('336px')
     expect(view.frames.size).toBe(1)
     await view.frame()
     expect(view.pages.properties.get('--page-width')).toBe('336px')
-    // The painted page corner is the corner the commit will put there.
-    expect(view.pages.style.transform).toBe('translate3d(-180px, -200px, 0) scale(2)')
+    // The gesture holds the grabbed point of the page under the fingers, and it is
+    // the state the fingers leave behind: same transform, same scroll.
+    expect(view.pages.style.transform).toBe('translate3d(0px, 0, 0) scale(2)')
+    expect(view.scroll.scrollLeft).toBe(180)
+    expect(view.scroll.scrollTop).toBe(200)
+    // The scroller needs a box of its own at the scaled size: the scroll range a zoom
+    // asks for is clamped away if it comes from a transformed child alone.
+    expect(view.extent.style.width).toBe('768px')
+    // The compositor has to scale the painted pages, not rasterize them again.
+    expect(view.pages.style.willChange).toBe('transform')
     expect(view.renders).toEqual([])
     view.scroll.dispatch('touchmove', touches(250))
     view.scroll.dispatch('touchmove', touches(300))
     view.scroll.dispatch('touchend')
     expect(view.frames.size).toBe(0)
-    expect(view.pages.style.transform).toBe('')
-    expect(view.pages.properties.get('--page-width')).toBe('1008px')
-    expect(view.scroll.scrollLeft).toBe(312)
-    expect(view.scroll.scrollTop).toBe(352)
+    expect(view.pages.style.transform).toBe('translate3d(0px, 0, 0) scale(3)')
+    expect(view.extent.style.width).toBe('1152px')
+    expect(view.pages.style.willChange).toBe('')
+    expect(view.pages.properties.get('--page-width')).toBe('336px')
+    expect(view.scroll.scrollLeft).toBe(360)
+    expect(view.scroll.scrollTop).toBe(400)
     await settle()
-    // The page is already drawn at the width it now occupies, so a pinch costs no
+    // The page is already drawn at the width it occupies, so a pinch costs no
     // drawing at all: the same canvas is stretched and left alone.
     expect(view.renders).toEqual([])
     expect(view.pages.children[0].children[0].width).toBe(pageLayout(600, 800, 384, 2).width)
@@ -622,33 +634,57 @@ test('pinch coalesces moves per frame and commits the layout once the fingers li
   }
 })
 
-test('a pinch after a scroll paints the point the fingers hold', async () => {
+test('a pinch after a scroll holds the point the fingers grabbed', async () => {
   const view = await viewer()
   try {
-    // Pinching halfway down the document used to paint the column a full scroll
-    // offset away from the fingers, so the page jumped when the fingers lifted.
+    // The column is scrolled, so the gesture has to land on the page under the
+    // fingers rather than on the first one.
     view.scroll.scrollTop = 1000
     view.scroll.dispatch('touchstart', touches(100))
     view.scroll.dispatch('touchmove', touches(200))
     await view.frame()
-    expect(view.pages.style.transform).toBe('translate3d(-180px, -1200px, 0) scale(2)')
+    expect(view.pages.style.transform).toBe('translate3d(0px, 0, 0) scale(2)')
+    expect(view.scroll.scrollLeft).toBe(180)
+    expect(view.scroll.scrollTop).toBe(2200)
   } finally {
     await view.close()
   }
 })
 
-test('a pinch out parks the pages where the clamped commit leaves them', async () => {
+test('a pinch out centers a column narrower than the viewport', async () => {
   const view = await viewer()
   try {
-    // Zooming out leaves a column narrower than the viewport, so the scroll a commit
-    // asks for is clamped away and the page ends up centred. The painted offset is
-    // the corner the centred page will have, not the one the fingers held.
+    // Zooming out leaves a column narrower than the viewport, so the transform
+    // carries the offset that keeps it centered and nothing can scroll sideways.
     view.scroll.dispatch('touchstart', touches(200))
     view.scroll.dispatch('touchmove', touches(100))
     await view.frame()
-    expect(view.pages.style.transform).toBe('translate3d(96px, 12px, 0) scale(0.5)')
+    expect(view.pages.style.transform).toBe('translate3d(96px, 0, 0) scale(0.5)')
+    expect(view.scroll.scrollLeft).toBe(0)
     view.scroll.dispatch('touchend')
-    expect(view.pages.properties.get('--page-width')).toBe('168px')
+    expect(view.pages.style.transform).toBe('translate3d(96px, 0, 0) scale(0.5)')
+    expect(view.pages.properties.get('--page-width')).toBe('336px')
+  } finally {
+    await view.close()
+  }
+})
+
+test('a zoomed column still finds the page a scroll offset lands on', async () => {
+  const view = await viewer()
+  try {
+    view.scroll.dispatch('touchstart', touches(100))
+    view.scroll.dispatch('touchmove', touches(200))
+    view.scroll.dispatch('touchend')
+    await settle()
+    expect(view.pages.style.transform).toBe('translate3d(0px, 0, 0) scale(2)')
+    // The page offsets are kept at the width the pages are laid out at, so a scroll
+    // offset, which counts scaled pixels, has to be scaled back to find its page.
+    view.scroll.clientHeight = 500
+    view.scroll.scrollTop = view.pages.children[3].offsetTop * 2
+    view.renders.length = 0
+    view.scroll.dispatch('scroll')
+    await view.frame()
+    expect(view.renders[0]).toBe(4)
   } finally {
     await view.close()
   }
@@ -661,7 +697,8 @@ test('touch cancellation flushes pinch and source switching drops its pending fr
     view.scroll.dispatch('touchmove', touches(150))
     view.scroll.dispatch('touchcancel')
     expect(view.frames.size).toBe(0)
-    expect(view.pages.properties.get('--page-width')).toBe('504px')
+    expect(view.pages.style.willChange).toBe('')
+    expect(view.pages.properties.get('--page-width')).toBe('336px')
     await settle()
     view.scroll.dispatch('touchstart', touches(100))
     view.scroll.dispatch('touchmove', touches(200))
@@ -669,7 +706,7 @@ test('touch cancellation flushes pinch and source switching drops its pending fr
     view.load('file:///second.pdf')
     expect(view.frames.size).toBe(0)
     await settle()
-    expect(view.pages.properties.get('--page-width')).toBe('504px')
+    expect(view.pages.properties.get('--page-width')).toBe('336px')
     expect(view.messages.at(-1)?.uri).toBe('file:///second.pdf')
   } finally {
     await view.close()

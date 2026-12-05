@@ -96,52 +96,60 @@ export function pageAtOffset(geometry: PageGeometry, y: number): number {
   return low
 }
 
-export function pageLeft(viewport: number, pageWidth: number): number {
-  return (Math.max(viewport, pageWidth + 2 * PAGE_PADDING) - pageWidth) / 2
-}
-
 // The content height of the whole column, which is the last page plus the padding.
 export function contentHeight(geometry: PageGeometry): number {
   return (geometry.bottoms[geometry.bottoms.length - 1] ?? PAGE_PADDING - PAGE_GAP) + PAGE_PADDING
 }
 
-export type PinchView = {
-  scale: number
-  // The fraction of the anchor page the fingers grabbed.
-  anchor: { x: number; y: number }
-  // The anchor page and the document as the committed layout holds them.
-  page: { top: number; left: number; width: number; height: number; index: number }
-  content: number
-  count: number
-  viewport: { width: number; height: number }
-  // Where the column was scrolled to when the fingers landed.
-  scroll: { x: number; y: number }
-  // The fingers right now, in viewport coordinates.
-  point: { x: number; y: number }
+export type Column = { width: number; height: number }
+export type Viewport = { width: number; height: number }
+
+// The column is laid out once, at the width the viewport gives it, and a zoom only
+// scales those pixels. It is centered while it is narrower than the viewport and
+// pinned to the left edge once it is wider, so the transform carries the offset.
+export function columnOffset(column: Column, viewport: Viewport, zoom: number): number {
+  return Math.max(0, (viewport.width - column.width * zoom) / 2)
 }
 
-// The transform a pinch paints before the layout catches up. It mirrors the layout
-// the zoom will commit to, including the scroll the browser clamps at the document
-// edges, so lifting the fingers does not move the pages.
-export function pinchView(view: PinchView): { dx: number; dy: number } {
-  const { scale, anchor, page, viewport, point } = view
-  const width = page.width * scale
-  const height = page.height * scale
-  const top = PAGE_PADDING + (page.top - PAGE_PADDING) * scale + page.index * PAGE_GAP * (1 - scale)
-  const left = pageLeft(viewport.width, width)
-  const content =
-    view.content * scale + (1 - scale) * (2 * PAGE_PADDING + (view.count - 1) * PAGE_GAP)
-  const scrollX = clamp(
-    left + anchor.x * width - point.x,
-    0,
-    width + 2 * PAGE_PADDING - viewport.width
-  )
-  const scrollY = clamp(top + anchor.y * height - point.y, 0, content - viewport.height)
-  // The painted column is inside the scroller, so its own scroll offset comes off
-  // the transform before the new one is applied.
+// How far the column can be scrolled at a zoom, in viewport pixels.
+export function scrollLimit(column: Column, viewport: Viewport, zoom: number) {
   return {
-    dx: left - page.left * scale - scrollX + view.scroll.x,
-    dy: top - page.top * scale - scrollY + view.scroll.y,
+    x: Math.max(0, column.width * zoom - viewport.width),
+    y: Math.max(0, column.height * zoom - viewport.height),
+  }
+}
+
+// The transform that paints the column at a zoom its layout does not hold.
+export function zoomTransform(column: Column, viewport: Viewport, zoom: number): string {
+  const left = columnOffset(column, viewport, zoom)
+  return zoom === 1 && !left ? '' : `translate3d(${left}px, 0, 0) scale(${zoom})`
+}
+
+export type ZoomView = {
+  column: Column
+  viewport: Viewport
+  zoom: number
+  // The point the fingers hold, in viewport coordinates, and where in the page it
+  // sits as a fraction of that page.
+  point: { x: number; y: number }
+  anchor: { x: number; y: number }
+  page: { top: number; height: number }
+}
+
+// The scroll a zoom of the column holds. Every way of zooming lands on this state,
+// and a pinch paints it frame by frame, so lifting the fingers leaves the pages
+// exactly where the gesture put them.
+export function zoomView(view: ZoomView): { x: number; y: number } {
+  const left = columnOffset(view.column, view.viewport, view.zoom)
+  const limit = scrollLimit(view.column, view.viewport, view.zoom)
+  const width = view.column.width - 2 * PAGE_PADDING
+  return {
+    x: clamp(left + (PAGE_PADDING + view.anchor.x * width) * view.zoom - view.point.x, 0, limit.x),
+    y: clamp(
+      (view.page.top + view.anchor.y * view.page.height) * view.zoom - view.point.y,
+      0,
+      limit.y
+    ),
   }
 }
 
