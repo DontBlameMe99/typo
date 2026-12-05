@@ -11,14 +11,13 @@ import {
 } from 'react-native'
 import { WebView } from 'react-native-webview'
 import { hexToHsl, hslToHex, rgba } from './color'
-import { LoadingOverlay, useLoadingHeadline } from './pdf-loading-overlay'
+import { LoadingOverlay, REPORT_DELAY, useLoadingHeadline } from './pdf-loading-overlay'
 import { useTheme } from './theme'
 import { inlineJson } from './web-page'
 import { afterPaint, runtimeSourceProps, webRuntime } from './web-runtime'
 import { useWebViewForegroundReload } from './webview-resume'
 
 const SPINNER_DELAY = 120
-const REPORT_DELAY = 10_000
 const SPIN_MS = 900
 const LINK_PROTOCOLS = new Set(['http:', 'https:', 'mailto:', 'tel:'])
 
