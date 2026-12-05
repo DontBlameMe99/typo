@@ -13,7 +13,8 @@ const modules: Record<string, string> = {
     export const Easing={linear:value=>value,cubic:value=>value,in:value=>value,out:value=>value};
     class Value{constructor(value){this.value=value}setValue(value){this.value=value}stopAnimation(){}interpolate(){return 0}}
     const animation={start(callback){callback?.({finished:true})},stop(){}};
-    export const Animated={Value,View:"AnimatedView",Text:"AnimatedText",loop:()=>animation,timing:()=>animation}`,
+    export const Animated={Value,View:"AnimatedView",Text:"AnimatedText",loop:()=>animation,
+      timing:(value,config)=>{globalThis.timings.push(config.duration);return animation}}`,
   'react-native-svg': 'export const Svg="Svg",Circle="Circle",Path="Path"',
   'react-native-webview': 'export const WebView="WebView"',
   './about': 'export const issuesUrl="https://example.com/issues"',
@@ -48,7 +49,11 @@ if (!build.success) throw new AggregateError(build.logs, 'Cannot build the PDF h
 const code = await build.outputs[0].text()
 
 type Slot = { value?: unknown; deps?: unknown[]; cleanup?: () => void }
-type Props = { source: { uri: string } | null; onError: (cause: Error) => void }
+type Props = {
+  source: { uri: string } | null
+  active: boolean
+  onError: (cause: Error) => void
+}
 
 async function host() {
   const slots: Slot[] = []
@@ -56,10 +61,15 @@ async function host() {
   const timers = new Map<number, { callback: () => void; delay: number }>()
   const injections: string[] = []
   const errors: Error[] = []
+  const timings: (number | undefined)[] = []
   let cursor = 0
   let timerId = 0
   let dirty = true
-  let props: Props = { source: { uri: 'file:///a.pdf' }, onError: (cause) => errors.push(cause) }
+  let props: Props = {
+    source: { uri: 'file:///a.pdf' },
+    active: true,
+    onError: (cause) => errors.push(cause),
+  }
   let web:
     | {
         onMessage: (event: { nativeEvent: { data: string } }) => void
@@ -77,6 +87,7 @@ async function host() {
   const module = { exports: {} }
   runInNewContext(code, {
     module,
+    timings,
     hooks: {
       useRef(initial: unknown) {
         const current = slot()
@@ -197,6 +208,7 @@ async function host() {
       return found.join('')
     },
     mounts: () => mounts,
+    fadeDurations: () => timings.filter((duration) => duration === 180),
     webOpacity: () =>
       (web as unknown as { style?: { opacity?: number } } | undefined)?.style?.opacity,
     runTimers(delay: number) {
@@ -225,6 +237,11 @@ async function host() {
     },
     source(uri: string) {
       props = { ...props, source: { uri } }
+      dirty = true
+      flush()
+    },
+    setActive(active: boolean) {
+      props = { ...props, active }
       dirty = true
       flush()
     },
@@ -294,6 +311,34 @@ test('a loading indicator covers the PDF until the first page is displayed', asy
   expect(viewer.spinner()).toBe(true)
   viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
   expect(viewer.spinner()).toBe(false)
+})
+
+test('a viewer still behind the source shows no loading screen', async () => {
+  const viewer = await host()
+  viewer.message({ type: 'boot' })
+  viewer.setActive(false)
+  viewer.source('file:///b.pdf')
+  viewer.runTimers(120)
+  expect(viewer.spinner()).toBe(false)
+  viewer.setActive(true)
+  expect(viewer.spinner()).toBe(true)
+  viewer.message({ type: 'rendered', uri: 'file:///b.pdf' })
+  expect(viewer.spinner()).toBe(false)
+})
+
+test('the page only fades in while the pane is watched', async () => {
+  const viewer = await host()
+  viewer.message({ type: 'boot' })
+  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
+  viewer.setActive(false)
+  viewer.source('file:///b.pdf')
+  const before = viewer.fadeDurations().length
+  viewer.message({ type: 'rendered', uri: 'file:///b.pdf' })
+  expect(viewer.fadeDurations().length).toBe(before)
+  viewer.source('file:///c.pdf')
+  viewer.setActive(true)
+  viewer.message({ type: 'rendered', uri: 'file:///c.pdf' })
+  expect(viewer.fadeDurations().length).toBe(before + 1)
 })
 
 test('the loading screen rotates its message, then settles on one and offers the tracker', async () => {

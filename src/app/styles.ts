@@ -13,6 +13,8 @@ function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     flex: { flex: 1 },
     contentClip: { overflow: 'hidden' },
+    // Opaque so the PDF page it covers never shows through while the source is open.
+    sourcePane: { flex: 1, backgroundColor: colors.paper },
     screen: { flex: 1, backgroundColor: colors.paper },
     launchScreen: {
       flex: 1,
