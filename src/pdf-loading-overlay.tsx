@@ -4,7 +4,6 @@ import { Circle, Path, Svg } from 'react-native-svg'
 import { ReportIssue } from './ReportIssue'
 import type { Palette, ThemeColors } from './theme'
 
-const MESSAGE_DELAY = 5000
 // The headline squashes to a line and grows back one letter at a time. Each
 // letter of the new line uses MORPH_SPAN of the morph, and the last one starts
 // MORPH_LAG after the first, so the two add up to the whole value.
@@ -24,6 +23,10 @@ const LOADING_MESSAGES = [
   'Adding some polish…',
   'Almost there…',
 ]
+// The messages run out exactly when the report appears: the last line gets a
+// full turn, and the next one never comes.
+export const REPORT_DELAY = 30_000
+const MESSAGE_DELAY = REPORT_DELAY / LOADING_MESSAGES.length
 const SLOW_MESSAGE = 'Still compiling…'
 
 type Char = { slot: number; char: string; from: number; span: number }
@@ -50,8 +53,10 @@ export function useLoadingHeadline(loading: boolean, trouble: boolean) {
 
   useEffect(() => {
     if (!loading || trouble) return
+    // The last turn and the report can expire in one task, and the rotation runs
+    // first, so clamp instead of wrapping to keep the first line from flashing.
     const rotation = setInterval(
-      () => setMessage((index) => (index + 1) % LOADING_MESSAGES.length),
+      () => setMessage((index) => Math.min(index + 1, LOADING_MESSAGES.length - 1)),
       MESSAGE_DELAY
     )
     return () => clearInterval(rotation)
