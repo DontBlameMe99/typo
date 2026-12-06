@@ -114,12 +114,12 @@
       "updatedAt": "2026-12-04T07:32:44.195Z"
     },
     "search/1000/literal": {
-      "sha": "d2730a524827f06140912dc5acc6bf2eda918e83",
+      "sha": "4ef7788debd35fcd287502ac24705151645f2888",
       "method": 2,
-      "medianMs": 0.2025059999999712,
-      "worstMedianMs": 0.20772199999998975,
+      "medianMs": 0.2898519999999962,
+      "worstMedianMs": 0.3003310000000283,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-03T02:33:08.626Z"
+      "updatedAt": "2026-12-06T21:00:48.219Z"
     },
     "search/1000/missing": {
       "sha": "c44f2f730575004c5e70eda6cb22b8b4a0a6550c",
@@ -226,12 +226,12 @@
       "updatedAt": "2026-12-03T02:33:08.626Z"
     },
     "startup/1000/first-rows": {
-      "sha": "d5c5dc69b5e73dc2e8ccc727b2a6147d43d0e91b",
+      "sha": "4ef7788debd35fcd287502ac24705151645f2888",
       "method": 2,
-      "medianMs": 1.4352739999999358,
-      "worstMedianMs": 1.4701069999996434,
+      "medianMs": 1.3252410000000054,
+      "worstMedianMs": 1.3971569999998792,
       "budgetMs": 33.4,
-      "updatedAt": "2026-11-26T03:57:44.720Z"
+      "updatedAt": "2026-12-06T21:00:48.219Z"
     },
     "library/1000/sort-modified-desc": {
       "sha": "04f1d284c37f776a062053ebd7798bcfee43a129",
