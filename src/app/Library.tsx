@@ -130,15 +130,7 @@ const readLaunchLibrary = (): LaunchLibrary => {
   }
 }
 
-export function Library({
-  onReady,
-  visible,
-  dateRevision,
-}: {
-  onReady: () => void
-  visible: boolean
-  dateRevision: number
-}) {
+export function Library({ onReady, dateRevision }: { onReady: () => void; dateRevision: number }) {
   const s = useStyles()
   const { top, right, bottom, left } = useSafeAreaInsets()
   const { colors } = useTheme()
@@ -223,10 +215,13 @@ export function Library({
   const modalWasOpen = useRef(false)
   const foreground = useRef(AppState.currentState === 'active')
   busy.current = picking
-  // Nothing that needs a WebView or the compiler is mounted before the library
-  // is revealed. Three hidden WebViews used to start with the app and push the
+  // Nothing that needs a WebView or the compiler is mounted until the library
+  // is on screen. Three hidden WebViews used to start with the app and push the
   // first frame out by hundreds of milliseconds.
-  const [painted, setPainted] = useState(false)
+  //
+  // The same work would still land in the first frames after the reveal, when
+  // the user is looking at the list, so it also waits for a moment of idle.
+  const [warm, setWarm] = useState(false)
   const initialScan = useRef<{ vault: Vault; quiet: boolean } | null>(
     cachedRows && launch.vault ? { vault: launch.vault, quiet: true } : null
   )
@@ -374,36 +369,40 @@ export function Library({
     return index(target, { quiet: true })
   }, [index])
 
-  // The launch screen covers the first commit, so the library can replace it as
-  // soon as the rows it will show are in that commit. Waiting for extra frames
-  // only delays the reveal.
+  // Mark the commit that holds the rows the user will see, so the probe can
+  // separate it from the painted frame the splash leaves on.
   useLayoutEffect(() => {
     if (!startupReady) return
     markStartup('reveal')
-    onReady()
-  }, [startupReady, onReady])
+  }, [startupReady])
 
+  // Report and mount only what the user can see: the first painted library
+  // frame, which also waits for the fonts it blocked on. The splash leaves on
+  // the frame after that paint, so removing it cannot land in the same frame
+  // that first mounts the list.
   useEffect(() => {
-    if (visible) markStartup('visible')
-  }, [visible])
-
-  // Report and mount only what the user can see: the first frame after the
-  // launch screen is gone, which also waits for the fonts it blocked on.
-  useEffect(() => {
-    if (!visible || painted) return
-    let frame = 0
+    if (!startupReady) return
+    let warmTimer: ReturnType<typeof setTimeout> | undefined
     const cancel = afterPaint(() => {
       markStartup('paint')
+      markStartup('visible')
       reportStartup()
-      // The WebViews mount one frame later so starting their renderers cannot
-      // land in the frame that first shows the library.
-      frame = requestAnimationFrame(() => setPainted(true))
+      onReady()
+      warmTimer = setTimeout(() => setWarm(true), 1500)
     })
     return () => {
       cancel()
-      cancelAnimationFrame(frame)
+      if (warmTimer) clearTimeout(warmTimer)
     }
-  }, [visible, painted])
+  }, [startupReady, onReady])
+
+  useEffect(() => {
+    if (query) setWarm(true)
+  }, [query])
+
+  useEffect(() => {
+    if (selected || prepared) setWarm(true)
+  }, [selected, prepared])
 
   // A cache without rows proves nothing about the vault, so wait for the scan
   // before revealing. Everything else was ready before the first render.
@@ -421,12 +420,12 @@ export function Library({
   }, [index, launch.vault, cachedRows])
 
   useEffect(() => {
-    if (!painted) return
+    if (!warm) return
     const pending = initialScan.current
     if (!pending) return
     initialScan.current = null
     void index(pending.vault, { quiet: pending.quiet })
-  }, [painted, index])
+  }, [warm, index])
 
   useEffect(() => {
     foreground.current = AppState.currentState === 'active'
@@ -1178,7 +1177,7 @@ export function Library({
   const { workspace } = usePdfWorkspace({
     vault,
     notes,
-    enabled: painted && !scanning && !picking,
+    enabled: warm && !scanning && !picking,
     compiler,
   })
 
@@ -1187,17 +1186,17 @@ export function Library({
       setTemplateCache(null)
       return
     }
-    if (!painted) return
+    if (!warm) return
     void webRuntime('editor').catch(() => {})
-  }, [vault, painted])
+  }, [vault, warm])
 
   useEffect(() => {
-    if (!vault || scanning) return
+    if (!vault || !warm || scanning) return
     const timer = setTimeout(() => {
       void webRuntime('pdf').catch(() => {})
     }, 1000)
     return () => clearTimeout(timer)
-  }, [vault, scanning])
+  }, [vault, warm, scanning])
 
   const detail = selected ?? prepared
   detailNoteUri.current = detail?.note.uri ?? ''
@@ -1236,12 +1235,12 @@ export function Library({
   useEffect(() => {
     // The index is only a launch cache, so keep the editor's autosaves from
     // serializing the whole library behind a note. Write once it is covered.
-    if (!vault || scanning || picking || !libraryVisible || !painted) return
+    if (!vault || scanning || picking || !libraryVisible || !warm) return
     const timer = setTimeout(() => {
       void storeVaultIndex(vault, { notes, folders }).catch(() => {})
     }, 300)
     return () => clearTimeout(timer)
-  }, [vault, notes, folders, scanning, picking, libraryVisible, painted])
+  }, [vault, notes, folders, scanning, picking, libraryVisible, warm])
   const closeSettings = () => {
     settleBack(false, false)
     openingScreen.current = null
@@ -1513,7 +1512,7 @@ export function Library({
         ) : null}
         {setup && <VaultSetup progress={setup} done={setupDone} onDone={finishSetup} />}
       </View>
-      {painted && vault && (
+      {warm && vault && (
         <MemoNoteSearch
           key={`search:${vault.uri}`}
           notes={notes}
@@ -1524,8 +1523,8 @@ export function Library({
           onPending={setSearchPending}
         />
       )}
-      {painted && workspace && <MemoCompilerHost key={vault?.uri} ref={compiler} />}
-      {painted && vault && workspace && (
+      {warm && workspace && <MemoCompilerHost key={vault?.uri} ref={compiler} />}
+      {warm && vault && workspace && (
         <MemoNoteDetail
           key={`detail:${vault.uri}`}
           workspace={workspace}
