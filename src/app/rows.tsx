@@ -308,15 +308,21 @@ function SwipeRow({
   const side = useSharedValue(0)
   const armedValue = useSharedValue(false)
   const [pane, setPane] = useState<RowAction | null>(null)
+  // A hardware layer makes the row's own swipe smooth, but holding one for
+  // every row at rest costs a layer per card in the first frame. Take it when
+  // the swipe starts and drop it once the row settles.
+  const [swiping, setSwiping] = useState(false)
   const [armed, setArmed] = useState(false)
   const live = useRef({ onPressIn, onPress, onLongPress, onToggleFavorite, onTrash })
   live.current = { onPressIn, onPress, onLongPress, onToggleFavorite, onTrash }
   const showPane = useCallback((next: number) => {
+    setSwiping(true)
     setPane(next === 1 ? 'favorite' : 'trash')
   }, [])
   const hidePane = useCallback(() => {
     setPane(null)
     setArmed(false)
+    setSwiping(false)
   }, [])
   const changeArmed = useCallback((next: boolean) => {
     if (next) Vibration.vibrate(10)
@@ -439,7 +445,10 @@ function SwipeRow({
   return (
     <View style={[s.swipeShell, shellStyle]}>
       <GestureDetector gesture={gesture}>
-        <Reanimated.View style={[s.swipeForeground, translateStyle]} renderToHardwareTextureAndroid>
+        <Reanimated.View
+          style={[s.swipeForeground, translateStyle]}
+          renderToHardwareTextureAndroid={swiping}
+        >
           <Reanimated.View
             accessible
             accessibilityRole="button"

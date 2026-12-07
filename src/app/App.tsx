@@ -5,15 +5,13 @@ import { loadAsync as loadFontAssets } from 'expo-font'
 import * as SplashScreen from 'expo-splash-screen'
 import * as SystemUI from 'expo-system-ui'
 import { useCallback, useEffect, useState } from 'react'
-import { AppState, StatusBar, View } from 'react-native'
+import { AppState, StatusBar } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { initialWindowMetrics, SafeAreaProvider } from 'react-native-safe-area-context'
 import { resetDateFormatters } from '../core'
-import { TypoMark } from '../Mark'
 import { markStartup } from '../startup'
 import { ThemeProvider, useTheme } from '../theme'
 import { Library } from './Library'
-import { useStyles } from './styles'
 import { DialogHost } from './ui'
 
 const fonts = {
@@ -25,11 +23,12 @@ const fonts = {
 const fontLoad = loadFontAssets(fonts).catch(() => {})
 // JS startup baseline for the first library frame, which pairs with the native splash.
 const appStartedAt = performance.now()
-// The splash hides itself when the first content frame appears, so it never
-// waits on a frame that needs the theme or the fonts. Expo Go owns its own
-// splash, so only real native builds can set the exit duration.
+// The native splash stays up until the first library frame is painted. It is the
+// launch screen, so dropping it early would trade a native frame for a JS one.
+// Expo Go owns its own splash, so only real native builds can hold it.
 if (Constants.executionEnvironment !== ExecutionEnvironment.StoreClient) {
   SplashScreen.setOptions({ duration: 0 })
+  void SplashScreen.preventAutoHideAsync().catch(() => {})
 }
 
 export default function App() {
@@ -59,10 +58,14 @@ export default function App() {
 
 function AppShell({ loaded }: { loaded: boolean }) {
   const { colors, isDark, ready } = useTheme()
-  const [libraryReady, setLibraryReady] = useState(false)
   const [dateRevision, setDateRevision] = useState(0)
-  const launched = loaded && ready && libraryReady
-  const markLibraryReady = useCallback(() => setLibraryReady(true), [])
+  const reveal = useCallback(() => {
+    void SplashScreen.hideAsync().catch(() => {})
+    if (__DEV__)
+      console.info(
+        `[performance] First library frame: ${Math.round(performance.now() - appStartedAt)} ms`
+      )
+  }, [])
   useEffect(() => {
     // Activity recreation can preserve JS while the locale or time zone changes.
     const refresh = () => {
@@ -78,32 +81,14 @@ function AppShell({ loaded }: { loaded: boolean }) {
   useEffect(() => {
     void SystemUI.setBackgroundColorAsync(colors.paper).catch(() => {})
   }, [colors.paper])
-  useEffect(() => {
-    if (launched && __DEV__)
-      console.info(
-        `[performance] First library frame: ${Math.round(performance.now() - appStartedAt)} ms`
-      )
-  }, [launched])
   return (
     <DialogHost>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
       {/*
-        The library loads behind the launch screen, so its first frame is a painted list. It
-        waits for the fonts because text measured without them stays wrapped once they load.
+        The native splash covers the first library commit. The library waits for
+        the fonts because text measured without them stays wrapped once they load.
       */}
-      {ready && loaded ? (
-        <Library onReady={markLibraryReady} visible={launched} dateRevision={dateRevision} />
-      ) : null}
-      {!launched && <LaunchScreen />}
+      {ready && loaded ? <Library onReady={reveal} dateRevision={dateRevision} /> : null}
     </DialogHost>
-  )
-}
-
-function LaunchScreen() {
-  const s = useStyles()
-  return (
-    <View style={[s.launchScreen, s.launchOverlay]}>
-      <TypoMark size={120} />
-    </View>
   )
 }

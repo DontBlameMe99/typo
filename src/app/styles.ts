@@ -16,13 +16,6 @@ function makeStyles(colors: ThemeColors) {
     // Opaque so the PDF page it covers never shows through while the source is open.
     sourcePane: { flex: 1, backgroundColor: colors.paper },
     screen: { flex: 1, backgroundColor: colors.paper },
-    launchScreen: {
-      flex: 1,
-      backgroundColor: colors.paper,
-      alignItems: 'center',
-      justifyContent: 'center',
-    },
-    launchOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0 },
     action: {
       flexDirection: 'row',
       alignItems: 'center',
