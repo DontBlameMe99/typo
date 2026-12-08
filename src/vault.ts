@@ -132,6 +132,23 @@ export async function readSavedVault(): Promise<Vault | null> {
   return readSavedVaultSync()
 }
 
+// A reinstall drops the grant that made a saved tree URI usable and a deleted
+// folder leaves it dangling. Both make listing the folder fail.
+export async function vaultReachable(vault: Vault): Promise<boolean> {
+  try {
+    const entries = await listVaultEntries(vault.uri)
+    if (entries) return true
+    await SAF.readDirectoryAsync(vault.uri)
+    return true
+  } catch {
+    return false
+  }
+}
+
+export async function forgetVaultSelection(): Promise<void> {
+  await FileSystem.deleteAsync(selectionPath(), { idempotent: true })
+}
+
 type VaultLibrary = {
   notes: Note[]
   folders: string[]
