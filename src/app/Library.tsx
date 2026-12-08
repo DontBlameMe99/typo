@@ -47,6 +47,7 @@ import type { Note, SearchMode, SearchResult, Vault } from '../types'
 import { usePdfWorkspace } from '../usePdfWorkspace'
 import { VaultSetup } from '../VaultSetup'
 import {
+  forgetVaultSelection,
   moveNoteToFolder,
   type NoteFolder,
   pickVault,
@@ -54,6 +55,7 @@ import {
   readSavedVaultSync,
   scanVaultLibrary,
   type VaultScanProgress,
+  vaultReachable,
 } from '../vault'
 import {
   moveFolderToFolder,
@@ -235,6 +237,40 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     }
     return false
   }, [])
+
+  // A folder that lost its grant or disappeared is not an error worth
+  // reporting: the library just asks for a folder again.
+  const dropVault = useCallback(async () => {
+    generation.current++
+    scanningRef.current = false
+    pendingRefresh.current = null
+    trashing.current.clear()
+    settledTrash.current = []
+    favoritesReady.current = false
+    vaultRef.current = null
+    pendingNote.current = null
+    openingScreen.current = null
+    setVault(null)
+    setNotes([])
+    setFolders([''])
+    setFavorites([])
+    setFolder('')
+    setFolderStack([''])
+    setSelected(null)
+    setPrepared(null)
+    setCreating(false)
+    setMoving(null)
+    setSettingsOpen(false)
+    setTemplateCache(null)
+    setSetup(null)
+    setSetupDone(false)
+    setScanning(false)
+    setStartupReady(true)
+    setQuery('')
+    setError(null)
+    await forgetVaultSelection().catch(() => {})
+  }, [])
+
   const index = useCallback(
     async (target: Vault, options?: { quiet?: boolean }) => {
       if (scanningRef.current) {
@@ -339,7 +375,14 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           completed = true
         }
       } catch (cause) {
-        if (mounted.current && request === generation.current) setError(errorText(cause))
+        if (!mounted.current || request !== generation.current) return
+        const reachable = await vaultReachable(target)
+        // A drop that answers late must not clear a folder chosen meanwhile.
+        if (!mounted.current || request !== generation.current) return
+        if (reachable) setError(errorText(cause))
+        // An open sheet holds unsaved text, so the folder is dropped only
+        // once the user is back on the library and the next scan fails again.
+        else if (!modalWasOpen.current) await dropVault()
       } finally {
         scanDuration.current = performance.now() - started
         lastScanEnd.current = performance.now()
@@ -359,7 +402,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         }
       }
     },
-    [isTrashing]
+    [dropVault, isTrashing]
   )
 
   const quietScan = useCallback(() => {

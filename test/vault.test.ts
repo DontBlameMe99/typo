@@ -348,8 +348,10 @@ mock.module('expo-file-system/legacy', () => ({
 
 const {
   pickVault,
+  forgetVaultSelection,
   readSavedVault,
   readSavedVaultSync,
+  vaultReachable,
   scanVault,
   scanVaultLibrary,
   createNote,
@@ -482,6 +484,29 @@ test('corrupt selections are visible errors rather than empty vaults', async () 
     source: JSON.stringify({ uri: 'file:///external/', name: 'Invalid' }),
   })
   await expect(readSavedVault()).rejects.toThrow('invalid')
+})
+
+test('a saved folder is unreachable when it cannot be listed', async () => {
+  await pickVault()
+  expect(await vaultReachable(vault)).toBe(true)
+
+  bulkMetadata = true
+  expect(await vaultReachable(vault)).toBe(true)
+  bulkMetadataError = new Error('Permission Denial: opening provider')
+  expect(await vaultReachable(vault)).toBe(false)
+
+  bulkMetadata = false
+  unreadable.add(root)
+  expect(await vaultReachable(vault)).toBe(false)
+})
+
+test('forgetting the selection returns the next launch to onboarding', async () => {
+  await pickVault()
+  await forgetVaultSelection()
+  expect(await readSavedVault()).toBeNull()
+  expect(deleteAsync).toHaveBeenCalledWith('file:///private/documents/typo-vault.json', {
+    idempotent: true,
+  })
 })
 
 test('scan uses actual enumerated URIs, skips infrastructure, and matches nested PDFs by path', async () => {
