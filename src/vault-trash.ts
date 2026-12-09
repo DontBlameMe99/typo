@@ -26,6 +26,7 @@ const UNIQUE_NAME_ATTEMPTS = 100
 const TRASH_STAMP = /\.(\d{4}-\d{2}-\d{2}T[\d-]+Z(?:-\d+)?)(?=\.typ$|$)/u
 const TRASH_LISTING_LIMIT = 200
 const TRASH_LISTING_DEPTH = 8
+const TRASH_DIRECTORY = '.trash'
 
 async function ensureTrashRoot(vault: Vault): Promise<string> {
   const entries = await listedEntries(
@@ -101,6 +102,7 @@ async function trashDestination(
 }
 
 export async function trashNote(vault: Vault, note: Note): Promise<TrashedNote> {
+  forgetTrashedListing()
   const segments = notePathSegments(note.path)
   const source = await FileSystem.readAsStringAsync(note.uri)
   const { uri: parent, path } = await trashParent(vault, segments.slice(0, -1))
@@ -134,6 +136,8 @@ export async function trashNote(vault: Vault, note: Note): Promise<TrashedNote> 
     if (!removing) await discard(uri)
     const message = cause instanceof Error ? cause.message : String(cause)
     throw new Error(`Cannot move "${note.path}" to trash: ${message}`)
+  } finally {
+    forgetTrashedListing()
   }
   return { uri, path: `${path}/${destination.name}` }
 }
@@ -257,6 +261,7 @@ async function trashFolderName(parent: string, path: string, name: string): Prom
 }
 
 export async function trashFolder(vault: Vault, path: string): Promise<TrashedNote> {
+  forgetTrashedListing()
   const segments = folderPathSegments(path)
   const source = await resolveNoteDirectory(vault, segments, 'move this folder to trash')
   const { uri: parent, path: trashPath } = await trashParent(vault, segments.slice(0, -1))
@@ -276,6 +281,8 @@ export async function trashFolder(vault: Vault, path: string): Promise<TrashedNo
   } catch (cause) {
     if (!removing) await discard(created)
     throw new Error(`Cannot move "${source.path}" to trash: ${message(cause)}`)
+  } finally {
+    forgetTrashedListing()
   }
   return { uri: created, path: `${trashPath}/${destination}` }
 }
@@ -295,21 +302,45 @@ export function trashedOriginalPath(path: string): string {
   return segments.join('/')
 }
 
+function isTrashDirectory(name: string): boolean {
+  return name.toLowerCase() === TRASH_DIRECTORY
+}
+
+async function trashRoot(vault: Vault): Promise<ListedEntry | undefined> {
+  const roots = await listedEntries(vault.uri, vault.name, false, 'compile', isTrashDirectory)
+  return roots.find((entry) => entry.info.isDirectory)
+}
+
+// Opening the sheet again shows the listing the last walk produced instead of
+// reading the same trash folders again. Every trash mutation drops it, and a
+// walk that overlapped one describes the trash as it was before, so it may not
+// publish.
+let trashedListing: { vault: string; items: TrashedItem[] } | null = null
+let trashGeneration = 0
+
+function forgetTrashedListing() {
+  trashGeneration++
+  trashedListing = null
+}
+
+export function cachedTrashedItems(vault: Vault): TrashedItem[] | null {
+  return trashedListing?.vault === vault.uri ? trashedListing.items : null
+}
+
 export async function listTrashedItems(vault: Vault): Promise<TrashedItem[]> {
-  const roots = await listedEntries(
-    vault.uri,
-    vault.name,
-    false,
-    'full',
-    (name) => name.toLowerCase() === '.trash'
-  )
-  const root = roots.find((entry) => entry.info.isDirectory)
-  if (!root) return []
+  const generation = trashGeneration
+  const root = await trashRoot(vault)
+  if (!root) {
+    if (generation === trashGeneration) trashedListing = { vault: vault.uri, items: [] }
+    return []
+  }
 
   const found: TrashedItem[] = []
   const walk = async (parent: string, path: string, depth: number): Promise<void> => {
     if (depth > TRASH_LISTING_DEPTH || found.length >= TRASH_LISTING_LIMIT) return
-    const entries = await listedEntries(parent, path || '.trash', true, 'full')
+    // Provider metadata lists a whole folder in one call. Statting every entry
+    // instead keeps the bridge busy long enough to stall the sheet.
+    const entries = await listedEntries(parent, path || TRASH_DIRECTORY, true, 'compile')
     for (const entry of entries) {
       if (found.length >= TRASH_LISTING_LIMIT) break
       if (entry.name.startsWith('.')) continue
@@ -334,9 +365,22 @@ export async function listTrashedItems(vault: Vault): Promise<TrashedItem[]> {
     }
   }
   await walk(root.uri, '', 0)
-  return found.sort(
+  const items = found.sort(
     (a, b) => a.originalPath.localeCompare(b.originalPath) || a.path.localeCompare(b.path)
   )
+  if (generation === trashGeneration) trashedListing = { vault: vault.uri, items }
+  return items
+}
+
+export async function emptyTrash(vault: Vault): Promise<void> {
+  forgetTrashedListing()
+  try {
+    const root = await trashRoot(vault)
+    if (!root) return
+    await FileSystem.deleteAsync(root.uri, { idempotent: true })
+  } finally {
+    forgetTrashedListing()
+  }
 }
 
 export async function restoreNote(
@@ -344,6 +388,7 @@ export async function restoreNote(
   trashed: TrashedNote,
   originalPath: string
 ): Promise<Note> {
+  forgetTrashedListing()
   const segments = notePathSegments(originalPath)
   const filename = segments.at(-1) ?? ''
   const parent = await resolveNoteDirectory(
@@ -370,6 +415,7 @@ export async function restoreNote(
     throw new Error(`Cannot restore "${originalPath}": ${message(cause)}`)
   }
   await discard(trashed.uri)
+  forgetTrashedListing()
   return {
     path: originalPath,
     uri,
@@ -384,6 +430,7 @@ export async function restoreFolder(
   trashed: TrashedNote,
   originalPath: string
 ): Promise<void> {
+  forgetTrashedListing()
   const segments = folderPathSegments(originalPath)
   const name = segments.at(-1) ?? ''
   const parent = await resolveNoteDirectory(
@@ -410,4 +457,5 @@ export async function restoreFolder(
     throw new Error(`Cannot restore "${originalPath}": ${message(cause)}`)
   }
   await discard(trashed.uri)
+  forgetTrashedListing()
 }

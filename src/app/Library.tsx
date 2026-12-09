@@ -931,6 +931,12 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     },
     [index, stopIndex]
   )
+  // An undone trash move needs the copy that emptying removed, so the notice
+  // goes away with the trash.
+  const emptiedTrash = useCallback(() => {
+    setTrashUndo(null)
+    setTrashNotice(null)
+  }, [])
   const settleBack = useCallback(
     (exit: boolean, drain = true) => {
       if (!backGate.begin(exit)) return
@@ -1692,6 +1698,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           quickTarget={quickTarget}
           picking={picking}
           onRestoreTrashed={restoreTrashed}
+          onEmptiedTrash={emptiedTrash}
           onChangeFolder={() => {
             closeSettings()
             // The picker and the vault setup have to be visible, and neither

@@ -215,13 +215,27 @@ const makeDirectoryAsync = mock(async (uri: string) => {
   if (!directories.has(uri)) directories.set(uri, [])
 })
 
+let listingGateUri: string | null = null
+let listingGateReached = false
+let releaseListingGate = () => {}
+const listingGate = new Promise<void>((resolve) => {
+  releaseListingGate = resolve
+})
 const listVaultEntries = mock(async (uri: string) => {
   if (!bulkMetadata) return null
   if (bulkMetadataError) throw bulkMetadataError
   if (unreadable.has(uri)) throw new Error('Directory access denied')
   const children = directories.get(uri)
   if (!children) throw new Error('No such directory')
-  return children.map((child) => {
+  // A provider answers with the folder as it was when the read arrived, which
+  // is how a listing can overlap a mutation.
+  const snapshot = [...children]
+  if (listingGateUri === uri) {
+    listingGateUri = null
+    listingGateReached = true
+    await listingGate
+  }
+  return snapshot.map((child) => {
     const file = files.get(child)
     return {
       uri: child,
@@ -374,6 +388,8 @@ const {
   trashFolder,
   restoreNote,
   listTrashedItems,
+  cachedTrashedItems,
+  emptyTrash,
   trashedOriginalPath,
   restoreFolder,
   moveFolderToFolder,
@@ -393,6 +409,8 @@ beforeEach(() => {
   bulkMetadata = false
   bulkUnknownSizes = false
   bulkMetadataError = undefined
+  listingGateUri = null
+  listingGateReached = false
   files.clear()
   directories.clear()
   directories.set(root, [])
@@ -1403,6 +1421,74 @@ test('trash listing finds trashed notes and folders with their original paths', 
       directory: true,
     },
   ])
+})
+test('trash listing reads each folder once instead of statting every entry', async () => {
+  const trash = addDirectory('.trash')
+  const notes = addDirectory('.trash/notes', trash)
+  addFile('.trash/one.typ', '#title[One]\n', trash)
+  addFile('.trash/notes/two.typ', '#title[Two]\n', notes)
+  addDirectory('.trash/notes/images', notes)
+  bulkMetadata = true
+  detailedMetadataReads = 0
+  directoryStatReads = 0
+  sizeMetadataReads = 0
+
+  expect(await listTrashedItems(vault)).toHaveLength(2)
+
+  expect(detailedMetadataReads).toBe(0)
+  expect(directoryStatReads).toBe(0)
+  expect(sizeMetadataReads).toBe(0)
+})
+
+test('a trash listing is reused until the trash changes', async () => {
+  const trash = addDirectory('.trash')
+  addFile('.trash/note.typ', '#title[Note]\n', trash)
+
+  const listed = await listTrashedItems(vault)
+  expect(cachedTrashedItems(vault)).toEqual(listed)
+  expect(cachedTrashedItems({ ...vault, uri: uriFor('other') })).toBeNull()
+
+  const uri = addFile('next.typ', '#title[Next]\n')
+  await trashNote(vault, noteFor(uri))
+  expect(cachedTrashedItems(vault)).toBeNull()
+})
+
+test('a trash mutation during a listing cannot republish the old listing', async () => {
+  const trash = addDirectory('.trash')
+  addFile('.trash/note.typ', '#title[Note]\n', trash)
+  const uri = addFile('next.typ', '#title[Next]\n')
+  bulkMetadata = true
+  await listTrashedItems(vault)
+
+  // The provider answers the walk with the trash as it was when the read
+  // arrived, and the mutation lands before the walk returns.
+  listingGateUri = uriFor('.trash')
+  const pending = listTrashedItems(vault)
+  for (let wait = 0; wait < 50 && !listingGateReached; wait++)
+    await new Promise((resolve) => setTimeout(resolve, 1))
+  expect(listingGateReached).toBe(true)
+  await trashNote(vault, noteFor(uri))
+  releaseListingGate()
+
+  expect(await pending).toHaveLength(1)
+  expect(cachedTrashedItems(vault)).toBeNull()
+  expect(await listTrashedItems(vault)).toHaveLength(2)
+})
+
+test('emptying the trash removes every trashed item and the trash folder', async () => {
+  const trash = addDirectory('.trash')
+  const notes = addDirectory('.trash/notes', trash)
+  addFile('.trash/notes/one.typ', '#title[One]\n', notes)
+  const folder = addDirectory('.trash/projects.2025-01-02T03-04-05-678Z', trash)
+  addFile(`.trash/projects.2025-01-02T03-04-05-678Z/two.typ`, '#title[Two]\n', folder)
+  expect(await listTrashedItems(vault)).toHaveLength(2)
+
+  await emptyTrash(vault)
+
+  expect(directories.has(trash)).toBe(false)
+  expect([...files.keys()].filter((uri) => uri.includes('.trash'))).toEqual([])
+  expect(await listTrashedItems(vault)).toEqual([])
+  expect(cachedTrashedItems(vault)).toEqual([])
 })
 
 test('restoring a note rejects an existing destination name case-insensitively', async () => {
