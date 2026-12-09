@@ -33,7 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon, type IconName } from '../icons'
 import { useTheme } from '../theme'
 import { spring, timing } from './motion'
-import { keyboardBehavior, SWIPE_SPRING } from './shared'
+import { DOCK_INSET, keyboardBehavior, SWIPE_SPRING } from './shared'
 import { useStyles } from './styles'
 
 const SHEET_SPRING = { damping: 34, mass: 0.8, overshootClamping: true, stiffness: 340 }
@@ -44,14 +44,12 @@ const SHEET_CLOSE_DURATION = 350
 const SHEET_REVEAL_TRAVEL = 160
 const SCREEN_SPRING = { damping: 34, mass: 0.82, overshootClamping: true, stiffness: 320 }
 
-const SCREEN_EDGE_WIDTH = 40
-
 const backEdgeStyle = {
   position: 'absolute' as const,
   top: 0,
   bottom: 0,
   left: 0,
-  width: SCREEN_EDGE_WIDTH,
+  width: DOCK_INSET,
   zIndex: 10,
 }
 

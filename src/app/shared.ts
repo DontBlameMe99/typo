@@ -73,6 +73,9 @@ export const LIBRARY_LIST_TOP = 16
 export const LIBRARY_PARENT_HEIGHT = 44
 // The settings button's frame, which the icon's swap also fills.
 export const MARK_SIZE = 60
+// The dock's side padding. A screen's edge-swipe strip is this wide, so the
+// first button in the dock keeps its whole hit area.
+export const DOCK_INSET = 16
 
 export const keyboardBehavior = 'padding'
 
