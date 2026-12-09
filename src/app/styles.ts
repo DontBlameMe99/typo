@@ -3,7 +3,7 @@ import { StyleSheet } from 'react-native'
 import { CARD_HEIGHT, CHIP_HEIGHT, ROW_GAP } from '../library-rows'
 import type { ThemeColors } from '../theme'
 import { useTheme } from '../theme'
-import { LIBRARY_LIST_TOP, LIBRARY_PARENT_HEIGHT, MARK_SIZE } from './shared'
+import { DOCK_INSET, LIBRARY_LIST_TOP, LIBRARY_PARENT_HEIGHT, MARK_SIZE } from './shared'
 
 const NOTE_DOCK_TOP = 12
 // Close controls match the library settings button so navigation never changes size.
@@ -890,7 +890,7 @@ function makeStyles(colors: ThemeColors) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      paddingHorizontal: 16,
+      paddingHorizontal: DOCK_INSET,
       paddingTop: NOTE_DOCK_TOP,
       paddingBottom: 28,
     },
