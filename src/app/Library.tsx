@@ -106,6 +106,12 @@ const folderOut = SlideOutRight.duration(147).reduceMotion(ReduceMotion.System)
 
 const SEARCH_MODE: SearchMode = 'all'
 
+// Post-reveal work arrives in three steps, each after this much time with the
+// library untouched. A step starts WebViews, so it is long enough to notice if
+// it lands between a tap and the screen that tap opens.
+const WARM_STEP_DELAY = 1500
+const WARM_STEPS = 3
+
 // These are local reads, so the first library render can start with the rows,
 // favorites, and theme already in hand. That removes the empty commit and the
 // second pass the launch path used to need.
@@ -212,9 +218,11 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const pendingRefresh = useRef<Vault | null>(null)
   const scanDuration = useRef(0)
   const lastScanEnd = useRef(0)
+  const writtenIndex = useRef<{ vault: string; notes: Note[]; folders: string[] } | null>(null)
   const vaultRef = useRef<Vault | null>(launch.vault)
   const busy = useRef(false)
   const modalWasOpen = useRef(false)
+  const vaultWasOpen = useRef(false)
   const foreground = useRef(AppState.currentState === 'active')
   busy.current = picking
   // Nothing that needs a WebView or the compiler is mounted until the library
@@ -222,8 +230,12 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   // first frame out by hundreds of milliseconds.
   //
   // The same work would still land in the first frames after the reveal, when
-  // the user is looking at the list, so it also waits for a moment of idle.
-  const [warm, setWarm] = useState(false)
+  // the user is looking at the list, so it waits for a moment when the library
+  // is untouched, and arrives in steps: what a note needs, then search, then the
+  // launch scan. One turn that starts all of it blocks a tap for half a second,
+  // which makes the screen that tap opens feel slow.
+  const [warm, setWarm] = useState(0)
+  const [revealed, setRevealed] = useState(false)
   const initialScan = useRef<{ vault: Vault; quiet: boolean } | null>(
     cachedRows && launch.vault ? { vault: launch.vault, quiet: true } : null
   )
@@ -425,27 +437,38 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   // that first mounts the list.
   useEffect(() => {
     if (!startupReady) return
-    let warmTimer: ReturnType<typeof setTimeout> | undefined
     const cancel = afterPaint(() => {
       markStartup('paint')
       markStartup('visible')
       reportStartup()
       onReady()
-      warmTimer = setTimeout(() => setWarm(true), 1500)
+      setRevealed(true)
     })
-    return () => {
-      cancel()
-      if (warmTimer) clearTimeout(warmTimer)
-    }
+    return cancel
   }, [startupReady, onReady])
 
+  // Warm-up starts WebViews and reads the vault, so it arrives in steps and
+  // only while the library is untouched. A screen that opens in the middle
+  // waits for the step that is already running, never for the whole warm-up.
+  const idle = !selected && !creating && !moving && !settingsOpen && !sortOpen && !query
   useEffect(() => {
-    if (query) setWarm(true)
-  }, [query])
+    if (!revealed || !idle || warm >= WARM_STEPS) return
+    const timer = setTimeout(() => setWarm((step) => step + 1), WARM_STEP_DELAY)
+    return () => clearTimeout(timer)
+  }, [idle, revealed, warm])
 
+  // Search and a note jump the queue: the user asked for them.
   useEffect(() => {
-    if (selected || prepared) setWarm(true)
+    if (query) setWarm((step) => Math.max(step, 2))
+  }, [query])
+  useEffect(() => {
+    if (selected || prepared) setWarm((step) => Math.max(step, 1))
   }, [selected, prepared])
+
+  // Step 1 warms what a note needs, step 2 adds search, step 3 rescans the vault.
+  const noteWarm = warm >= 1
+  const searchWarm = warm >= 2
+  const scanWarm = warm >= WARM_STEPS
 
   // A cache without rows proves nothing about the vault, so wait for the scan
   // before revealing. Everything else was ready before the first render.
@@ -463,12 +486,12 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   }, [index, launch.vault, cachedRows])
 
   useEffect(() => {
-    if (!warm) return
+    if (!scanWarm) return
     const pending = initialScan.current
     if (!pending) return
     initialScan.current = null
     void index(pending.vault, { quiet: pending.quiet })
-  }, [warm, index])
+  }, [scanWarm, index])
 
   useEffect(() => {
     foreground.current = AppState.currentState === 'active'
@@ -505,9 +528,9 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     const run = async () => {
       if (cancelled) return
       const wait = Math.max(15_000, scanDuration.current * 2)
-      const idle = performance.now() - lastScanEnd.current
-      if (idle < wait) {
-        timer = setTimeout(run, wait - idle)
+      const sinceLast = performance.now() - lastScanEnd.current
+      if (sinceLast < wait) {
+        timer = setTimeout(run, wait - sinceLast)
         return
       }
       await quietScan()
@@ -522,9 +545,14 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   }, [quietScan])
 
   useEffect(() => {
-    const open = !!selected || creating || !!moving || settingsOpen
-    if (modalWasOpen.current && !open) void quietScan()
-    modalWasOpen.current = open
+    // Only a screen that can change the vault is worth a scan when it closes.
+    // Settings cannot, and a scan of a large vault would run behind the library
+    // the user just came back to. Every screen still counts as open for the
+    // drop below, so a failing scan cannot yank the vault from under it.
+    const vaultOpen = !!selected || creating || !!moving
+    if (vaultWasOpen.current && !vaultOpen) void quietScan()
+    vaultWasOpen.current = vaultOpen
+    modalWasOpen.current = vaultOpen || settingsOpen
   }, [selected, creating, moving, settingsOpen, quietScan])
 
   async function chooseVault() {
@@ -1220,7 +1248,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const { workspace } = usePdfWorkspace({
     vault,
     notes,
-    enabled: warm && !scanning && !picking,
+    enabled: noteWarm && !scanning && !picking,
     compiler,
   })
 
@@ -1229,17 +1257,17 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       setTemplateCache(null)
       return
     }
-    if (!warm) return
+    if (!noteWarm) return
     void webRuntime('editor').catch(() => {})
-  }, [vault, warm])
+  }, [vault, noteWarm])
 
   useEffect(() => {
-    if (!vault || !warm || scanning) return
+    if (!vault || !noteWarm || scanning) return
     const timer = setTimeout(() => {
       void webRuntime('pdf').catch(() => {})
     }, 1000)
     return () => clearTimeout(timer)
-  }, [vault, warm, scanning])
+  }, [vault, noteWarm, scanning])
 
   const detail = selected ?? prepared
   detailNoteUri.current = detail?.note.uri ?? ''
@@ -1278,12 +1306,21 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   useEffect(() => {
     // The index is only a launch cache, so keep the editor's autosaves from
     // serializing the whole library behind a note. Write once it is covered.
-    if (!vault || scanning || picking || !libraryVisible || !warm) return
+    if (!vault || scanning || picking || !libraryVisible || !noteWarm) return
+    // A screen that closes over the library re-arms this without the library
+    // having changed, and the whole index is megabytes on a large vault.
+    const written = writtenIndex.current
+    if (written?.vault === vault.uri && written.notes === notes && written.folders === folders)
+      return
     const timer = setTimeout(() => {
-      void storeVaultIndex(vault, { notes, folders }).catch(() => {})
+      void storeVaultIndex(vault, { notes, folders })
+        .then(() => {
+          writtenIndex.current = { vault: vault.uri, notes, folders }
+        })
+        .catch(() => {})
     }, 300)
     return () => clearTimeout(timer)
-  }, [vault, notes, folders, scanning, picking, libraryVisible, warm])
+  }, [vault, notes, folders, scanning, picking, libraryVisible, noteWarm])
   const closeSettings = () => {
     settleBack(false, false)
     openingScreen.current = null
@@ -1555,7 +1592,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         ) : null}
         {setup && <VaultSetup progress={setup} done={setupDone} onDone={finishSetup} />}
       </View>
-      {warm && vault && (
+      {searchWarm && vault && (
         <MemoNoteSearch
           key={`search:${vault.uri}`}
           notes={notes}
@@ -1566,8 +1603,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           onPending={setSearchPending}
         />
       )}
-      {warm && workspace && <MemoCompilerHost key={vault?.uri} ref={compiler} />}
-      {warm && vault && workspace && (
+      {noteWarm && workspace && <MemoCompilerHost key={vault?.uri} ref={compiler} />}
+      {noteWarm && vault && workspace && (
         <MemoNoteDetail
           key={`detail:${vault.uri}`}
           workspace={workspace}
