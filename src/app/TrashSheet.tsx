@@ -49,7 +49,10 @@ export function TrashSheet({
       if (!alive.current) return
       setItems((current) => (current && sameItems(current, next) ? current : next))
     } catch (cause) {
-      if (alive.current) setError(errorText(cause))
+      if (!alive.current) return
+      setError(errorText(cause))
+      // The read is over, so the sheet cannot keep saying it is still looking.
+      setItems((current) => current ?? [])
     }
   }, [alive, vault])
   useEffect(() => {
