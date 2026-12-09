@@ -473,6 +473,17 @@ function makeStyles(colors: ThemeColors) {
       letterSpacing: -0.4,
       color: colors.ink,
     },
+    sheetAction: {
+      height: 44,
+      justifyContent: 'center',
+      paddingHorizontal: 10,
+      borderRadius: 12,
+    },
+    sheetActionText: {
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 15,
+      color: colors.coral,
+    },
     sheetRow: {
       minHeight: 56,
       flexDirection: 'row',

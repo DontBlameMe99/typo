@@ -374,6 +374,8 @@ const {
   trashFolder,
   restoreNote,
   listTrashedItems,
+  cachedTrashedItems,
+  emptyTrash,
   trashedOriginalPath,
   restoreFolder,
   moveFolderToFolder,
@@ -1403,6 +1405,52 @@ test('trash listing finds trashed notes and folders with their original paths', 
       directory: true,
     },
   ])
+})
+test('trash listing reads each folder once instead of statting every entry', async () => {
+  const trash = addDirectory('.trash')
+  const notes = addDirectory('.trash/notes', trash)
+  addFile('.trash/one.typ', '#title[One]\n', trash)
+  addFile('.trash/notes/two.typ', '#title[Two]\n', notes)
+  addDirectory('.trash/notes/images', notes)
+  bulkMetadata = true
+  detailedMetadataReads = 0
+  directoryStatReads = 0
+  sizeMetadataReads = 0
+
+  expect(await listTrashedItems(vault)).toHaveLength(2)
+
+  expect(detailedMetadataReads).toBe(0)
+  expect(directoryStatReads).toBe(0)
+  expect(sizeMetadataReads).toBe(0)
+})
+
+test('a trash listing is reused until the trash changes', async () => {
+  const trash = addDirectory('.trash')
+  addFile('.trash/note.typ', '#title[Note]\n', trash)
+
+  const listed = await listTrashedItems(vault)
+  expect(cachedTrashedItems(vault)).toEqual(listed)
+  expect(cachedTrashedItems({ ...vault, uri: uriFor('other') })).toBeNull()
+
+  const uri = addFile('next.typ', '#title[Next]\n')
+  await trashNote(vault, noteFor(uri))
+  expect(cachedTrashedItems(vault)).toBeNull()
+})
+
+test('emptying the trash removes every trashed item and the trash folder', async () => {
+  const trash = addDirectory('.trash')
+  const notes = addDirectory('.trash/notes', trash)
+  addFile('.trash/notes/one.typ', '#title[One]\n', notes)
+  const folder = addDirectory('.trash/projects.2025-01-02T03-04-05-678Z', trash)
+  addFile(`.trash/projects.2025-01-02T03-04-05-678Z/two.typ`, '#title[Two]\n', folder)
+  expect(await listTrashedItems(vault)).toHaveLength(2)
+
+  await emptyTrash(vault)
+
+  expect(directories.has(trash)).toBe(false)
+  expect([...files.keys()].filter((uri) => uri.includes('.trash'))).toEqual([])
+  expect(await listTrashedItems(vault)).toEqual([])
+  expect(cachedTrashedItems(vault)).toEqual([])
 })
 
 test('restoring a note rejects an existing destination name case-insensitively', async () => {

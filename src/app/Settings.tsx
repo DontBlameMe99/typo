@@ -55,6 +55,7 @@ export function Settings({
   onSaveQuickTarget,
   onClearQuickTarget,
   onRestoreTrashed,
+  onEmptiedTrash,
   onClose,
 }: {
   vault: Vault
@@ -66,6 +67,7 @@ export function Settings({
   onSaveQuickTarget: (target: QuickAppendTarget) => void
   onClearQuickTarget: () => void
   onRestoreTrashed: (item: TrashedItem) => Promise<void>
+  onEmptiedTrash: () => void
   onClose: () => void
 }) {
   const s = useStyles()
@@ -316,6 +318,7 @@ export function Settings({
         <TrashSheet
           vault={vault}
           onRestore={onRestoreTrashed}
+          onEmptied={onEmptiedTrash}
           onClose={() => setTrashOpen(false)}
         />
       )}

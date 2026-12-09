@@ -1,28 +1,43 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Pressable, ScrollView, Text, View } from 'react-native'
+import { Alert, Pressable, ScrollView, Text, View } from 'react-native'
+import Reanimated, { Easing, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { ErrorBanner } from '../ErrorBanner'
 import { Icon } from '../icons'
 import { SearchBox } from '../SearchBox'
 import { useTheme } from '../theme'
 import type { Vault } from '../types'
-import { listTrashedItems, type TrashedItem } from '../vault-trash'
+import { cachedTrashedItems, emptyTrash, listTrashedItems, type TrashedItem } from '../vault-trash'
+import { timing } from './motion'
 import { errorText, useAlive } from './shared'
 import { useStyles } from './styles'
 import { BottomSheet } from './ui'
 
+// Rows rise into place instead of appearing between frames, so a listing that
+// arrives after the sheet opened still reads as part of the same motion.
+const ROWS_IN = { duration: 340, easing: Easing.bezier(0.22, 1, 0.36, 1) }
+
+function sameItems(a: readonly TrashedItem[], b: readonly TrashedItem[]): boolean {
+  return (
+    a.length === b.length &&
+    a.every((item, at) => item.path === b[at].path && item.directory === b[at].directory)
+  )
+}
+
 export function TrashSheet({
   vault,
   onRestore,
+  onEmptied,
   onClose,
 }: {
   vault: Vault
   onRestore: (item: TrashedItem) => Promise<void>
+  onEmptied: () => void
   onClose: () => void
 }) {
   const s = useStyles()
   const { colors } = useTheme()
-  const [items, setItems] = useState<TrashedItem[]>([])
-  const [loading, setLoading] = useState(true)
+  // A listing from an earlier visit paints in the same frame the sheet opens.
+  const [items, setItems] = useState<TrashedItem[] | null>(() => cachedTrashedItems(vault))
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -31,11 +46,10 @@ export function TrashSheet({
   const reload = useCallback(async () => {
     try {
       const next = await listTrashedItems(vault)
-      if (alive.current) setItems(next)
+      if (!alive.current) return
+      setItems((current) => (current && sameItems(current, next) ? current : next))
     } catch (cause) {
       if (alive.current) setError(errorText(cause))
-    } finally {
-      if (alive.current) setLoading(false)
     }
   }, [alive, vault])
   useEffect(() => {
@@ -44,11 +58,21 @@ export function TrashSheet({
 
   const visible = useMemo(() => {
     const needle = query.trim().toLocaleLowerCase()
-    if (!needle) return items
-    return items.filter((item) =>
+    if (!needle) return items ?? []
+    return (items ?? []).filter((item) =>
       `${item.name} ${item.originalPath}`.toLocaleLowerCase().includes(needle)
     )
   }, [items, query])
+
+  const rowsShown = visible.length > 0
+  const reveal = useSharedValue(0)
+  useEffect(() => {
+    reveal.value = rowsShown ? timing(1, ROWS_IN) : 0
+  }, [reveal, rowsShown])
+  const rowsMotion = useAnimatedStyle(() => ({
+    opacity: reveal.value,
+    transform: [{ translateY: (1 - reveal.value) * 18 }],
+  }))
 
   const restore = async (item: TrashedItem) => {
     if (busy) return
@@ -64,14 +88,53 @@ export function TrashSheet({
     }
   }
 
+  const empty = async () => {
+    setBusy(true)
+    setError(null)
+    try {
+      await emptyTrash(vault)
+      onEmptied()
+      setQuery('')
+      await reload()
+    } catch (cause) {
+      setError(errorText(cause))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  const confirmEmpty = () => {
+    Alert.alert('Empty the trash?', 'Everything in the trash is deleted for good.', [
+      { text: 'Cancel', style: 'cancel' },
+      { text: 'Empty trash', style: 'destructive', onPress: () => void empty() },
+    ])
+  }
+
   return (
-    <BottomSheet title="Trash" onClose={onClose} busy={busy}>
+    <BottomSheet
+      title="Trash"
+      onClose={onClose}
+      busy={busy}
+      trailing={
+        items && items.length > 0 ? (
+          <Pressable
+            accessibilityRole="button"
+            accessibilityLabel="Empty the trash"
+            disabled={busy}
+            onPress={confirmEmpty}
+            style={({ pressed }) => [s.sheetAction, pressed && s.pressed, busy && s.disabled]}
+          >
+            <Text style={s.sheetActionText}>Empty</Text>
+          </Pressable>
+        ) : undefined
+      }
+    >
       {error ? (
         <View style={s.sheetError}>
           <ErrorBanner message={error} onDismiss={() => setError(null)} />
         </View>
       ) : null}
-      {items.length > 1 || query.length > 0 ? (
+      {items && (items.length > 1 || query.length > 0) ? (
         <SearchBox
           label="Search trash"
           placeholder="Search trash"
@@ -84,38 +147,40 @@ export function TrashSheet({
         contentContainerStyle={s.settingsBody}
         keyboardShouldPersistTaps="handled"
       >
-        {loading ? <Text style={s.moveEmpty}>Looking through the trash…</Text> : null}
-        {!loading && items.length === 0 ? (
-          <Text style={s.moveEmpty}>The trash is empty.</Text>
-        ) : null}
-        {!loading && items.length > 0 && visible.length === 0 ? (
+        {!items && !error ? <Text style={s.moveEmpty}>Looking through the trash…</Text> : null}
+        {items && items.length === 0 ? <Text style={s.moveEmpty}>The trash is empty.</Text> : null}
+        {items && items.length > 0 && visible.length === 0 ? (
           <Text style={s.moveEmpty}>Nothing matches that search.</Text>
         ) : null}
-        {visible.map((item) => (
-          <Pressable
-            key={item.path}
-            accessibilityRole="button"
-            accessibilityLabel={`Restore ${item.name} to ${item.originalPath}`}
-            disabled={busy}
-            onPress={() => void restore(item)}
-            style={({ pressed }) => [s.sheetRow, pressed && s.pressed, busy && s.disabled]}
-          >
-            <View style={s.moveRowIcon}>
-              <Icon name={item.directory ? 'folder' : 'file'} size={20} color={colors.accent} />
-            </View>
-            <View style={s.sheetRowText}>
-              <Text numberOfLines={1} style={s.sheetRowTitle}>
-                {item.name}
-              </Text>
-              <Text numberOfLines={1} style={s.sheetRowPath}>
-                {item.originalPath}
-              </Text>
-            </View>
-            <View style={s.iconButton}>
-              <Icon name="restore" size={20} color={colors.accent} />
-            </View>
-          </Pressable>
-        ))}
+        {visible.length > 0 ? (
+          <Reanimated.View style={rowsMotion}>
+            {visible.map((item) => (
+              <Pressable
+                key={item.path}
+                accessibilityRole="button"
+                accessibilityLabel={`Restore ${item.name} to ${item.originalPath}`}
+                disabled={busy}
+                onPress={() => void restore(item)}
+                style={({ pressed }) => [s.sheetRow, pressed && s.pressed, busy && s.disabled]}
+              >
+                <View style={s.moveRowIcon}>
+                  <Icon name={item.directory ? 'folder' : 'file'} size={20} color={colors.accent} />
+                </View>
+                <View style={s.sheetRowText}>
+                  <Text numberOfLines={1} style={s.sheetRowTitle}>
+                    {item.name}
+                  </Text>
+                  <Text numberOfLines={1} style={s.sheetRowPath}>
+                    {item.originalPath}
+                  </Text>
+                </View>
+                <View style={s.iconButton}>
+                  <Icon name="restore" size={20} color={colors.accent} />
+                </View>
+              </Pressable>
+            ))}
+          </Reanimated.View>
+        ) : null}
       </ScrollView>
     </BottomSheet>
   )
