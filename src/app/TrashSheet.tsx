@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Alert, Pressable, ScrollView, Text, View } from 'react-native'
+import { Pressable, ScrollView, Text, View } from 'react-native'
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { ErrorBanner } from '../ErrorBanner'
 import { Icon } from '../icons'
@@ -10,7 +10,7 @@ import { cachedTrashedItems, emptyTrash, listTrashedItems, type TrashedItem } fr
 import { timing } from './motion'
 import { errorText, useAlive } from './shared'
 import { useStyles } from './styles'
-import { BottomSheet } from './ui'
+import { BottomSheet, ConfirmDialog } from './ui'
 
 // Rows rise into place instead of appearing between frames, so a listing that
 // arrives after the sheet opened still reads as part of the same motion.
@@ -40,6 +40,7 @@ export function TrashSheet({
   const [items, setItems] = useState<TrashedItem[] | null>(() => cachedTrashedItems(vault))
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
+  const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const alive = useAlive()
 
@@ -96,6 +97,9 @@ export function TrashSheet({
     setError(null)
     try {
       await emptyTrash(vault)
+      // The delete succeeded, so the rows cannot come back even if the read
+      // that follows fails.
+      setItems([])
       onEmptied()
       setQuery('')
       await reload()
@@ -106,85 +110,98 @@ export function TrashSheet({
     }
   }
 
-  const confirmEmpty = () => {
-    Alert.alert('Empty the trash?', 'Everything in the trash is deleted for good.', [
-      { text: 'Cancel', style: 'cancel' },
-      { text: 'Empty trash', style: 'destructive', onPress: () => void empty() },
-    ])
-  }
-
   return (
-    <BottomSheet
-      title="Trash"
-      onClose={onClose}
-      busy={busy}
-      trailing={
-        items && items.length > 0 ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Empty the trash"
-            disabled={busy}
-            onPress={confirmEmpty}
-            style={({ pressed }) => [s.sheetAction, pressed && s.pressed, busy && s.disabled]}
-          >
-            <Text style={s.sheetActionText}>Empty</Text>
-          </Pressable>
-        ) : undefined
-      }
-    >
-      {error ? (
-        <View style={s.sheetError}>
-          <ErrorBanner message={error} onDismiss={() => setError(null)} />
-        </View>
-      ) : null}
-      {items && (items.length > 1 || query.length > 0) ? (
-        <SearchBox
-          label="Search trash"
-          placeholder="Search trash"
-          value={query}
-          onChangeText={setQuery}
-        />
-      ) : null}
-      <ScrollView
-        style={s.moveScroll}
-        contentContainerStyle={s.settingsBody}
-        keyboardShouldPersistTaps="handled"
+    <>
+      <BottomSheet
+        title="Trash"
+        onClose={onClose}
+        busy={busy}
+        trailing={
+          items && items.length > 0 ? (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Empty the trash"
+              disabled={busy}
+              onPress={() => setConfirming(true)}
+              style={({ pressed }) => [s.sheetAction, pressed && s.pressed, busy && s.disabled]}
+            >
+              <Text style={s.sheetActionText}>Empty</Text>
+            </Pressable>
+          ) : undefined
+        }
       >
-        {!items && !error ? <Text style={s.moveEmpty}>Looking through the trash…</Text> : null}
-        {items && items.length === 0 ? <Text style={s.moveEmpty}>The trash is empty.</Text> : null}
-        {items && items.length > 0 && visible.length === 0 ? (
-          <Text style={s.moveEmpty}>Nothing matches that search.</Text>
+        {error ? (
+          <View style={s.sheetError}>
+            <ErrorBanner message={error} onDismiss={() => setError(null)} />
+          </View>
         ) : null}
-        {visible.length > 0 ? (
-          <Reanimated.View style={rowsMotion}>
-            {visible.map((item) => (
-              <Pressable
-                key={item.path}
-                accessibilityRole="button"
-                accessibilityLabel={`Restore ${item.name} to ${item.originalPath}`}
-                disabled={busy}
-                onPress={() => void restore(item)}
-                style={({ pressed }) => [s.sheetRow, pressed && s.pressed, busy && s.disabled]}
-              >
-                <View style={s.moveRowIcon}>
-                  <Icon name={item.directory ? 'folder' : 'file'} size={20} color={colors.accent} />
-                </View>
-                <View style={s.sheetRowText}>
-                  <Text numberOfLines={1} style={s.sheetRowTitle}>
-                    {item.name}
-                  </Text>
-                  <Text numberOfLines={1} style={s.sheetRowPath}>
-                    {item.originalPath}
-                  </Text>
-                </View>
-                <View style={s.iconButton}>
-                  <Icon name="restore" size={20} color={colors.accent} />
-                </View>
-              </Pressable>
-            ))}
-          </Reanimated.View>
+        {items && (items.length > 1 || query.length > 0) ? (
+          <SearchBox
+            label="Search trash"
+            placeholder="Search trash"
+            value={query}
+            onChangeText={setQuery}
+          />
         ) : null}
-      </ScrollView>
-    </BottomSheet>
+        <ScrollView
+          style={s.moveScroll}
+          contentContainerStyle={s.settingsBody}
+          keyboardShouldPersistTaps="handled"
+        >
+          {!items && !error ? <Text style={s.moveEmpty}>Looking through the trash…</Text> : null}
+          {items && items.length === 0 ? (
+            <Text style={s.moveEmpty}>The trash is empty.</Text>
+          ) : null}
+          {items && items.length > 0 && visible.length === 0 ? (
+            <Text style={s.moveEmpty}>Nothing matches that search.</Text>
+          ) : null}
+          {visible.length > 0 ? (
+            <Reanimated.View style={rowsMotion}>
+              {visible.map((item) => (
+                <Pressable
+                  key={item.path}
+                  accessibilityRole="button"
+                  accessibilityLabel={`Restore ${item.name} to ${item.originalPath}`}
+                  disabled={busy}
+                  onPress={() => void restore(item)}
+                  style={({ pressed }) => [s.sheetRow, pressed && s.pressed, busy && s.disabled]}
+                >
+                  <View style={s.moveRowIcon}>
+                    <Icon
+                      name={item.directory ? 'folder' : 'file'}
+                      size={20}
+                      color={colors.accent}
+                    />
+                  </View>
+                  <View style={s.sheetRowText}>
+                    <Text numberOfLines={1} style={s.sheetRowTitle}>
+                      {item.name}
+                    </Text>
+                    <Text numberOfLines={1} style={s.sheetRowPath}>
+                      {item.originalPath}
+                    </Text>
+                  </View>
+                  <View style={s.iconButton}>
+                    <Icon name="restore" size={20} color={colors.accent} />
+                  </View>
+                </Pressable>
+              ))}
+            </Reanimated.View>
+          ) : null}
+        </ScrollView>
+      </BottomSheet>
+      <ConfirmDialog
+        visible={confirming}
+        title="Empty the trash?"
+        message="Everything in the trash is deleted for good."
+        confirmLabel="Empty trash"
+        cancelLabel="Cancel"
+        onCancel={() => setConfirming(false)}
+        onConfirm={() => {
+          setConfirming(false)
+          void empty()
+        }}
+      />
+    </>
   )
 }
