@@ -282,20 +282,20 @@
       "updatedAt": "2026-11-29T14:24:49.127Z"
     },
     "pdf/20-pages/open": {
-      "sha": "5350df8280f923395e25e94fd499b514fc740add",
+      "sha": "b0049566cc77edc1ee26461b2940f8e689112c85",
       "method": 2,
-      "medianMs": 8.767823000000135,
-      "worstMedianMs": 9.508554000000004,
+      "medianMs": 12.974490999999944,
+      "worstMedianMs": 14.313029999999344,
       "budgetMs": 100,
-      "updatedAt": "2026-12-04T18:20:17.095Z"
+      "updatedAt": "2026-12-09T05:06:18.636Z"
     },
     "pdf/20-pages/page": {
-      "sha": "410722582532872a78a4fea562785a0cb16e3175",
+      "sha": "b0049566cc77edc1ee26461b2940f8e689112c85",
       "method": 2,
-      "medianMs": 3.456336999999621,
-      "worstMedianMs": 3.7322209999992992,
+      "medianMs": 2.282239000000118,
+      "worstMedianMs": 2.616903999999522,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-05T17:25:03.938Z"
+      "updatedAt": "2026-12-09T05:06:18.636Z"
     },
     "library/1000/first-previews": {
       "sha": "c30fbc881b8bc1c9107282617485e246b34a8383",
@@ -322,12 +322,12 @@
       "updatedAt": "2026-12-05T18:21:03.998Z"
     },
     "editor/20000-ranges/map": {
-      "sha": "0b19e6a6fd2c49f2a9f5bda66b643512c81614b8",
+      "sha": "b0049566cc77edc1ee26461b2940f8e689112c85",
       "method": 2,
-      "medianMs": 1.2763780000000224,
-      "worstMedianMs": 1.3993210000001,
+      "medianMs": 1.05962999999997,
+      "worstMedianMs": 1.4244539999999688,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-04T07:52:00.431Z"
+      "updatedAt": "2026-12-09T05:06:18.636Z"
     },
     "editor/20000-ranges/map-stalled": {
       "sha": "47e1a4cf3111a2c65b2646d62464312de729703d",
