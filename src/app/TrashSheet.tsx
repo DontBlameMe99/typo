@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import { ErrorBanner } from '../ErrorBanner'
 import { Icon } from '../icons'
-import { SearchField } from '../search-field'
+import { SearchBox } from '../SearchBox'
 import { useTheme } from '../theme'
 import type { Vault } from '../types'
 import { listTrashedItems, type TrashedItem } from '../vault-trash'
@@ -72,7 +72,7 @@ export function TrashSheet({
         </View>
       ) : null}
       {items.length > 1 || query.length > 0 ? (
-        <SearchField
+        <SearchBox
           label="Search trash"
           placeholder="Search trash"
           value={query}

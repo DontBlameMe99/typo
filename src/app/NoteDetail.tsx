@@ -10,7 +10,7 @@ import {
   Pressable,
   StyleSheet,
   Text,
-  TextInput,
+  type TextInputInstance,
   View,
 } from 'react-native'
 import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
@@ -20,6 +20,7 @@ import { isRootTemplate } from '../core'
 import { ErrorBanner } from '../ErrorBanner'
 import { Icon } from '../icons'
 import Pdf from '../PdfViewer'
+import { SearchBox } from '../SearchBox'
 import { SourceEditor, type SourceEditorHandle } from '../SourceEditor'
 import { useTheme } from '../theme'
 import type { Note } from '../types'
@@ -79,7 +80,7 @@ export function NoteDetail({
   const [find, setFind] = useState(initialQuery)
   const [findOpen, setFindOpen] = useState(!!initialQuery || !!initialLine)
   const [focusFind, setFocusFind] = useState(false)
-  const findInput = useRef<React.ComponentRef<typeof TextInput>>(null)
+  const findInput = useRef<TextInputInstance>(null)
   const [barArea, setBarArea] = useState(0)
   const [contentWidth, setContentWidth] = useState(0)
   const page = useSharedValue(mode === 'pdf' ? 1 : 0)
@@ -573,37 +574,36 @@ export function NoteDetail({
                     </Pressable>
                   </View>
                   <View style={[s.noteBarPanel, { width: barArea || '100%' }]} {...inert(findOpen)}>
-                    <View style={s.findDock}>
-                      <Icon name="search" size={20} color={colors.accent} />
-                      <TextInput
-                        ref={findInput}
-                        accessibilityLabel="Find in source"
-                        autoFocus={focusFind}
-                        selectTextOnFocus
-                        placeholder="Find in this note"
-                        placeholderTextColor={colors.muted}
-                        value={find}
-                        onChangeText={changeFind}
-                        style={s.findDockInput}
-                        autoCorrect={false}
-                        autoCapitalize="none"
-                        returnKeyType="search"
-                        onSubmitEditing={() => moveMatch(1)}
-                      />
-                      <Ticker current={matchCurrent} total={matchCount} style={s.findDockCount} />
-                      <IconButton
-                        name="chevronUp"
-                        label="Previous match"
-                        onPress={() => moveMatch(-1)}
-                        disabled={!matches.length}
-                      />
-                      <IconButton
-                        name="chevronDown"
-                        label="Next match"
-                        onPress={() => moveMatch(1)}
-                        disabled={!matches.length}
-                      />
-                    </View>
+                    <SearchBox
+                      inputRef={findInput}
+                      style={s.flex}
+                      label="Find in source"
+                      autoFocus={focusFind}
+                      selectTextOnFocus
+                      placeholder="Find in note"
+                      value={find}
+                      onChangeText={changeFind}
+                      onSubmitEditing={() => moveMatch(1)}
+                      action={
+                        <View pointerEvents="box-none" style={s.findActions}>
+                          <View pointerEvents="none">
+                            <Ticker current={matchCurrent} total={matchCount} style={s.findCount} />
+                          </View>
+                          <IconButton
+                            name="chevronUp"
+                            label="Previous match"
+                            onPress={() => moveMatch(-1)}
+                            disabled={!matches.length}
+                          />
+                          <IconButton
+                            name="chevronDown"
+                            label="Next match"
+                            onPress={() => moveMatch(1)}
+                            disabled={!matches.length}
+                          />
+                        </View>
+                      }
+                    />
                   </View>
                 </Reanimated.View>
               </View>

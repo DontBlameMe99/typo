@@ -13,7 +13,7 @@ import {
 import { Icon } from './icons'
 import { useTheme } from './theme'
 
-export function SearchField({
+export function SearchBox({
   label,
   action,
   active = false,
@@ -28,7 +28,7 @@ export function SearchField({
   inputRef?: Ref<TextInputInstance>
 }) {
   const { colors } = useTheme()
-  const s = useSearchFieldStyles(colors)
+  const s = useSearchBoxStyles(colors)
   const input = useRef<TextInputInstance>(null)
   const setInput = useCallback(
     (instance: TextInputInstance | null) => {
@@ -42,13 +42,15 @@ export function SearchField({
   // have to land somewhere. The clear layer sits under the input, which keeps
   // its own taps and cursor handling.
   return (
-    <View style={[s.field, active && s.fieldActive, style]}>
+    <View style={[s.box, active && s.boxActive, style]}>
       <Pressable
         accessible={false}
         onPress={() => input.current?.focus()}
         style={StyleSheet.absoluteFill}
       />
-      <Icon name="search" size={22} color={colors.accent} />
+      <View pointerEvents="none">
+        <Icon name="search" size={22} color={colors.accent} />
+      </View>
       <TextInput
         ref={setInput}
         accessibilityLabel={label}
@@ -64,11 +66,11 @@ export function SearchField({
   )
 }
 
-function useSearchFieldStyles(colors: ReturnType<typeof useTheme>['colors']) {
+function useSearchBoxStyles(colors: ReturnType<typeof useTheme>['colors']) {
   return useMemo(
     () =>
       StyleSheet.create({
-        field: {
+        box: {
           height: 60,
           flexDirection: 'row',
           alignItems: 'center',
@@ -85,7 +87,7 @@ function useSearchFieldStyles(colors: ReturnType<typeof useTheme>['colors']) {
           shadowRadius: 24,
           shadowOffset: { width: 0, height: 8 },
         },
-        fieldActive: { borderWidth: 2 },
+        boxActive: { borderWidth: 2 },
         input: {
           flex: 1,
           minWidth: 0,

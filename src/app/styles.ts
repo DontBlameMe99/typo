@@ -592,7 +592,7 @@ function makeStyles(colors: ThemeColors) {
       paddingRight: 16,
       paddingBottom: 28,
     },
-    searchFieldAction: {
+    searchAction: {
       width: 44,
       height: 44,
       alignItems: 'center',
@@ -908,28 +908,9 @@ function makeStyles(colors: ThemeColors) {
       alignItems: 'center',
       gap: 8,
     },
-    findDock: {
-      flex: 1,
-      height: BAR_HEIGHT,
-      flexDirection: 'row',
-      alignItems: 'center',
-      gap: 4,
-      paddingLeft: 16,
-      paddingRight: 6,
-      borderRadius: BAR_HEIGHT / 2,
-      backgroundColor: colors.surface,
-    },
-    findDockInput: {
-      flex: 1,
-      minWidth: 0,
-      color: colors.ink,
-      fontFamily: 'DMSans_400Regular',
-      fontSize: 16,
-      paddingHorizontal: 6,
-      paddingVertical: 0,
-    },
+    findActions: { flexDirection: 'row', alignItems: 'center' },
     // Equal digit widths keep the ticker columns straight while they roll.
-    findDockCount: {
+    findCount: {
       fontFamily: 'JetBrainsMono_400Regular',
       fontSize: 12,
       color: colors.muted,

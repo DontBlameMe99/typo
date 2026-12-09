@@ -3,7 +3,7 @@ import { Keyboard, ScrollView, Text } from 'react-native'
 import { listHeadings } from '../append'
 import { isRootTemplate } from '../core'
 import type { QuickAppendTarget } from '../quick-append-config'
-import { SearchField } from '../search-field'
+import { SearchBox } from '../SearchBox'
 import { useTheme } from '../theme'
 import type { Note, Vault } from '../types'
 import { useStyles } from './styles'
@@ -79,7 +79,7 @@ export function QuickAppendSheet({
         contentContainerStyle={s.settingsBody}
         keyboardShouldPersistTaps="handled"
       >
-        <SearchField
+        <SearchBox
           label={note ? 'Search sections' : 'Search notes'}
           placeholder={note ? 'Search sections' : 'Search notes'}
           value={query}
