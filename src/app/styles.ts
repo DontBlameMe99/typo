@@ -3,7 +3,13 @@ import { StyleSheet } from 'react-native'
 import { CARD_HEIGHT, CHIP_HEIGHT, ROW_GAP } from '../library-rows'
 import type { ThemeColors } from '../theme'
 import { useTheme } from '../theme'
-import { DOCK_INSET, LIBRARY_LIST_TOP, LIBRARY_PARENT_HEIGHT, MARK_SIZE } from './shared'
+import {
+  DOCK_INSET,
+  LIBRARY_LIST_TOP,
+  LIBRARY_PARENT_HEIGHT,
+  MARK_SIZE,
+  SLIDER_KNOB_SIZE,
+} from './shared'
 
 const NOTE_DOCK_TOP = 12
 // Close controls match the library settings button so navigation never changes size.
@@ -1263,13 +1269,16 @@ function makeStyles(colors: ThemeColors) {
       borderRadius: 7,
       justifyContent: 'center',
     },
+    // The ramp covers the knob's center travel, so the color under the knob is
+    // the color it picked.
+    sliderRamp: { flex: 1, marginHorizontal: SLIDER_KNOB_SIZE / 2 },
     sliderKnob: {
       position: 'absolute',
       top: -7,
-      marginLeft: -14,
-      width: 28,
-      height: 28,
-      borderRadius: 14,
+      left: 0,
+      width: SLIDER_KNOB_SIZE,
+      height: SLIDER_KNOB_SIZE,
+      borderRadius: SLIDER_KNOB_SIZE / 2,
       borderWidth: 3,
       borderColor: colors.ink,
       elevation: 4,

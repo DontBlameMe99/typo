@@ -6,8 +6,19 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { contrastRatio, hexToHsl, hslToHex, parseHex } from '../color'
 import { Icon } from '../icons'
 import { onColor, useTheme } from '../theme'
+import { SLIDER_KNOB_SIZE } from './shared'
 import { useStyles } from './styles'
 import { BottomSheet } from './ui'
+
+// The knob stays inside the track instead of overhanging it, where the sheet's
+// scroll view clips it flat at the ends.
+function knobPosition(x: number, width: number) {
+  'worklet'
+  return Math.min(
+    1,
+    Math.max(0, (x - SLIDER_KNOB_SIZE / 2) / Math.max(width - SLIDER_KNOB_SIZE, 1))
+  )
+}
 
 function ColorSlider({
   value,
@@ -38,7 +49,7 @@ function ColorSlider({
   const commit = useCallback(
     (x: number) => {
       if (width.current <= 0) return
-      commitFraction(x / width.current)
+      commitFraction(knobPosition(x, width.current))
     },
     [commitFraction]
   )
@@ -65,12 +76,12 @@ function ColorSlider({
         .onBegin((event) => {
           'worklet'
           dragging.value = true
-          position.value = Math.min(1, Math.max(0, event.x / Math.max(widthValue.value, 1)))
+          position.value = knobPosition(event.x, widthValue.value)
           runOnJS(commit)(event.x)
         })
         .onUpdate((event) => {
           'worklet'
-          position.value = Math.min(1, Math.max(0, event.x / Math.max(widthValue.value, 1)))
+          position.value = knobPosition(event.x, widthValue.value)
           runOnJS(commitThrottled)(event.x)
         })
         .onEnd((event) => {
@@ -86,7 +97,9 @@ function ColorSlider({
         }),
     [commit, commitFraction, commitThrottled, dragging, position, widthValue]
   )
-  const knob = useAnimatedStyle(() => ({ left: `${position.value * 100}%` }))
+  const knob = useAnimatedStyle(() => ({
+    left: position.value * Math.max(widthValue.value - SLIDER_KNOB_SIZE, 0),
+  }))
   return (
     <View style={s.sliderSection}>
       <View style={s.sliderLabelRow}>
@@ -101,7 +114,7 @@ function ColorSlider({
             widthValue.value = event.nativeEvent.layout.width
           }}
         >
-          {renderTrack()}
+          <View style={s.sliderRamp}>{renderTrack()}</View>
           <Reanimated.View
             pointerEvents="none"
             style={[s.sliderKnob, knob, { backgroundColor: knobColor }]}

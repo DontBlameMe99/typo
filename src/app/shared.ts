@@ -76,6 +76,8 @@ export const MARK_SIZE = 60
 // The dock's side padding. A screen's edge-swipe strip is this wide, so the
 // first button in the dock keeps its whole hit area.
 export const DOCK_INSET = 16
+// Shared by the custom color slider's track math and its knob style.
+export const SLIDER_KNOB_SIZE = 28
 
 export const keyboardBehavior = 'padding'
 
