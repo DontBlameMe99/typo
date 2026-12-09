@@ -240,7 +240,7 @@ function makeStyles(colors: ThemeColors) {
       overflow: 'hidden',
       zIndex: 1,
     },
-    swipePaneFavorite: { left: 0, paddingLeft: 20, justifyContent: 'flex-start' },
+    swipePaneStar: { left: 0, paddingLeft: 20, justifyContent: 'flex-start' },
     swipePaneTrash: { right: 0, paddingRight: 20, justifyContent: 'flex-end' },
     swipePaneContent: { flexDirection: 'row', alignItems: 'center', gap: 8 },
     swipePaneLabel: { fontFamily: 'DMSans_600SemiBold', fontSize: 14 },

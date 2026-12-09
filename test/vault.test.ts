@@ -383,7 +383,7 @@ const { pdfStorage } = await import('../src/compiler/pdf-storage')
 const { invalidateVaultIndex, loadVaultIndex, loadVaultIndexSync, storeVaultIndex } = await import(
   '../src/library-cache'
 )
-const { loadFavorites, loadFavoritesSync, storeFavorites } = await import('../src/favorites')
+const { loadStars, loadStarsSync, storeStars } = await import('../src/stars')
 const { loadSortSync, storeSort } = await import('../src/sort')
 
 beforeEach(() => {
@@ -775,17 +775,27 @@ test('corrupt and foreign library snapshots are ignored', async () => {
   expect(await loadVaultIndex(vault)).toBeNull()
 })
 
-test('favorites persist per vault in private documents', async () => {
-  await storeFavorites(vault, ['notes/a.typ', 'notes'])
-  expect(loadFavoritesSync(vault)).toEqual(['notes/a.typ', 'notes'])
-  expect(await loadFavorites(vault)).toEqual(['notes/a.typ', 'notes'])
-  expect(await loadFavorites({ ...vault, uri: `${root}-other` })).toEqual([])
-  const uri = [...files.keys()].find((path) => path.includes('typo-favorites/')) ?? ''
+test('stars persist per vault in private documents', async () => {
+  await storeStars(vault, ['notes/a.typ', 'notes'])
+  expect(loadStarsSync(vault)).toEqual(['notes/a.typ', 'notes'])
+  expect(await loadStars(vault)).toEqual(['notes/a.typ', 'notes'])
+  expect(await loadStars({ ...vault, uri: `${root}-other` })).toEqual([])
+  const uri = [...files.keys()].find((path) => path.includes('typo-stars/')) ?? ''
   expect(uri.startsWith('file:///private/documents/')).toBe(true)
-  files.set(uri, { source: JSON.stringify({ version: 1, vault: root, favorites: ['a.typ', 7] }) })
-  expect(await loadFavorites(vault)).toEqual(['a.typ'])
+  files.set(uri, { source: JSON.stringify({ version: 1, vault: root, stars: ['a.typ', 7] }) })
+  expect(await loadStars(vault)).toEqual(['a.typ'])
   files.set(uri, { source: '{broken' })
-  expect(await loadFavorites(vault)).toEqual([])
+  expect(await loadStars(vault)).toEqual([])
+})
+
+test('stars saved before the rename still load', async () => {
+  await storeStars(vault, [])
+  const uri = [...files.keys()].find((path) => path.includes('typo-stars/')) ?? ''
+  files.delete(uri)
+  files.set(uri.replace('typo-stars/', 'typo-favorites/'), {
+    source: JSON.stringify({ version: 1, vault: root, favorites: ['notes/a.typ'] }),
+  })
+  expect(loadStarsSync(vault)).toEqual(['notes/a.typ'])
 })
 
 test('note sort survives a fresh library launch', async () => {

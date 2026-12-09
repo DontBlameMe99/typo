@@ -140,20 +140,20 @@ export const SearchResultRow = memo(
   function SearchResultRow({
     result,
     query,
-    favorite,
+    star,
     vaultName,
     onPress,
     onLongPress,
-    onToggleFavorite,
+    onToggleStar,
     onTrash,
   }: {
     result: SearchResult
     query: string
-    favorite: boolean
+    star: boolean
     vaultName: string
     onPress: (result: SearchResult) => void
     onLongPress: (result: SearchResult) => void
-    onToggleFavorite: (result: SearchResult) => void
+    onToggleStar: (result: SearchResult) => void
     onTrash: (result: SearchResult) => void
   }) {
     const s = useStyles()
@@ -170,7 +170,7 @@ export const SearchResultRow = memo(
         : undefined
     return (
       <SwipeRow
-        favorite={favorite}
+        star={star}
         noun="note"
         label={`${result.note.title}, ${result.note.path}`}
         reveal={SWIPE_CARD_REVEAL}
@@ -178,7 +178,7 @@ export const SearchResultRow = memo(
         rowStyle={s.cardRow}
         onPress={() => onPress(result)}
         onLongPress={() => onLongPress(result)}
-        onToggleFavorite={() => onToggleFavorite(result)}
+        onToggleStar={() => onToggleStar(result)}
         onTrash={() => onTrash(result)}
       >
         <View style={s.cardHead}>
@@ -190,7 +190,7 @@ export const SearchResultRow = memo(
             style={s.cardTitle}
           />
           <View style={s.cardMeta}>
-            {favorite ? (
+            {star ? (
               <Icon name="star" size={14} color={colors.accent} fill={colors.accent} />
             ) : null}
             <Text numberOfLines={1} maxFontSizeMultiplier={1.5} style={s.cardTime}>
@@ -208,11 +208,11 @@ export const SearchResultRow = memo(
     previous.result.note === next.result.note &&
     previous.result.snippet === next.result.snippet &&
     previous.query === next.query &&
-    previous.favorite === next.favorite &&
+    previous.star === next.star &&
     previous.vaultName === next.vaultName &&
     previous.onPress === next.onPress &&
     previous.onLongPress === next.onLongPress &&
-    previous.onToggleFavorite === next.onToggleFavorite &&
+    previous.onToggleStar === next.onToggleStar &&
     previous.onTrash === next.onTrash
 )
 
@@ -224,19 +224,19 @@ function SwipePane({
   pane,
   translateX,
   armed,
-  favorite,
+  star,
   reveal,
 }: {
   pane: RowAction
   translateX: SharedValue<number>
   armed: boolean
-  favorite: boolean
+  star: boolean
   reveal: number
 }) {
   const s = useStyles()
   const { colors } = useTheme()
-  const label = pane === 'favorite' ? (favorite ? 'Unpin' : 'Pin') : 'Trash'
-  const tint = pane === 'favorite' ? colors.onAccent : onColor(colors.coral)
+  const label = pane === 'star' ? (star ? 'Unstar' : 'Star') : 'Trash'
+  const tint = pane === 'star' ? colors.onAccent : onColor(colors.coral)
   const contentStyle = useAnimatedStyle(() => {
     const progress = Math.min(Math.abs(translateX.value) / reveal, 1)
     return {
@@ -252,13 +252,13 @@ function SwipePane({
       importantForAccessibility="no-hide-descendants"
       style={[
         s.swipePane,
-        pane === 'favorite' ? s.swipePaneFavorite : s.swipePaneTrash,
-        { backgroundColor: pane === 'favorite' ? colors.accent : colors.coral },
+        pane === 'star' ? s.swipePaneStar : s.swipePaneTrash,
+        { backgroundColor: pane === 'star' ? colors.accent : colors.coral },
         paneStyle,
       ]}
     >
       <Reanimated.View style={[s.swipePaneContent, contentStyle]}>
-        {pane === 'favorite' ? (
+        {pane === 'star' ? (
           <>
             <Icon name="star" size={18} color={tint} fill={armed ? tint : 'none'} />
             <Text style={[s.swipePaneLabel, { color: tint }]}>{armed ? 'Release' : label}</Text>
@@ -275,7 +275,7 @@ function SwipePane({
 }
 
 function SwipeRow({
-  favorite,
+  star,
   noun,
   label,
   reveal,
@@ -284,11 +284,11 @@ function SwipeRow({
   onPressIn,
   onPress,
   onLongPress,
-  onToggleFavorite,
+  onToggleStar,
   onTrash,
   children,
 }: {
-  favorite: boolean
+  star: boolean
   noun: 'note' | 'folder'
   label: string
   reveal: number
@@ -297,7 +297,7 @@ function SwipeRow({
   onPressIn?: () => void
   onPress: () => void
   onLongPress: () => void
-  onToggleFavorite: () => void
+  onToggleStar: () => void
   onTrash: () => void
   children: React.ReactNode
 }) {
@@ -313,11 +313,11 @@ function SwipeRow({
   // the swipe starts and drop it once the row settles.
   const [swiping, setSwiping] = useState(false)
   const [armed, setArmed] = useState(false)
-  const live = useRef({ onPressIn, onPress, onLongPress, onToggleFavorite, onTrash })
-  live.current = { onPressIn, onPress, onLongPress, onToggleFavorite, onTrash }
+  const live = useRef({ onPressIn, onPress, onLongPress, onToggleStar, onTrash })
+  live.current = { onPressIn, onPress, onLongPress, onToggleStar, onTrash }
   const showPane = useCallback((next: number) => {
     setSwiping(true)
-    setPane(next === 1 ? 'favorite' : 'trash')
+    setPane(next === 1 ? 'star' : 'trash')
   }, [])
   const hidePane = useCallback(() => {
     setPane(null)
@@ -331,7 +331,7 @@ function SwipeRow({
   const invokePress = useCallback(() => live.current.onPress(), [])
   const invokeLongPress = useCallback(() => live.current.onLongPress(), [])
   const invokePressIn = useCallback(() => live.current.onPressIn?.(), [])
-  const invokeFavorite = useCallback(() => live.current.onToggleFavorite(), [])
+  const invokeStar = useCallback(() => live.current.onToggleStar(), [])
   const invokeTrash = useCallback(() => live.current.onTrash(), [])
   const gesture = useMemo(() => {
     const settle = () => {
@@ -385,7 +385,7 @@ function SwipeRow({
         translateX.value = 0
         side.value = 0
         armedValue.value = false
-        if (current === 1) runOnJS(invokeFavorite)()
+        if (current === 1) runOnJS(invokeStar)()
         else runOnJS(invokeTrash)()
       })
       .onFinalize(() => {
@@ -424,7 +424,7 @@ function SwipeRow({
     armedValue,
     changeArmed,
     hidePane,
-    invokeFavorite,
+    invokeStar,
     invokeLongPress,
     invokePress,
     invokePressIn,
@@ -441,7 +441,7 @@ function SwipeRow({
   const pressedStyle = useAnimatedStyle(() => ({
     backgroundColor: interpolateColor(pressed.value, [0, 1], [colors.soft, colors.surfaceHi]),
   }))
-  const hint = `Swipe right and release to ${favorite ? 'unpin' : 'pin'} this ${noun}, or swipe left and release to move it to trash.`
+  const hint = `Swipe right and release to ${star ? 'unstar' : 'star'} this ${noun}, or swipe left and release to move it to trash.`
   return (
     <View style={[s.swipeShell, shellStyle]}>
       <GestureDetector gesture={gesture}>
@@ -455,13 +455,13 @@ function SwipeRow({
             accessibilityLabel={label}
             accessibilityHint={`${hint} Long press to move this ${noun}.`}
             accessibilityActions={[
-              { name: 'favorite', label: favorite ? 'Remove from favorites' : 'Add to favorites' },
+              { name: 'star', label: star ? 'Unstar' : 'Star' },
               { name: 'trash', label: 'Move to trash' },
               { name: 'move', label: 'Move to folder' },
             ]}
             onAccessibilityAction={(event) => {
               const action = event.nativeEvent.actionName
-              if (action === 'favorite') live.current.onToggleFavorite()
+              if (action === 'star') live.current.onToggleStar()
               else if (action === 'trash') live.current.onTrash()
               else if (action === 'move') live.current.onLongPress()
             }}
@@ -472,13 +472,7 @@ function SwipeRow({
         </Reanimated.View>
       </GestureDetector>
       {pane !== null ? (
-        <SwipePane
-          pane={pane}
-          translateX={translateX}
-          armed={armed}
-          favorite={favorite}
-          reveal={reveal}
-        />
+        <SwipePane pane={pane} translateX={translateX} armed={armed} star={star} reveal={reveal} />
       ) : null}
     </View>
   )
@@ -488,25 +482,25 @@ export const FolderChip = memo(
   function FolderChip({
     entry,
     count,
-    favorite,
+    star,
     onPress,
     onLongPress,
-    onToggleFavorite,
+    onToggleStar,
     onTrash,
   }: {
     entry: FolderEntry
     count: number
-    favorite: boolean
+    star: boolean
     onPress: (path: string) => void
     onLongPress: (entry: FolderEntry) => void
-    onToggleFavorite: (entry: FolderEntry) => void
+    onToggleStar: (entry: FolderEntry) => void
     onTrash: (entry: FolderEntry) => void
   }) {
     const s = useStyles()
     const { colors } = useTheme()
     return (
       <SwipeRow
-        favorite={favorite}
+        star={star}
         noun="folder"
         label={`Folder ${entry.name}, ${count} note${count === 1 ? '' : 's'}`}
         reveal={SWIPE_CHIP_REVEAL}
@@ -514,16 +508,14 @@ export const FolderChip = memo(
         rowStyle={s.chipRow}
         onPress={() => onPress(entry.path)}
         onLongPress={() => onLongPress(entry)}
-        onToggleFavorite={() => onToggleFavorite(entry)}
+        onToggleStar={() => onToggleStar(entry)}
         onTrash={() => onTrash(entry)}
       >
         <Icon name="folder" size={20} color={colors.accent} />
         <Text numberOfLines={1} style={s.chipName}>
           {entry.name}
         </Text>
-        {favorite ? (
-          <Icon name="star" size={14} color={colors.accent} fill={colors.accent} />
-        ) : null}
+        {star ? <Icon name="star" size={14} color={colors.accent} fill={colors.accent} /> : null}
         <Text style={s.chipCount}>{count}</Text>
       </SwipeRow>
     )
@@ -532,30 +524,30 @@ export const FolderChip = memo(
     previous.entry.path === next.entry.path &&
     previous.entry.name === next.entry.name &&
     previous.count === next.count &&
-    previous.favorite === next.favorite &&
+    previous.star === next.star &&
     previous.onPress === next.onPress &&
     previous.onLongPress === next.onLongPress &&
-    previous.onToggleFavorite === next.onToggleFavorite &&
+    previous.onToggleStar === next.onToggleStar &&
     previous.onTrash === next.onTrash
 )
 
 export const NoteCard = memo(
   function NoteCard({
     result,
-    favorite,
+    star,
     onPressIn,
     onPress,
     onLongPress,
-    onToggleFavorite,
+    onToggleStar,
     onTrash,
   }: {
     result: SearchResult
     dateRevision: number
-    favorite: boolean
+    star: boolean
     onPressIn: (result: SearchResult) => void
     onPress: (result: SearchResult) => void
     onLongPress: (result: SearchResult) => void
-    onToggleFavorite: (result: SearchResult) => void
+    onToggleStar: (result: SearchResult) => void
     onTrash: (result: SearchResult) => void
   }) {
     const s = useStyles()
@@ -565,7 +557,7 @@ export const NoteCard = memo(
     const preview = notePreview(note)
     return (
       <SwipeRow
-        favorite={favorite}
+        star={star}
         noun="note"
         label={`${note.title}, ${note.path}`}
         reveal={SWIPE_CARD_REVEAL}
@@ -574,16 +566,16 @@ export const NoteCard = memo(
         onPressIn={() => onPressIn(result)}
         onPress={() => onPress(result)}
         onLongPress={() => onLongPress(result)}
-        onToggleFavorite={() => onToggleFavorite(result)}
+        onToggleStar={() => onToggleStar(result)}
         onTrash={() => onTrash(result)}
       >
         <View style={s.cardHead}>
           <Text numberOfLines={1} style={s.cardTitle}>
             {note.title}
           </Text>
-          {time || favorite ? (
+          {time || star ? (
             <View style={s.cardMeta}>
-              {favorite ? (
+              {star ? (
                 <Icon name="star" size={14} color={colors.accent} fill={colors.accent} />
               ) : null}
               {time ? (
@@ -605,10 +597,10 @@ export const NoteCard = memo(
   (previous, next) =>
     previous.result.note === next.result.note &&
     previous.dateRevision === next.dateRevision &&
-    previous.favorite === next.favorite &&
+    previous.star === next.star &&
     previous.onPressIn === next.onPressIn &&
     previous.onPress === next.onPress &&
     previous.onLongPress === next.onLongPress &&
-    previous.onToggleFavorite === next.onToggleFavorite &&
+    previous.onToggleStar === next.onToggleStar &&
     previous.onTrash === next.onTrash
 )

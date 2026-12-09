@@ -26,7 +26,6 @@ import { BackGate } from '../back-gate'
 import { type CompilerHandle, CompilerHost } from '../CompilerHost'
 import { DEFAULT_TEMPLATE, isRootTemplate, type NoteSort, reconcileNotes } from '../core'
 import { ErrorBanner } from '../ErrorBanner'
-import { loadFavorites, loadFavoritesSync, storeFavorites } from '../favorites'
 import { Icon } from '../icons'
 import { NOTE_IMPORTED } from '../import-events'
 import { loadVaultIndex, loadVaultIndexSync, storeVaultIndex } from '../library-cache'
@@ -41,6 +40,7 @@ import {
 } from '../quick-append-config'
 import { SearchField } from '../search-field'
 import { loadSortSync, storeSort } from '../sort'
+import { loadStars, loadStarsSync, storeStars } from '../stars'
 import { markStartup, reportStartup } from '../startup'
 import { useTheme } from '../theme'
 import type { Note, SearchMode, SearchResult, Vault } from '../types'
@@ -113,12 +113,12 @@ const WARM_STEP_DELAY = 1500
 const WARM_STEPS = 3
 
 // These are local reads, so the first library render can start with the rows,
-// favorites, and theme already in hand. That removes the empty commit and the
+// stars, and theme already in hand. That removes the empty commit and the
 // second pass the launch path used to need.
 type LaunchLibrary = {
   vault: Vault | null
   index: VaultIndex | null
-  favorites: string[]
+  stars: string[]
   error: string | null
 }
 const readLaunchLibrary = (): LaunchLibrary => {
@@ -127,14 +127,14 @@ const readLaunchLibrary = (): LaunchLibrary => {
     const library: LaunchLibrary = {
       vault,
       index: vault ? loadVaultIndexSync(vault) : null,
-      favorites: vault ? loadFavoritesSync(vault) : [],
+      stars: vault ? loadStarsSync(vault) : [],
       error: null,
     }
     markStartup('library')
     return library
   } catch (cause) {
     markStartup('library')
-    return { vault: null, index: null, favorites: [], error: errorText(cause) }
+    return { vault: null, index: null, stars: [], error: errorText(cause) }
   }
 }
 
@@ -195,10 +195,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const [moving, setMoving] = useState<MovingItem | null>(null)
   const [notice, setNotice] = useState<NoticeData | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [favorites, setFavorites] = useState<string[]>(launch.favorites)
-  const favoritesRef = useRef(favorites)
-  favoritesRef.current = favorites
-  const favoritesReady = useRef(launch.vault !== null)
+  const [stars, setStars] = useState<string[]>(launch.stars)
+  const starsRef = useRef(stars)
+  starsRef.current = stars
+  const starsReady = useRef(launch.vault !== null)
   const [trashNotice, setTrashNotice] = useState<{ id: number; title: string } | null>(null)
   const [trashUndo, setTrashUndo] = useState<TrashUndo | null>(null)
   const undoingTrash = useRef(false)
@@ -258,14 +258,14 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     pendingRefresh.current = null
     trashing.current.clear()
     settledTrash.current = []
-    favoritesReady.current = false
+    starsReady.current = false
     vaultRef.current = null
     pendingNote.current = null
     openingScreen.current = null
     setVault(null)
     setNotes([])
     setFolders([''])
-    setFavorites([])
+    setStars([])
     setFolder('')
     setFolderStack([''])
     setSelected(null)
@@ -515,12 +515,12 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
 
   useEffect(() => {
     const target = vaultRef.current
-    if (!target || !favoritesReady.current) return
+    if (!target || !starsReady.current) return
     const timer = setTimeout(() => {
-      void storeFavorites(target, favorites).catch(() => {})
+      void storeStars(target, stars).catch(() => {})
     }, 300)
     return () => clearTimeout(timer)
-  }, [favorites])
+  }, [stars])
 
   useEffect(() => {
     let timer: ReturnType<typeof setTimeout> | undefined
@@ -570,7 +570,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       }
       generation.current++
       scanningRef.current = false
-      favoritesReady.current = false
+      starsReady.current = false
       folderRows.current.clear()
       if (vaultRef.current?.uri !== next.uri) {
         trashing.current.clear()
@@ -589,7 +589,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       vaultRef.current = next
       setNotes([])
       setFolders([''])
-      setFavorites([])
+      setStars([])
       setFolder('')
       setFolderStack([''])
       setTemplateCache(null)
@@ -612,8 +612,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         setSetup(null)
         setSetupDone(false)
       }
-      setFavorites(await loadFavorites(next))
-      favoritesReady.current = true
+      setStars(await loadStars(next))
+      starsReady.current = true
       if (!mounted.current) return
       setQuery('')
       await index(next, { quiet: cachedRows })
@@ -679,7 +679,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     }
     return map
   }, [folders])
-  const favoritePaths = useMemo(() => new Set(favorites), [favorites])
+  const starPaths = useMemo(() => new Set(stars), [stars])
   const noteCounts = useMemo(() => {
     const counts = new Map<string, number>()
     for (const note of notes) {
@@ -701,11 +701,11 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         folder,
         foldersByParent,
         notesByFolder,
-        favoritePaths,
+        starPaths,
         folderRows.current,
         sort
       ),
-    [favoritePaths, folder, folderStack, foldersByParent, notesByFolder, sort]
+    [starPaths, folder, folderStack, foldersByParent, notesByFolder, sort]
   )
   const clearSearch = useCallback(() => {
     if (!queryRef.current) return
@@ -736,8 +736,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     },
     [backGate, folder, stopIndex]
   )
-  const toggleFavorite = useCallback((path: string) => {
-    setFavorites((previous) =>
+  const toggleStar = useCallback((path: string) => {
+    setStars((previous) =>
       previous.includes(path) ? previous.filter((item) => item !== path) : [...previous, path]
     )
   }, [])
@@ -748,7 +748,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       trashed: {
         noticeId: number
         path: string
-        favorites: string[]
+        stars: string[]
         notes: Note[]
         folders: string[]
       },
@@ -761,7 +761,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       setTrashUndo({
         noticeId: trashed.noticeId,
         item: moving,
-        favorites: trashed.favorites,
+        stars: trashed.stars,
         notes: trashed.notes,
         folders: trashed.folders,
         result,
@@ -778,10 +778,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           if (!mounted.current || vaultRef.current?.uri !== target.uri) return
           setTrashNotice((current) => (current?.id === trashed.noticeId ? null : current))
           setTrashUndo((current) => (current?.noticeId === trashed.noticeId ? null : current))
-          if (trashed.favorites.length > 0) {
-            setFavorites((previous) => [
+          if (trashed.stars.length > 0) {
+            setStars((previous) => [
               ...previous,
-              ...trashed.favorites.filter((path) => !previous.includes(path)),
+              ...trashed.stars.filter((path) => !previous.includes(path)),
             ])
           }
           const failure = errorText(cause)
@@ -799,12 +799,12 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       const { entry } = item
       const prefix = `${entry.path}/`
       const inside = (path: string) => path === entry.path || path.startsWith(prefix)
-      const removedFavorites = favoritesRef.current.filter(inside)
+      const removedStars = starsRef.current.filter(inside)
       const removedNotes = notesRef.current.filter((note) => inside(note.path))
       const removedFolders = foldersRef.current.filter(inside)
       setNotes((previous) => previous.filter((note) => !inside(note.path)))
       setFolders((previous) => previous.filter((path) => !inside(path)))
-      setFavorites((previous) => previous.filter((path) => !inside(path)))
+      setStars((previous) => previous.filter((path) => !inside(path)))
       setPrepared((current) => (current && inside(current.note.path) ? null : current))
       setSelected((current) => (current && inside(current.note.path) ? null : current))
       if (pendingNote.current && inside(pendingNote.current.note.path)) {
@@ -819,7 +819,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         {
           noticeId: notice.id,
           path: entry.path,
-          favorites: removedFavorites,
+          stars: removedStars,
           notes: removedNotes,
           folders: removedFolders,
         },
@@ -831,13 +831,13 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const trashNoteHere = useCallback(
     (target: Vault, item: { kind: 'note'; result: SearchResult }) => {
       const { note } = item.result
-      const removedFavorites = favoritesRef.current.filter((path) => path === note.path)
+      const removedStars = starsRef.current.filter((path) => path === note.path)
       if (isRootTemplate(note.path)) {
         templateVersion.current += 1
         setTemplateCache(null)
       }
       setNotes((previous) => previous.filter((item) => item.uri !== note.uri))
-      setFavorites((previous) => previous.filter((path) => path !== note.path))
+      setStars((previous) => previous.filter((path) => path !== note.path))
       setPrepared((current) => (current?.note.uri === note.uri ? null : current))
       setSelected((current) => (current?.note.uri === note.uri ? null : current))
       if (pendingNote.current?.note.uri === note.uri) pendingNote.current = null
@@ -850,7 +850,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         {
           noticeId: notice.id,
           path: note.path,
-          favorites: removedFavorites,
+          stars: removedStars,
           notes: [note],
           folders: [],
         },
@@ -891,8 +891,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         [...new Set([...previous, ...pending.folders])].sort((a, b) => a.localeCompare(b))
       )
     }
-    if (pending.favorites.length > 0) {
-      setFavorites((previous) => [...new Set([...previous, ...pending.favorites])])
+    if (pending.stars.length > 0) {
+      setStars((previous) => [...new Set([...previous, ...pending.stars])])
     }
     setTrashUndo(null)
     setTrashNotice(null)
@@ -909,8 +909,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       })
       .catch((cause) => {
         if (!mounted.current || vaultRef.current?.uri !== target.uri) return
-        if (pending.favorites.length > 0) {
-          setFavorites((previous) => previous.filter((path) => !pending.favorites.includes(path)))
+        if (pending.stars.length > 0) {
+          setStars((previous) => previous.filter((path) => !pending.stars.includes(path)))
         }
         setError(errorText(cause))
         void index(target, { quiet: true })
@@ -1097,7 +1097,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
             .map((item) => (item.uri === result.note.uri ? moved : item))
             .sort((a, b) => a.path.localeCompare(b.path))
         )
-        setFavorites((previous) =>
+        setStars((previous) =>
           previous.map((path) => (path === result.note.path ? moved.path : path))
         )
         setPrepared((current) => (current?.note.uri === result.note.uri ? null : current))
@@ -1135,7 +1135,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           .map((path) => (inside(path) ? shifted(path) : path))
           .sort((a, b) => a.localeCompare(b))
       )
-      setFavorites((previous) => previous.map((path) => (inside(path) ? shifted(path) : path)))
+      setStars((previous) => previous.map((path) => (inside(path) ? shifted(path) : path)))
       setPrepared((current) => (current && inside(current.note.path) ? null : current))
       setSelected((current) => (current && inside(current.note.path) ? null : current))
       if (pendingNote.current && inside(pendingNote.current.note.path)) pendingNote.current = null
@@ -1169,14 +1169,11 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     (entry: FolderEntry) => moveToTrash({ kind: 'folder', entry }),
     [moveToTrash]
   )
-  const favoriteNoteItem = useCallback(
-    (result: SearchResult) => toggleFavorite(result.note.path),
-    [toggleFavorite]
+  const starNoteItem = useCallback(
+    (result: SearchResult) => toggleStar(result.note.path),
+    [toggleStar]
   )
-  const favoriteFolderItem = useCallback(
-    (entry: FolderEntry) => toggleFavorite(entry.path),
-    [toggleFavorite]
-  )
+  const starFolderItem = useCallback((entry: FolderEntry) => toggleStar(entry.path), [toggleStar])
   const keyExtractor = useCallback((item: LibraryRow) => item.key, [])
   const resultKey = useCallback((result: SearchResult) => `result:${result.note.uri}`, [])
   const renderResult = useCallback(
@@ -1184,15 +1181,15 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       <SearchResultRow
         result={item}
         query={query}
-        favorite={favoritePaths.has(item.note.path)}
+        star={starPaths.has(item.note.path)}
         vaultName={vault?.name ?? ''}
         onPress={openResult}
         onLongPress={startMoveNote}
-        onToggleFavorite={favoriteNoteItem}
+        onToggleStar={starNoteItem}
         onTrash={trashNoteItem}
       />
     ),
-    [favoriteNoteItem, favoritePaths, openResult, query, startMoveNote, trashNoteItem, vault]
+    [starNoteItem, starPaths, openResult, query, startMoveNote, trashNoteItem, vault]
   )
   const renderLibraryItem = useCallback(
     ({ item }: { item: LibraryRow }) => {
@@ -1205,10 +1202,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
                 key={entry.path}
                 entry={entry}
                 count={noteCounts.get(entry.path) ?? 0}
-                favorite={favoritePaths.has(entry.path)}
+                star={starPaths.has(entry.path)}
                 onPress={goToFolder}
                 onLongPress={startMoveFolder}
-                onToggleFavorite={favoriteFolderItem}
+                onToggleStar={starFolderItem}
                 onTrash={trashFolderItem}
               />
             ))}
@@ -1219,20 +1216,20 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         <NoteCard
           result={item.result}
           dateRevision={dateRevision}
-          favorite={favoritePaths.has(item.result.note.path)}
+          star={starPaths.has(item.result.note.path)}
           onPressIn={prepareNote}
           onPress={openNote}
           onLongPress={startMoveNote}
-          onToggleFavorite={favoriteNoteItem}
+          onToggleStar={starNoteItem}
           onTrash={trashNoteItem}
         />
       )
     },
     [
       dateRevision,
-      favoriteFolderItem,
-      favoriteNoteItem,
-      favoritePaths,
+      starFolderItem,
+      starNoteItem,
+      starPaths,
       goToFolder,
       noteCounts,
       openNote,

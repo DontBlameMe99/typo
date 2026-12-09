@@ -24,12 +24,12 @@ export type MovingItem =
 export type TrashUndo = {
   noticeId: number
   item: MovingItem
-  favorites: string[]
+  stars: string[]
   notes: Note[]
   folders: string[]
   result: Promise<TrashedNote | null>
 }
-export type RowAction = 'favorite' | 'trash'
+export type RowAction = 'star' | 'trash'
 export const warmNote: Note = { uri: '', path: '', title: '', source: '', modifiedAt: null }
 export const EMPTY_NOTES: Note[] = []
 export const EMPTY_FOLDERS: FolderRowItem[] = []

@@ -57,7 +57,7 @@ type FolderRows = { notes: Note[]; sort: NoteSort; rows: NoteRowItem[] }
 export type FolderRowsCache = Map<string, FolderRows>
 
 // Reuses the previous rows while a folder's notes are unchanged, so toggling a
-// favorite or running a search does not re-sort the folder.
+// star or running a search does not re-sort the folder.
 export function sortedNoteRows(
   cache: FolderRowsCache,
   key: string,
