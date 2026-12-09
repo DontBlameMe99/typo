@@ -18,7 +18,7 @@ import {
   editorMessage,
   normalizeSource,
 } from './editor/protocol'
-import { useTheme } from './theme'
+import { syntaxColors, useTheme } from './theme'
 import { inlineJson } from './web-page'
 import { runtimeSourceProps, useWebRuntime } from './web-runtime'
 import { useWebViewForegroundReload } from './webview-resume'
@@ -80,23 +80,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
         surface: colors.soft,
         line: colors.line,
         error: colors.coral,
-        syntax: {
-          variable: palette.text,
-          property: palette.lavender,
-          function: palette.blue,
-          keyword: palette.mauve,
-          punctuation: palette.overlay2,
-          operator: palette.sky,
-          number: palette.peach,
-          string: palette.green,
-          raw: palette.teal,
-          comment: palette.overlay2,
-          heading: palette.blue,
-          strong: palette.red,
-          italic: palette.yellow,
-          link: palette.sapphire,
-          math: palette.yellow,
-        },
+        syntax: syntaxColors(palette),
       }),
       [colors, palette]
     )

@@ -246,4 +246,24 @@ export function resolveTheme(settings: ThemeSettings, systemDark: boolean) {
   return { colors, isDark, flavor, palette }
 }
 
+export function syntaxColors(palette: Palette) {
+  return {
+    variable: palette.text,
+    property: palette.lavender,
+    function: palette.blue,
+    keyword: palette.mauve,
+    punctuation: palette.overlay2,
+    operator: palette.sky,
+    number: palette.peach,
+    string: palette.green,
+    raw: palette.teal,
+    comment: palette.overlay2,
+    heading: palette.blue,
+    strong: palette.red,
+    italic: palette.yellow,
+    link: palette.sapphire,
+    math: palette.yellow,
+  }
+}
+
 export type ThemeColors = ReturnType<typeof resolveTheme>['colors']

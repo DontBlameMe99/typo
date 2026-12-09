@@ -26,6 +26,7 @@ import {
   useQuickSheet,
   useQuickStyles,
 } from './quick-sheet'
+import { SyntaxTextInput } from './SyntaxTextInput'
 import { SearchField } from './search-field'
 import { useTheme } from './theme'
 import type { Note, Vault } from './types'
@@ -240,14 +241,11 @@ function ShareSheet({ text }: { text: string }) {
               style={f.title}
             />
             <View style={f.divider} />
-            <TextInput
+            <SyntaxTextInput
               accessibilityLabel="Note body"
               value={body}
               onChangeText={setBody}
               editable={!saving}
-              multiline
-              textAlignVertical="top"
-              cursorColor={colors.accent}
               style={f.body}
             />
           </ScrollView>

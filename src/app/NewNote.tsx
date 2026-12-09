@@ -11,6 +11,7 @@ import {
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { ErrorBanner } from '../ErrorBanner'
 import { Icon } from '../icons'
+import { SyntaxTextInput } from '../SyntaxTextInput'
 import { useTheme } from '../theme'
 import type { Note, Vault } from '../types'
 import type { NoteFolder } from '../vault'
@@ -155,17 +156,13 @@ export function NewNote({
                   onSubmitEditing={() => bodyRef.current?.focus()}
                 />
                 <View style={s.newDivider} />
-                <TextInput
+                <SyntaxTextInput
                   ref={bodyRef}
                   accessibilityLabel="Note body"
                   placeholder="Start anywhere. A sentence, a thought, a possibility…"
-                  placeholderTextColor={colors.muted}
                   value={body}
                   onChangeText={setBody}
                   editable={!saving}
-                  multiline
-                  textAlignVertical="top"
-                  cursorColor={colors.accent}
                   style={s.newBody}
                 />
               </View>
