@@ -13,6 +13,7 @@ import {
   useQuickSheet,
   useQuickStyles,
 } from './quick-sheet'
+import { SyntaxTextInput } from './SyntaxTextInput'
 import { useTheme } from './theme'
 import type { Vault } from './types'
 import { createNote, readSavedVault, readTemplate } from './vault'
@@ -146,20 +147,16 @@ function QuickNote() {
                 style={f.title}
               />
               <View style={f.divider} />
-              <TextInput
+              <SyntaxTextInput
                 ref={bodyRef}
                 accessibilityLabel="Note body"
                 placeholder="Start anywhere. A sentence, a thought, a possibility…"
-                placeholderTextColor={colors.muted}
                 value={body}
                 onChangeText={(value) => {
                   setBody(value)
                   setError(null)
                 }}
                 editable={!saving}
-                multiline
-                textAlignVertical="top"
-                cursorColor={colors.accent}
                 style={f.body}
               />
             </ScrollView>

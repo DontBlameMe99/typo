@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { KeyboardAvoidingView, ScrollView, Text, TextInput, View } from 'react-native'
+import { KeyboardAvoidingView, ScrollView, Text, View } from 'react-native'
 import { listHeadings } from './append'
 import { ErrorBanner } from './ErrorBanner'
 import {
@@ -18,6 +18,7 @@ import {
   useQuickSheet,
   useQuickStyles,
 } from './quick-sheet'
+import { SyntaxTextInput } from './SyntaxTextInput'
 import { useTheme } from './theme'
 import type { Note, Vault } from './types'
 import { appendToNoteAtPath, readNoteAtPath, readSavedVault } from './vault'
@@ -37,7 +38,7 @@ type LoadState =
   | { kind: 'error'; message: string }
 
 function QuickAppend() {
-  const { colors, ready } = useTheme()
+  const { ready } = useTheme()
   const s = useQuickStyles()
   const f = useQuickFormStyles(220)
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
@@ -156,10 +157,9 @@ function QuickAppend() {
                   {quickAppendLabel(state.target)}
                 </Text>
               </View>
-              <TextInput
+              <SyntaxTextInput
                 accessibilityLabel="Quick append text"
                 placeholder="Write a quick note…"
-                placeholderTextColor={colors.muted}
                 value={text}
                 onChangeText={(value) => {
                   setText(value)
@@ -167,9 +167,6 @@ function QuickAppend() {
                 }}
                 editable={!saving}
                 autoFocus
-                multiline
-                textAlignVertical="top"
-                cursorColor={colors.accent}
                 style={f.body}
               />
             </ScrollView>
