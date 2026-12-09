@@ -215,13 +215,27 @@ const makeDirectoryAsync = mock(async (uri: string) => {
   if (!directories.has(uri)) directories.set(uri, [])
 })
 
+let listingGateUri: string | null = null
+let listingGateReached = false
+let releaseListingGate = () => {}
+const listingGate = new Promise<void>((resolve) => {
+  releaseListingGate = resolve
+})
 const listVaultEntries = mock(async (uri: string) => {
   if (!bulkMetadata) return null
   if (bulkMetadataError) throw bulkMetadataError
   if (unreadable.has(uri)) throw new Error('Directory access denied')
   const children = directories.get(uri)
   if (!children) throw new Error('No such directory')
-  return children.map((child) => {
+  // A provider answers with the folder as it was when the read arrived, which
+  // is how a listing can overlap a mutation.
+  const snapshot = [...children]
+  if (listingGateUri === uri) {
+    listingGateUri = null
+    listingGateReached = true
+    await listingGate
+  }
+  return snapshot.map((child) => {
     const file = files.get(child)
     return {
       uri: child,
@@ -395,6 +409,8 @@ beforeEach(() => {
   bulkMetadata = false
   bulkUnknownSizes = false
   bulkMetadataError = undefined
+  listingGateUri = null
+  listingGateReached = false
   files.clear()
   directories.clear()
   directories.set(root, [])
@@ -1435,6 +1451,28 @@ test('a trash listing is reused until the trash changes', async () => {
   const uri = addFile('next.typ', '#title[Next]\n')
   await trashNote(vault, noteFor(uri))
   expect(cachedTrashedItems(vault)).toBeNull()
+})
+
+test('a trash mutation during a listing cannot republish the old listing', async () => {
+  const trash = addDirectory('.trash')
+  addFile('.trash/note.typ', '#title[Note]\n', trash)
+  const uri = addFile('next.typ', '#title[Next]\n')
+  bulkMetadata = true
+  await listTrashedItems(vault)
+
+  // The provider answers the walk with the trash as it was when the read
+  // arrived, and the mutation lands before the walk returns.
+  listingGateUri = uriFor('.trash')
+  const pending = listTrashedItems(vault)
+  for (let wait = 0; wait < 50 && !listingGateReached; wait++)
+    await new Promise((resolve) => setTimeout(resolve, 1))
+  expect(listingGateReached).toBe(true)
+  await trashNote(vault, noteFor(uri))
+  releaseListingGate()
+
+  expect(await pending).toHaveLength(1)
+  expect(cachedTrashedItems(vault)).toBeNull()
+  expect(await listTrashedItems(vault)).toHaveLength(2)
 })
 
 test('emptying the trash removes every trashed item and the trash folder', async () => {

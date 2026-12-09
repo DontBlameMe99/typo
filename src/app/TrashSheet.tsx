@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { ErrorBanner } from '../ErrorBanner'
@@ -44,16 +44,22 @@ export function TrashSheet({
   const [error, setError] = useState<string | null>(null)
   const alive = useAlive()
 
-  const reload = useCallback(async () => {
+  // A read that started before a mutation describes the trash as it was then,
+  // so only the newest read may paint.
+  const reads = useRef(0)
+  const reload = useCallback(async (): Promise<boolean> => {
+    const read = ++reads.current
     try {
       const next = await listTrashedItems(vault)
-      if (!alive.current) return
+      if (!alive.current || read !== reads.current) return false
       setItems((current) => (current && sameItems(current, next) ? current : next))
+      return true
     } catch (cause) {
-      if (!alive.current) return
+      if (!alive.current || read !== reads.current) return false
       setError(errorText(cause))
       // The read is over, so the sheet cannot keep saying it is still looking.
       setItems((current) => current ?? [])
+      return false
     }
   }, [alive, vault])
   useEffect(() => {
@@ -80,6 +86,7 @@ export function TrashSheet({
 
   const restore = async (item: TrashedItem) => {
     if (busy) return
+    reads.current++
     setBusy(true)
     setError(null)
     try {
@@ -93,6 +100,7 @@ export function TrashSheet({
   }
 
   const empty = async () => {
+    reads.current++
     setBusy(true)
     setError(null)
     try {
@@ -104,7 +112,12 @@ export function TrashSheet({
       setQuery('')
       await reload()
     } catch (cause) {
-      setError(errorText(cause))
+      const failure = errorText(cause)
+      // A provider can remove part of the trash before it reports the failure,
+      // so show what actually remains next to the original error. When it
+      // cannot be read either, drop rows that may no longer exist.
+      if (!(await reload())) setItems([])
+      setError(failure)
     } finally {
       setBusy(false)
     }

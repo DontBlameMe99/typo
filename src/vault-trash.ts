@@ -136,6 +136,8 @@ export async function trashNote(vault: Vault, note: Note): Promise<TrashedNote> 
     if (!removing) await discard(uri)
     const message = cause instanceof Error ? cause.message : String(cause)
     throw new Error(`Cannot move "${note.path}" to trash: ${message}`)
+  } finally {
+    forgetTrashedListing()
   }
   return { uri, path: `${path}/${destination.name}` }
 }
@@ -279,6 +281,8 @@ export async function trashFolder(vault: Vault, path: string): Promise<TrashedNo
   } catch (cause) {
     if (!removing) await discard(created)
     throw new Error(`Cannot move "${source.path}" to trash: ${message(cause)}`)
+  } finally {
+    forgetTrashedListing()
   }
   return { uri: created, path: `${trashPath}/${destination}` }
 }
@@ -308,10 +312,14 @@ async function trashRoot(vault: Vault): Promise<ListedEntry | undefined> {
 }
 
 // Opening the sheet again shows the listing the last walk produced instead of
-// reading the same trash folders again. Every trash mutation drops it.
+// reading the same trash folders again. Every trash mutation drops it, and a
+// walk that overlapped one describes the trash as it was before, so it may not
+// publish.
 let trashedListing: { vault: string; items: TrashedItem[] } | null = null
+let trashGeneration = 0
 
 function forgetTrashedListing() {
+  trashGeneration++
   trashedListing = null
 }
 
@@ -320,9 +328,10 @@ export function cachedTrashedItems(vault: Vault): TrashedItem[] | null {
 }
 
 export async function listTrashedItems(vault: Vault): Promise<TrashedItem[]> {
+  const generation = trashGeneration
   const root = await trashRoot(vault)
   if (!root) {
-    trashedListing = { vault: vault.uri, items: [] }
+    if (generation === trashGeneration) trashedListing = { vault: vault.uri, items: [] }
     return []
   }
 
@@ -359,15 +368,19 @@ export async function listTrashedItems(vault: Vault): Promise<TrashedItem[]> {
   const items = found.sort(
     (a, b) => a.originalPath.localeCompare(b.originalPath) || a.path.localeCompare(b.path)
   )
-  trashedListing = { vault: vault.uri, items }
+  if (generation === trashGeneration) trashedListing = { vault: vault.uri, items }
   return items
 }
 
 export async function emptyTrash(vault: Vault): Promise<void> {
   forgetTrashedListing()
-  const root = await trashRoot(vault)
-  if (!root) return
-  await FileSystem.deleteAsync(root.uri, { idempotent: true })
+  try {
+    const root = await trashRoot(vault)
+    if (!root) return
+    await FileSystem.deleteAsync(root.uri, { idempotent: true })
+  } finally {
+    forgetTrashedListing()
+  }
 }
 
 export async function restoreNote(
@@ -402,6 +415,7 @@ export async function restoreNote(
     throw new Error(`Cannot restore "${originalPath}": ${message(cause)}`)
   }
   await discard(trashed.uri)
+  forgetTrashedListing()
   return {
     path: originalPath,
     uri,
@@ -443,4 +457,5 @@ export async function restoreFolder(
     throw new Error(`Cannot restore "${originalPath}": ${message(cause)}`)
   }
   await discard(trashed.uri)
+  forgetTrashedListing()
 }
