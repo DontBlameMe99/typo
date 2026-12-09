@@ -122,12 +122,12 @@
       "updatedAt": "2026-12-06T21:00:48.219Z"
     },
     "search/1000/missing": {
-      "sha": "47e1a4cf3111a2c65b2646d62464312de729703d",
+      "sha": "e1d46c5644fb869e9a2f411720234cc15a63e3f5",
       "method": 2,
-      "medianMs": 0.3573549999998704,
-      "worstMedianMs": 0.3627760000000535,
+      "medianMs": 0.35528199999998833,
+      "worstMedianMs": 0.36131699999998546,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-08T01:58:36.249Z"
+      "updatedAt": "2026-12-09T05:54:06.341Z"
     },
     "search/1000/names": {
       "sha": "8c643fc2c9e4110f7c4358f9eb8686ddf5794004",
@@ -338,12 +338,12 @@
       "updatedAt": "2026-12-08T01:58:36.249Z"
     },
     "search/1000/transport-queries": {
-      "sha": "caebbd6cea6932bd1141104212ba43060b7339a6",
+      "sha": "e1d46c5644fb869e9a2f411720234cc15a63e3f5",
       "method": 2,
-      "medianMs": 0.04812199999992117,
-      "worstMedianMs": 0.054689000000053056,
+      "medianMs": 0.047669000000041706,
+      "worstMedianMs": 0.05135599999994156,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-04T07:32:44.195Z"
+      "updatedAt": "2026-12-09T05:54:06.341Z"
     },
     "workspace/510kb/render": {
       "sha": "39ed550e4c27cfec378ef62b181abe845d8a1e28",
