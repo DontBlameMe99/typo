@@ -1,6 +1,7 @@
 import type { ReactNode, Ref } from 'react'
-import { useMemo } from 'react'
+import { useCallback, useMemo, useRef } from 'react'
 import {
+  Pressable,
   type StyleProp,
   StyleSheet,
   TextInput,
@@ -28,11 +29,28 @@ export function SearchField({
 }) {
   const { colors } = useTheme()
   const s = useSearchFieldStyles(colors)
+  const input = useRef<TextInputInstance>(null)
+  const setInput = useCallback(
+    (instance: TextInputInstance | null) => {
+      input.current = instance
+      if (typeof inputRef === 'function') inputRef(instance)
+      else if (inputRef) inputRef.current = instance
+    },
+    [inputRef]
+  )
+  // The input is only as tall as its text, so taps on the rest of the pill
+  // have to land somewhere. The clear layer sits under the input, which keeps
+  // its own taps and cursor handling.
   return (
     <View style={[s.field, active && s.fieldActive, style]}>
+      <Pressable
+        accessible={false}
+        onPress={() => input.current?.focus()}
+        style={StyleSheet.absoluteFill}
+      />
       <Icon name="search" size={22} color={colors.accent} />
       <TextInput
-        ref={inputRef}
+        ref={setInput}
         accessibilityLabel={label}
         placeholderTextColor={colors.muted}
         autoCapitalize="none"
