@@ -114,7 +114,7 @@ function ColorSlider({
             widthValue.value = event.nativeEvent.layout.width
           }}
         >
-          {renderTrack()}
+          <View style={s.sliderRamp}>{renderTrack()}</View>
           <Reanimated.View
             pointerEvents="none"
             style={[s.sliderKnob, knob, { backgroundColor: knobColor }]}

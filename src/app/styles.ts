@@ -1269,6 +1269,9 @@ function makeStyles(colors: ThemeColors) {
       borderRadius: 7,
       justifyContent: 'center',
     },
+    // The ramp covers the knob's center travel, so the color under the knob is
+    // the color it picked.
+    sliderRamp: { flex: 1, marginHorizontal: SLIDER_KNOB_SIZE / 2 },
     sliderKnob: {
       position: 'absolute',
       top: -7,
