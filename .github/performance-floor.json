@@ -306,12 +306,12 @@
       "updatedAt": "2026-12-09T21:24:59.045Z"
     },
     "library/1000/card-dates": {
-      "sha": "70529c956bd689b30758f47a9aca2dc3adeef8e5",
+      "sha": "86d71e0d13e3ec3f9fc20d4a5f180b411fad10ab",
       "method": 2,
-      "medianMs": 0.5560029999999188,
-      "worstMedianMs": 0.5598710000001574,
+      "medianMs": 0.5554469999999583,
+      "worstMedianMs": 0.5597720000000663,
       "budgetMs": 16.7,
-      "updatedAt": "2026-11-27T00:52:26.886Z"
+      "updatedAt": "2026-12-09T22:44:11.258Z"
     },
     "editor/20000-ranges/literal": {
       "sha": "39ed550e4c27cfec378ef62b181abe845d8a1e28",
