@@ -55,7 +55,7 @@ and third-party document providers are not supported.
 </p>
 
 Search every note's name and text as you type. Tap a folder to browse, swipe a
-note right to favorite it or left to move it to `.trash`, and long-press to
+note right to star it or left to move it to `.trash`, and long-press to
 move it. The theme, accent color, and appearance live under the logo.
 
 Source and PDF share one screen. Tap **Source** or **PDF** and the views slide

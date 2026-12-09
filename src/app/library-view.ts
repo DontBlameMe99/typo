@@ -25,20 +25,20 @@ export function buildLibraryViews(
   folder: string,
   foldersByParent: Map<string, FolderRowItem[]>,
   notesByFolder: Map<string, Note[]>,
-  favoritePaths: Set<string>,
+  starPaths: Set<string>,
   folderRows: FolderRowsCache,
   sort: NoteSort
 ): LibraryView[] {
   return folderStack.map((path) => {
     const current = path === folder
     const childFolders = foldersByParent.get(path) ?? EMPTY_FOLDERS
-    const favoriteFolders = childFolders.filter((entry) => favoritePaths.has(entry.path))
-    const restFolders = childFolders.filter((entry) => !favoritePaths.has(entry.path))
+    const starFolders = childFolders.filter((entry) => starPaths.has(entry.path))
+    const restFolders = childFolders.filter((entry) => !starPaths.has(entry.path))
     const sorted = sortedNoteRows(folderRows, path, notesByFolder.get(path) ?? EMPTY_NOTES, sort)
-    const pinned = sorted.filter((row) => favoritePaths.has(row.result.note.path))
-    const notes = sorted.filter((row) => !favoritePaths.has(row.result.note.path))
+    const starred = sorted.filter((row) => starPaths.has(row.result.note.path))
+    const notes = sorted.filter((row) => !starPaths.has(row.result.note.path))
     const rows: LibraryRow[] = []
-    const orderedFolders = [...favoriteFolders, ...restFolders]
+    const orderedFolders = [...starFolders, ...restFolders]
     if (orderedFolders.length > 0 || sorted.length > 0) {
       rows.push({ kind: 'space', key: 'space:top', height: 6 })
     }
@@ -53,10 +53,10 @@ export function buildLibraryViews(
       }
       separated = true
     }
-    if (pinned.length > 0) {
-      if (separated) rows.push({ kind: 'space', key: 'space:pinned', height: 14 })
-      for (const row of pinned) {
-        rows.push({ kind: 'note', key: `pinned:${row.result.note.uri}`, result: row.result })
+    if (starred.length > 0) {
+      if (separated) rows.push({ kind: 'space', key: 'space:starred', height: 14 })
+      for (const row of starred) {
+        rows.push({ kind: 'note', key: `starred:${row.result.note.uri}`, result: row.result })
       }
       separated = true
     }
