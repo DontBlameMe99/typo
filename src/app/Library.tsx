@@ -38,7 +38,7 @@ import {
   readQuickAppendTarget,
   storeQuickAppendTarget,
 } from '../quick-append-config'
-import { SearchField } from '../search-field'
+import { SearchBox } from '../SearchBox'
 import { loadSortSync, storeSort } from '../sort'
 import { loadStars, loadStarsSync, storeStars } from '../stars'
 import { markStartup, reportStartup } from '../startup'
@@ -1525,7 +1525,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
                   onPress={() => searchInput.current?.focus()}
                   style={s.searchHit}
                 >
-                  <SearchField
+                  <SearchBox
                     inputRef={searchInput}
                     active={isSearching}
                     style={s.flex}
@@ -1547,7 +1547,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
                           searchInput.current?.blur()
                           setSortOpen(true)
                         }}
-                        style={s.searchFieldAction}
+                        style={s.searchAction}
                       >
                         <SwapFaces
                           swapped={isSearching}

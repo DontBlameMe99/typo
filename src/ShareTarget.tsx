@@ -26,8 +26,8 @@ import {
   useQuickSheet,
   useQuickStyles,
 } from './quick-sheet'
+import { SearchBox } from './SearchBox'
 import { SyntaxTextInput } from './SyntaxTextInput'
-import { SearchField } from './search-field'
 import { useTheme } from './theme'
 import type { Note, Vault } from './types'
 import { escapeTypstText } from './typst-escape'
@@ -261,7 +261,7 @@ function ShareSheet({ text }: { text: string }) {
                 {shared}
               </Text>
             </View>
-            <SearchField
+            <SearchBox
               label="Search notes"
               placeholder="Search notes"
               value={query}
