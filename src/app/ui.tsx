@@ -44,15 +44,12 @@ const SHEET_CLOSE_DURATION = 350
 const SHEET_REVEAL_TRAVEL = 160
 const SCREEN_SPRING = { damping: 34, mass: 0.82, overshootClamping: true, stiffness: 320 }
 
-// The dock's inset, so the edge swipe never covers the close button there.
-const SCREEN_EDGE_WIDTH = DOCK_INSET
-
 const backEdgeStyle = {
   position: 'absolute' as const,
   top: 0,
   bottom: 0,
   left: 0,
-  width: SCREEN_EDGE_WIDTH,
+  width: DOCK_INSET,
   zIndex: 10,
 }
 
