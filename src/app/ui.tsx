@@ -33,7 +33,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { Icon, type IconName } from '../icons'
 import { useTheme } from '../theme'
 import { spring, timing } from './motion'
-import { DOCK_INSET, keyboardBehavior, SWIPE_SPRING } from './shared'
+import { keyboardBehavior, SWIPE_SPRING } from './shared'
 import { useStyles } from './styles'
 
 const SHEET_SPRING = { damping: 34, mass: 0.8, overshootClamping: true, stiffness: 340 }
@@ -44,14 +44,10 @@ const SHEET_CLOSE_DURATION = 350
 const SHEET_REVEAL_TRAVEL = 160
 const SCREEN_SPRING = { damping: 34, mass: 0.82, overshootClamping: true, stiffness: 320 }
 
-const backEdgeStyle = {
-  position: 'absolute' as const,
-  top: 0,
-  bottom: 0,
-  left: 0,
-  width: DOCK_INSET,
-  zIndex: 10,
-}
+// A back swipe starts this close to the left edge. The band reads wider than
+// the system's own back zone so a swipe still works with gesture navigation;
+// only a horizontal drag becomes the swipe, never a tap.
+const SCREEN_EDGE_WIDTH = 40
 
 export type Dismiss = (after?: () => void) => void
 
@@ -185,6 +181,7 @@ export function Screen({
   onDismissStart,
   visible = true,
   instantIn = false,
+  instantOut = false,
   edge = 'right',
   swipeBack = false,
   dismissOnSwipe = true,
@@ -197,6 +194,7 @@ export function Screen({
   onDismissStart?: () => void
   visible?: boolean
   instantIn?: boolean
+  instantOut?: boolean
   edge?: 'right' | 'bottom'
   swipeBack?: boolean
   dismissOnSwipe?: boolean
@@ -249,12 +247,17 @@ export function Screen({
       after.current = done ?? null
       beginDismiss()
       Keyboard.dismiss()
+      if (instantOut) {
+        progress.value = 1
+        finish()
+        return
+      }
       progress.value = timing(1, { duration: 200 }, (finished) => {
         'worklet'
         if (finished) runOnJS(finish)()
       })
     },
-    [beginDismiss, dismissing, finish, progress, visible]
+    [beginDismiss, dismissing, finish, instantOut, progress, visible]
   )
   const commit = useCallback(() => {
     if (closing.current) return
@@ -297,12 +300,49 @@ export function Screen({
     return () => subscription.remove()
   }, [dismiss, visible])
   const interactive = visible && !exiting
+  const touchStartX = useSharedValue(0)
+  const touchStartY = useSharedValue(0)
+  const activated = useSharedValue(false)
   const swipe = useMemo(
     () =>
       Gesture.Pan()
         .enabled(swipeBack && interactive)
-        .activeOffsetX(8)
-        .failOffsetY([-18, 18])
+        // A drag is the swipe only when it starts at the screen edge. Asking for
+        // the activation keeps every other touch with the content, so rows and
+        // their icons take taps normally instead of being covered by the swipe.
+        .manualActivation(true)
+        .onTouchesDown((event, manager) => {
+          'worklet'
+          // A gesture that begins with more than one finger is never the swipe,
+          // so it fails instead of comparing moves against a stale start. A
+          // finger added later must not fail or re-gate a swipe under way.
+          if (event.numberOfTouches > 1) {
+            if (event.changedTouches.length === event.numberOfTouches) manager.fail()
+            return
+          }
+          const touch = event.allTouches[0]
+          if (!touch || touch.x > SCREEN_EDGE_WIDTH) {
+            manager.fail()
+            return
+          }
+          activated.value = false
+          touchStartX.value = touch.x
+          touchStartY.value = touch.y
+        })
+        .onTouchesMove((event, manager) => {
+          'worklet'
+          // The gate is only for the start of the drag. Once the swipe is the
+          // gesture, it follows the finger and ends on release.
+          if (activated.value) return
+          const touch = event.allTouches[0]
+          if (!touch) return
+          const dx = touch.x - touchStartX.value
+          if (Math.abs(touch.y - touchStartY.value) > 18 || dx < -8) manager.fail()
+          else if (dx > 8) {
+            activated.value = true
+            manager.activate()
+          }
+        })
         .onStart(() => {
           'worklet'
           dragging.value = true
@@ -357,6 +397,7 @@ export function Screen({
       canDismissBySwipe,
       commit,
       dismissing,
+      activated,
       dismissOnSwipe,
       dragStart,
       dragging,
@@ -364,6 +405,8 @@ export function Screen({
       progress,
       requestClose,
       swipeBack,
+      touchStartX,
+      touchStartY,
       width,
     ]
   )
@@ -379,26 +422,23 @@ export function Screen({
       {...inert(interactive)}
       accessibilityViewIsModal={interactive}
     >
-      <Reanimated.View
-        style={[
-          StyleSheet.absoluteFill,
-          {
-            backgroundColor: colors.paper,
-            paddingTop: insets ? top : 0,
-            paddingRight: insets ? right : 0,
-            paddingBottom: insets ? bottom : 0,
-            paddingLeft: insets ? left : 0,
-          },
-          motion,
-        ]}
-      >
-        {children}
-      </Reanimated.View>
-      {swipeBack && interactive ? (
-        <GestureDetector gesture={swipe}>
-          <View style={backEdgeStyle} />
-        </GestureDetector>
-      ) : null}
+      <GestureDetector gesture={swipe}>
+        <Reanimated.View
+          style={[
+            StyleSheet.absoluteFill,
+            {
+              backgroundColor: colors.paper,
+              paddingTop: insets ? top : 0,
+              paddingRight: insets ? right : 0,
+              paddingBottom: insets ? bottom : 0,
+              paddingLeft: insets ? left : 0,
+            },
+            motion,
+          ]}
+        >
+          {children}
+        </Reanimated.View>
+      </GestureDetector>
     </Reanimated.View>
   )
 }

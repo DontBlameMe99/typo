@@ -96,7 +96,10 @@ export function Settings({
   }))
   return (
     <>
-      <Screen onClose={onClose} swipeBack={!trashOpen} dismissRef={dismiss}>
+      {/* Settings is a menu: it appears and leaves in the frame of the tap, so
+          the row under the finger is the row that was tapped and the library is
+          live again the moment it is dismissed. */}
+      <Screen onClose={onClose} swipeBack={!trashOpen} instantIn instantOut dismissRef={dismiss}>
         <View style={s.screen} {...inert(!trashOpen)}>
           {persistenceError ? (
             <View style={s.errorInset}>

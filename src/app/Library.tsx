@@ -222,6 +222,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const vaultRef = useRef<Vault | null>(launch.vault)
   const busy = useRef(false)
   const modalWasOpen = useRef(false)
+  const settingsWasOpen = useRef(false)
+  // A scan was interrupted or asked for while a screen covered the library, so
+  // the work waits for the library. A plain visit still closes without a scan.
+  const scanPending = useRef(false)
   const vaultWasOpen = useRef(false)
   const foreground = useRef(AppState.currentState === 'active')
   busy.current = picking
@@ -421,6 +425,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     const target = vaultRef.current
     if (!target || scanningRef.current || busy.current) return
     if (!foreground.current) return
+    // A scan rewrites the whole library, so it stays off while another screen
+    // covers it. Behind a note or Settings it would stall their taps.
+    if (!libraryVisibleRef.current) return
+    scanPending.current = false
     return index(target, { quiet: true })
   }, [index])
 
@@ -546,14 +554,25 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
 
   useEffect(() => {
     // Only a screen that can change the vault is worth a scan when it closes.
-    // Settings cannot, and a scan of a large vault would run behind the library
-    // the user just came back to. Every screen still counts as open for the
-    // drop below, so a failing scan cannot yank the vault from under it.
-    const vaultOpen = !!selected || creating || !!moving
-    if (vaultWasOpen.current && !vaultOpen) void quietScan()
+    // Settings counts as open for the trash restore below, but a visit that
+    // changed nothing must not rescan the library behind the user's back.
+    // Every screen still counts as open for the drop below, so a failing scan
+    // cannot yank the vault from under it.
+    const vaultOpen = !!selected || creating || !!moving || settingsOpen
+    if (vaultWasOpen.current && !vaultOpen) {
+      if (!settingsWasOpen.current || scanPending.current) void quietScan()
+    }
     vaultWasOpen.current = vaultOpen
+    settingsWasOpen.current = settingsOpen
     modalWasOpen.current = vaultOpen || settingsOpen
   }, [selected, creating, moving, settingsOpen, quietScan])
+
+  useEffect(() => {
+    // A restore can ask for a scan while the folder picker is open, and the
+    // library takes no scans while it is picking. The picker closing is that
+    // moment, and the flag survives until a scan actually runs.
+    if (!picking && scanPending.current) void quietScan()
+  }, [picking, quietScan])
 
   async function chooseVault() {
     if (picking || backGate.blockOpening()) return
@@ -570,6 +589,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       }
       generation.current++
       scanningRef.current = false
+      pendingRefresh.current = null
+      scanPending.current = false
       starsReady.current = false
       folderRows.current.clear()
       if (vaultRef.current?.uri !== next.uri) {
@@ -714,6 +735,9 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const stopIndex = useCallback(() => {
     generation.current++
     scanningRef.current = false
+    // A queued refresh belongs to the scan being cancelled. Keeping it would
+    // let the next vault's scan start a scan for this one afterwards.
+    pendingRefresh.current = null
     setScanning(false)
     setSetup(null)
     setSetupDone(false)
@@ -927,9 +951,11 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       const trashed = { uri: item.uri, path: item.path }
       if (item.directory) await restoreFolder(target, trashed, item.originalPath)
       else await restoreNote(target, trashed, item.originalPath)
-      void index(target, { quiet: true })
+      // The menu is still open, so the scan that picks this up waits for the
+      // menu to close.
+      scanPending.current = true
     },
-    [index, stopIndex]
+    [stopIndex]
   )
   // An undone trash move needs the copy that emptying removed, so the notice
   // goes away with the trash.
@@ -1514,6 +1540,12 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
                     }
                     if (backGate.blockOpening()) return
                     Keyboard.dismiss()
+                    // A scan already running commits the whole library, which
+                    // would land behind the menu and stall its first taps. What
+                    // it would have refreshed, including a queued import, runs
+                    // again when the menu is gone.
+                    if (scanningRef.current || pendingRefresh.current) scanPending.current = true
+                    stopIndex()
                     openingScreen.current = 'settings'
                     setSettingsOpen(true)
                   }}
