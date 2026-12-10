@@ -66,6 +66,21 @@ test('a failed input refresh invalidates old snapshots and allows retry', async 
   expect(reads).toBe(3)
 })
 
+test('concurrent input reads share one failure and retry after it', async () => {
+  const gate = deferred<{ path: string; base64: string }[]>()
+  let reads = 0
+  const inputs = new CompilerInputs(() => {
+    reads++
+    return reads === 1 ? gate.promise : Promise.resolve([{ path: 'note.typ', base64: 'YQ==' }])
+  })
+  const pending = [inputs.get(), inputs.get(), inputs.get()]
+  expect(reads).toBe(1)
+  gate.reject(new Error('read failed'))
+  for (const read of pending) await expect(read).rejects.toThrow('read failed')
+  expect(await inputs.get()).toEqual([{ path: 'note.typ', base64: 'YQ==' }])
+  expect(reads).toBe(2)
+})
+
 test('debounce coalesces edits and sharing flushes the latest buffer', async () => {
   const calls: string[] = []
   const { queue, published } = setup(async (source) => {

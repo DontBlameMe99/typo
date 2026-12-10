@@ -49,18 +49,6 @@ test('parses a long line whose chunk cap lands inside a surrogate pair', () => {
   }
 })
 
-test('nested markup has deterministic colors without overlapping decorations', () => {
-  const source = '= Title *bold _nested_* #text(fill: red)[hello] $ x + 2 $\n'
-  const syntax = new TypstSyntax(language)
-  try {
-    const highlights = syntax.highlights(source)
-    for (let index = 1; index < highlights.length; index++)
-      expect(highlights[index].from).toBeGreaterThanOrEqual(highlights[index - 1].to)
-  } finally {
-    syntax.destroy()
-  }
-})
-
 test('incremental edits match a fresh parse across Unicode and multiple lines', () => {
   const incremental = new TypstSyntax(language)
   const fresh = new TypstSyntax(language)
@@ -73,7 +61,10 @@ test('incremental edits match a fresh parse across Unicode and multiple lines', 
       '#let a = 1\n#let b = 2\n#let c = 3\n',
       '#let a = 1\n#let b = 2\n\n\n#let c = 3\n',
     ]) {
-      expect(incremental.highlights(source)).toEqual(fresh.highlights(source))
+      const highlights = incremental.highlights(source)
+      expect(highlights).toEqual(fresh.highlights(source))
+      for (let index = 1; index < highlights.length; index++)
+        expect(highlights[index].from).toBeGreaterThanOrEqual(highlights[index - 1].to)
     }
   } finally {
     incremental.destroy()
@@ -186,6 +177,14 @@ test('a reused editor ignores changes, saves, paints, and focus from another not
   const painted = { type: 'painted', documentId: 'note-a:3', session: 1 } as const
   const focus = { type: 'focus', documentId: 'note-a:3', session: 1, focused: true } as const
   expect(editorMessage(JSON.stringify(change), 'note-a:3')).toEqual(change)
+  const escaped = { ...change, change: { from: 0, to: 3, insert: 'a"b\\c\nd' } }
+  expect(editorMessage(JSON.stringify(escaped), 'note-a:3')).toEqual(escaped)
+  expect(
+    editorMessage(
+      '{"change":{"insert":"new","to":3,"from":0},"session":1,"documentId":"note-a:3","type":"change"}',
+      'note-a:3'
+    )
+  ).toEqual(change)
   expect(editorMessage(JSON.stringify(save), 'note-a:3')).toEqual(save)
   expect(editorMessage(JSON.stringify(painted), 'note-a:3')).toEqual(painted)
   expect(editorMessage(JSON.stringify(focus), 'note-a:3')).toEqual(focus)

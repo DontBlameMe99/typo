@@ -24,6 +24,7 @@ test('a changed viewer or worker cannot reuse the previous WebView script URLs',
   }
   const oldShell = directory('<canvas id="canvas"></canvas>')
   expect(directory()).not.toBe(oldShell)
+  expect(runtimeDirectory(root, 'editor', html, assets)).not.toBe(directory())
 })
 
 function cache(entries: Record<string, 'directory' | 'file' | 'missing'>) {

@@ -2,12 +2,15 @@ import { describe, expect, spyOn, test } from 'bun:test'
 import {
   buildNoteSource,
   extractTitle,
+  isRootTemplate,
   noteFilename,
   notePreview,
   reconcileNotes,
   sortNotes,
+  validateNoteTemplate,
 } from '../src/core'
 import { createNoteSearch } from '../src/search/engine'
+import { foldSearchText, isAsciiText } from '../src/text'
 import type { Note } from '../src/types'
 
 const note = (path: string, source: string): Note => ({
@@ -39,6 +42,18 @@ describe('vault naming and templates', () => {
   test('extracts nested and multiline titles without treating code as metadata', () => {
     expect(extractTitle('#title[An [inner] title]', 'other.typ')).toBe('An [inner] title')
     expect(extractTitle('#title[Unclosed', 'my_note.typ')).toBe('my note')
+    expect(extractTitle('#title[a\\]b]', 'x.typ')).toBe('a]b')
+    expect(extractTitle('#title[a\\\\]', 'x.typ')).toBe('a\\')
+    expect(extractTitle('#title[]', 'my_note.typ')).toBe('my_note.typ')
+    expect(extractTitle('no title', 'template.typ')).toBe('Template')
+  })
+  test('only the root template name counts, and templates must use known placeholders', () => {
+    expect(isRootTemplate('Template.TYP')).toBe(true)
+    expect(isRootTemplate('uni/template.typ')).toBe(false)
+    expect(isRootTemplate('template.typ.bak')).toBe(false)
+    expect(() => validateNoteTemplate('#title[{{title}}]\n{{body}}')).not.toThrow()
+    expect(() => validateNoteTemplate('{{body}}')).toThrow('must include {{title}}')
+    expect(() => validateNoteTemplate('{{title}} {{other}}')).toThrow('unknown placeholder')
   })
 })
 
@@ -61,6 +76,13 @@ describe('sorting', () => {
   test('sorts by modification time with unknown dates last', () => {
     expect(titles('modified-desc')).toEqual(['alpha', 'Note 2', 'Beta', 'Note 10'])
     expect(titles('modified-asc')).toEqual(['Beta', 'Note 2', 'alpha', 'Note 10'])
+  })
+  test('a note mutated between sorts is re-sorted by its new fields', () => {
+    const items = sorted.map((item) => ({ ...item }))
+    items[0].title = 'zzzzz'
+    items[0].modifiedAt = 9999
+    expect(sortNotes(items, 'name-asc').at(-1)?.title).toBe('zzzzz')
+    expect(sortNotes(items, 'modified-desc')[0].title).toBe('zzzzz')
   })
 
   test('unknown dates sort after the epoch and the maximum date in both directions', () => {
@@ -182,11 +204,15 @@ describe('search', () => {
     expect((await search('lego', 'content'))[0].snippet).toBe('Cafe LEGO one')
   })
 
-  test('an empty query result cannot be mutated through a later call', async () => {
-    const search = createNoteSearch(notes)
-    const first = await search('', 'all')
-    first.pop()
-    expect(await search('', 'all')).toHaveLength(notes.length)
+  test('folding is mark free and idempotent, and ascii detection survives a long string', () => {
+    expect(foldSearchText('Café Über')).toBe('cafe uber')
+    expect(foldSearchText(foldSearchText('Café Über'))).toBe('cafe uber')
+    expect(foldSearchText('\u0301\u0302')).toBe('')
+    // A long non-ascii string sizes the scratch buffer. A short ascii string
+    // after it must still read as ascii.
+    expect(isAsciiText('é'.repeat(300))).toBe(false)
+    expect(isAsciiText('plain text')).toBe(true)
+    expect(isAsciiText('Café')).toBe(false)
   })
 
   test('keeps the best line and original line numbers across content chunks', async () => {

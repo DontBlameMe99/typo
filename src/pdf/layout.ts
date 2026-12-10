@@ -7,9 +7,6 @@ const MAX_ZOOM = 4
 // so a scroll back is cheap without keeping more canvases than a phone can afford.
 export const MAX_CACHED_PAGES = 4
 export const MAX_CACHED_PIXELS = 6_000_000
-export function clampPage(page: number, count: number): number {
-  return Math.min(Math.max(1, Math.round(Number.isFinite(page) ? page : 1)), count)
-}
 
 export function clampZoom(zoom: number): number {
   return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number.isFinite(zoom) ? zoom : 1))

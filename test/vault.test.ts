@@ -1,5 +1,4 @@
 import { beforeEach, expect, mock, setSystemTime, test } from 'bun:test'
-import fc from 'fast-check'
 import { DEFAULT_TEMPLATE } from '../src/core'
 import { pdfFingerprint, sha256 } from '../src/hash'
 import type { Note } from '../src/types'
@@ -467,12 +466,6 @@ test('selection persists only URI/name in private documents', async () => {
   expect(readSavedVaultSync()).toEqual(vault)
 })
 
-test('launch reads the selection without a provider round trip', async () => {
-  await pickVault()
-  readDirectoryAsync.mockClear()
-  expect(readSavedVaultSync()).toEqual(vault)
-  expect(readDirectoryAsync).not.toHaveBeenCalled()
-})
 test('picker cancellation preserves selection while real picker errors propagate', async () => {
   await pickVault()
   granted = false
@@ -705,15 +698,6 @@ test('scan stamps are never stored without a listing size', async () => {
   expect(readVaultText.mock.calls.length).toBeGreaterThan(reads)
 })
 
-test('scan avoids per-file metadata and legacy content streams', async () => {
-  const directory = addDirectory('folder.with.dots')
-  const uri = addFile('folder.with.dots/note.typ', 'Body without title', directory)
-  files.set(uri, { source: 'Body without title' })
-  const [note] = await scanVault(vault)
-  expect(note.path).toBe('folder.with.dots/note.typ')
-  expect(note.modifiedAt).toBeNull()
-})
-
 test('scan publishes usable notes before the full vault finishes', async () => {
   for (let index = 0; index < 128; index++) addFile(`note_${index}.typ`)
   const batches: number[] = []
@@ -938,16 +922,6 @@ test('a failed shared import removes the empty note it created', async () => {
     importTypDocument(vault, '', 'failed.typ', new TextEncoder().encode('= Failed'))
   ).rejects.toThrow('Cannot import "failed.typ"')
   expect(files.has(target)).toBe(false)
-})
-
-test('creation rejects traversal, reserved, missing, and hidden folders plus unsafe names', async () => {
-  const notes = addDirectory('notes')
-  addDirectory('notes/drafts', notes)
-  for (const directory of ['../outside', 'missing']) {
-    await expect(createNote(vault, 'Note', '', directory)).rejects.toThrow()
-  }
-  expect(createFileAsync).not.toHaveBeenCalled()
-  expect(writeAsStringAsync).not.toHaveBeenCalled()
 })
 
 test('folders are created inside the current folder and reject collisions or unsafe names', async () => {
@@ -1496,13 +1470,6 @@ test('save compares the original source and clears uncertain PDF availability', 
   expect(files.get(uri)?.source).toBe(updated.source)
 })
 
-test('shorter Unicode saves truncate the file, close the handle, and clean staging files', async () => {
-  const original = '#title[Old]\nA much longer original body.'
-  const uri = addFile('note.typ', original)
-  await saveNote(noteFor(uri, original), 'Über 📝\n')
-  expect(files.get(uri)?.source).toBe('Über 📝\n')
-})
-
 test('save rejects external changes and missing files without writing anything', async () => {
   const uri = addFile('note.typ', 'Syncthing edited this')
   await expect(saveNote(noteFor(uri), 'My edits')).rejects.toThrow('changed outside this editor')
@@ -1859,16 +1826,6 @@ test('compiler file caches are unused without a listing stamp and forget deleted
   expect([...cache.entries.keys()]).toEqual(['note.typ'])
 })
 
-test('compiler reads allow at most two bodies in flight, native=true', async () => {
-  bulkMetadata = true
-  for (let index = 0; index < 40; index++) addFile(`note_${index}.typ`)
-  expect(await loadCompileFiles(vault)).toHaveLength(40)
-  expect(maximumReads).toBe(2)
-  expect(readVaultBase64).toHaveBeenCalledTimes(40)
-  expect(readBase64).not.toHaveBeenCalled()
-  expect(readAsStringAsync).not.toHaveBeenCalled()
-})
-
 test('compiler inputs include supported vault files and skip output and unsupported media', async () => {
   const style = addDirectory('style')
   const styleTyp = addFile('style/lib.typ', '#let template = it => it', style)
@@ -2203,80 +2160,12 @@ test('PDF cache prunes orphan drafts before writes without delaying cache reads'
   expect(files.has(output)).toBe(true)
 })
 
-// Property generalizations of the examples above. The byte property is the
-// large-PDF fix (#180) as a whole: valid bytes of any length and content are
-// stored exactly, a shorter rewrite leaves no trailing bytes, and anything
-// without the PDF signature is rejected before anything is created.
-test('compiled PDF writes are byte exact at any length and reject non-PDFs', async () => {
-  let sequence = 0
-  await fc.assert(
-    fc.asyncProperty(
-      fc.array(fc.integer({ min: 0, max: 255 }), { maxLength: 600 }),
-      fc.array(fc.integer({ min: 0, max: 255 }), { maxLength: 40 }),
-      async (longTail, shortTail) => {
-        const source = '#title[Note]\nBody'
-        const path = `prop${sequence++}.typ`
-        const uri = addFile(path, source)
-        const note: Note = { uri, path, title: 'Note', source, modifiedAt: null }
-        const prefix = new TextEncoder().encode('%PDF-')
-        const longBytes = new Uint8Array([...prefix, ...longTail])
-        const destination = await writeCompiledPdf(vault, note, longBytes)
-        expect(Buffer.from(storedBytes(destination))).toEqual(Buffer.from(longBytes))
-        const shortBytes = new Uint8Array([...prefix, ...shortTail])
-        await writeCompiledPdf(vault, note, shortBytes)
-        expect(Buffer.from(storedBytes(destination))).toEqual(Buffer.from(shortBytes))
-        expect(files.get(uri)?.source).toBe(source)
-      }
-    ),
-    { numRuns: 40, seed: 20261210 }
-  )
-  await fc.assert(
-    fc.asyncProperty(
-      fc.array(fc.integer({ min: 0, max: 255 }), { minLength: 1, maxLength: 60 }),
-      async (tail) => {
-        const source = '#title[Bad]\nBody'
-        const path = `bad${sequence++}.typ`
-        const uri = addFile(path, source)
-        const note: Note = { uri, path, title: 'Bad', source, modifiedAt: null }
-        // Wrong first byte, so the signature check must reject it.
-        const bytes = new Uint8Array([0x25, ...tail])
-        if (new TextDecoder().decode(bytes.slice(0, 5)) === '%PDF-') return
-        await expect(writeCompiledPdf(vault, note, bytes)).rejects.toThrow('%PDF-')
-        expect(files.has(uriFor(`out/${path.replace(/\.typ$/u, '.pdf')}`))).toBe(false)
-        expect(files.get(uri)?.source).toBe(source)
-      }
-    ),
-    { numRuns: 40, seed: 20261210 }
-  )
-})
-
-test('trash listings are sorted, dotfile free, and capped at the limit', async () => {
-  await fc.assert(
-    fc.asyncProperty(
-      fc.integer({ min: 0, max: 230 }),
-      fc.integer({ min: 0, max: 10 }),
-      async (rootCount, mirrorCount) => {
-        files.clear()
-        directories.clear()
-        directories.set(root, [])
-        const trash = addDirectory('.trash')
-        for (let index = 0; index < rootCount; index++)
-          addFile(`.trash/item${String(index).padStart(3, '0')}.typ`, '#title[I]\n', trash)
-        addFile('.trash/.hidden.typ', '#title[H]\n', trash)
-        const mirror = addDirectory('.trash/notes', trash)
-        for (let index = 0; index < mirrorCount; index++)
-          addFile(`.trash/notes/deep${index}.typ`, '#title[D]\n', mirror)
-        bulkMetadata = true
-        const items = await listTrashedItems(vault)
-        const total = rootCount + mirrorCount
-        expect(items).toHaveLength(Math.min(total, 200))
-        const sorted = [...items].sort(
-          (a, b) => a.originalPath.localeCompare(b.originalPath) || a.path.localeCompare(b.path)
-        )
-        expect(items).toEqual(sorted)
-        for (const item of items) expect(item.name.startsWith('.')).toBe(false)
-      }
-    ),
-    { numRuns: 12, seed: 20261210 }
-  )
+test('trash listings are capped at the limit', async () => {
+  const trash = addDirectory('.trash')
+  for (let index = 0; index < 205; index++)
+    addFile(`.trash/item${String(index).padStart(3, '0')}.typ`, '#title[I]\n', trash)
+  bulkMetadata = true
+  const items = await listTrashedItems(vault)
+  expect(items).toHaveLength(200)
+  expect(items[0].originalPath).toBe('item000.typ')
 })

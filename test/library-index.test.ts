@@ -83,6 +83,7 @@ describe('vault index', () => {
     expect(check([0, 0], '')).toBeNull()
     expect(check([-1], '')).toBeNull()
     expect(check([0], 'extra')).toBeNull()
+    expect(check([1], '')).toBeNull()
     expect(check([0], '')).toEqual({ notes: [note('a.typ', '')], folders: [''] })
   })
 

@@ -42,6 +42,7 @@ describe('Typst typing', () => {
 
   test('pairs backticks and quotes around the caret', () => {
     expect(autoEdit('code ', 5, '`')).toEqual({ from: 5, to: 5, insert: '``', cursor: 6 })
+    expect(autoEdit('ab', 1, '"')).toEqual({ from: 1, to: 1, insert: '""', cursor: 2 })
   })
 
   test('types over the closing half of a pair', () => {
@@ -58,5 +59,7 @@ describe('Typst typing', () => {
     })
     // Past the pair, another tick stays alone instead of opening a code span.
     expect(autoEdit('``', 2, '`')).toEqual({ from: 2, to: 2, insert: '`', cursor: 3 })
+    // Inside a longer run of backticks the caret types over the next tick.
+    expect(autoEdit('````', 2, '`')).toEqual({ from: 2, to: 3, insert: '`', cursor: 3 })
   })
 })
