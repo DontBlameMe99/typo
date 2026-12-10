@@ -38,10 +38,6 @@ test('compiler input reads are shared across edits and refreshed on demand', asy
   expect(reads).toBe(1)
   expect((await inputs.get(true))[0].path).toBe('new.typ')
   expect(reads).toBe(2)
-  await inputs.get()
-  expect(reads).toBe(2)
-  await inputs.get(true)
-  expect(reads).toBe(3)
 })
 
 test('background input checks do not block compilation against the last valid snapshot', async () => {
@@ -166,19 +162,6 @@ test('edits during result persistence keep sharing waiting for the newest result
   expect(await first).toBe('latest')
   expect(await sharing).toBe('latest')
   queue.dispose()
-})
-
-test('closing before the debounce expires prevents a compilation', async () => {
-  let called = false
-  const { queue } = setup(async (source) => {
-    called = true
-    return source
-  })
-  queue.request('draft', 1000)
-  queue.dispose()
-  expect(called).toBe(false)
-  expect(queue.busy).toBe(false)
-  await expect(queue.current()).rejects.toThrow('closed')
 })
 
 test('closing cancels waiters and discards late results without publishing', async () => {

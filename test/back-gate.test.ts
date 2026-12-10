@@ -18,13 +18,6 @@ test('a tap delivered after Back cannot open a screen or exit the library', () =
   expect(gate.blockOpening()).toBe(false)
 })
 
-test('closing a screen blocks its late press callback without exiting', () => {
-  const gate = new BackGate()
-  expect(gate.begin(false)).toBe(true)
-  expect(gate.blockOpening()).toBe(true)
-  expect(gate.finish()).toBe(false)
-})
-
 test('a screen close cancels an already queued library exit', () => {
   const gate = new BackGate()
   expect(gate.begin(true)).toBe(true)

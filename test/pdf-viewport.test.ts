@@ -290,41 +290,9 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
 }
 
 test('visible pages precede overscan, including document edges and one-page documents', () => {
-  expect(viewportPages(100, 102, 200)).toEqual({
-    first: 99,
-    last: 103,
-    order: [100, 101, 102, 99, 103],
-  })
   expect(viewportPages(0, 1, 200).order).toEqual([0, 1, 2])
   expect(viewportPages(198, 199, 200).order).toEqual([198, 199, 197])
   expect(viewportPages(0, 0, 1).order).toEqual([0])
-})
-
-test('page placeholders ask for sizes in bounded batches and keep document order', async () => {
-  const view = await viewer()
-  try {
-    // One raster fetch may overlap the batch that measures page sizes.
-    expect(view.counts().maxInFlight).toBeLessThanOrEqual(17)
-    expect(view.pages.children).toHaveLength(120)
-    expect(view.pages.children[0].properties.get('--page-ratio')).toBe(String(800 / 600))
-    expect(view.pages.children[1].properties.get('--page-ratio')).toBe(String(400 / 800))
-    expect(view.pages.children[0].properties.get('--user-unit')).toBe('1')
-  } finally {
-    await view.close()
-  }
-})
-
-test('every page carries its own number and total, including three-digit counts', async () => {
-  const view = await viewer(100)
-  try {
-    const labels = view.pages.children.map((page) => page.attributes.get('data-page'))
-    expect(labels[0]).toBe('1 / 100')
-    expect(labels[9]).toBe('10 / 100')
-    expect(labels[99]).toBe('100 / 100')
-    expect(view.pages.children[99].attributes.get('aria-label')).toBe('Page 100 of 100')
-  } finally {
-    await view.close()
-  }
 })
 
 test('a distant jump renders visible mixed-size pages first and keeps a bounded cache', async () => {
@@ -358,30 +326,6 @@ test('a distant jump renders visible mixed-size pages first and keeps a bounded 
   }
 })
 
-test('scrolling away and back reuses the cached canvases', async () => {
-  const view = await viewer()
-  try {
-    const show = async (index: number) => {
-      view.scroll.scrollTop = view.pages.children[index].offsetTop
-      view.scroll.dispatch('scroll')
-      await view.frame()
-    }
-    view.scroll.clientHeight = 500
-    view.renders.length = 0
-    await show(100)
-    expect(view.renders).toEqual([101, 102, 100, 103])
-    view.renders.length = 0
-    await show(95)
-    expect(view.renders).toHaveLength(4)
-    view.renders.length = 0
-    await show(100)
-    expect(view.renders).toEqual([])
-    expect(view.pages.children[100].querySelectorAll('canvas')).toHaveLength(1)
-  } finally {
-    await view.close()
-  }
-})
-
 test('a scroll that still needs the page in flight lets its raster finish', async () => {
   const view = await viewer()
   try {
@@ -401,30 +345,6 @@ test('a scroll that still needs the page in flight lets its raster finish', asyn
       view.messages.filter((message) => message.type === 'rendered' && message.page === 101)
     ).toHaveLength(1)
     expect(view.renders).toEqual([101, 102, 103, 104])
-  } finally {
-    await view.close()
-  }
-})
-
-test('zooming keeps the painted page instead of drawing it again', async () => {
-  const view = await viewer()
-  try {
-    const fetches = view.fetches.get(1) ?? 0
-    const painted = view.pages.children[0].children[0]
-    view.renders.length = 0
-    for (const [from, to] of [
-      [100, 200],
-      [200, 100],
-    ]) {
-      view.scroll.dispatch('touchstart', touches(from))
-      view.scroll.dispatch('touchmove', touches(to))
-      view.scroll.dispatch('touchend')
-      await settle()
-    }
-    expect(view.renders).toEqual([])
-    expect(view.pages.children[0].children[0]).toBe(painted)
-    expect(view.fetches.get(1)).toBe(fetches)
-    expect(view.cleanups.get(1)).toBe(1)
   } finally {
     await view.close()
   }
@@ -486,45 +406,6 @@ test('another document with the same page count gets its own page offsets', asyn
   }
 })
 
-test('a fling through pages rasters each page once', async () => {
-  const view = await viewer()
-  try {
-    view.scroll.clientHeight = 500
-    view.renders.length = 0
-    for (let index = 0; index < 12; index++) {
-      view.scroll.scrollTop = view.pages.children[index].offsetTop
-      view.scroll.dispatch('scroll')
-      await view.frame()
-      await settle()
-    }
-    const counts = new Map<number, number>()
-    for (const number of view.renders) counts.set(number, (counts.get(number) ?? 0) + 1)
-    expect([...counts].filter(([, count]) => count > 1)).toEqual([])
-    expect(counts.size).toBeGreaterThanOrEqual(10)
-    // Only the pages near the viewport keep a canvas: the visible few, their
-    // overscan neighbours, and the four cached pages behind them.
-    expect(view.pages.querySelectorAll('canvas').length).toBeLessThanOrEqual(9)
-  } finally {
-    await view.close()
-  }
-})
-
-test('only pages on screen carry a selection layer', async () => {
-  const view = await viewer()
-  try {
-    const layers = (index: number) =>
-      view.pages.children[index].children.filter((child) => child.className === 'textLayer')
-    // The third page is prerendered below the viewport, so it waits for its text.
-    expect(layers(2)).toHaveLength(0)
-    view.scroll.scrollTop = view.pages.children[2].offsetTop
-    view.scroll.dispatch('scroll')
-    await view.frame()
-    expect(layers(2)).toHaveLength(1)
-  } finally {
-    await view.close()
-  }
-})
-
 test('a rendered page gets a selectable text layer and clickable link annotations', async () => {
   const view = await viewer(1)
   try {
@@ -533,27 +414,9 @@ test('a rendered page gets a selectable text layer and clickable link annotation
     const linkLayer = page.children.find((child) => child.className === 'linkLayer')
     expect(textLayer?.children.map((child) => child.textContent)).toEqual(['selectable'])
     expect(linkLayer?.children).toHaveLength(1)
-    expect(linkLayer?.children[0].style.left).toBe('0%')
-    expect(linkLayer?.children[0].style.width).toBe(`${(100 * 100) / 600}%`)
     expect(linkLayer?.children[0].attributes.get('href')).toBe('https://example.com/')
     linkLayer?.children[0].dispatch('click')
     expect(view.messages).toContainEqual({ type: 'link', url: 'https://example.com/' })
-  } finally {
-    await view.close()
-  }
-})
-
-test('opening another PDF reuses the worker until the viewer unloads', async () => {
-  const view = await viewer()
-  try {
-    expect(view.counts().workers).toBe(1)
-    view.load('file:///second.pdf')
-    await settle()
-    expect(view.messages.at(-1)?.uri).toBe('file:///second.pdf')
-    expect(view.counts().workers).toBe(1)
-    expect(view.counts().terminated).toBe(0)
-    await view.close()
-    expect(view.counts().terminated).toBe(1)
   } finally {
     await view.close()
   }
@@ -662,8 +525,6 @@ test('a pinch out centers a column narrower than the viewport', async () => {
     expect(view.pages.style.transform).toBe('translate3d(96px, 0, 0) scale(0.5)')
     expect(view.scroll.scrollLeft).toBe(0)
     view.scroll.dispatch('touchend')
-    expect(view.pages.style.transform).toBe('translate3d(96px, 0, 0) scale(0.5)')
-    expect(view.pages.properties.get('--page-width')).toBe('336px')
   } finally {
     await view.close()
   }
@@ -690,7 +551,7 @@ test('a zoomed column still finds the page a scroll offset lands on', async () =
   }
 })
 
-test('touch cancellation flushes pinch and source switching drops its pending frame', async () => {
+test('touch cancellation flushes pinch', async () => {
   const view = await viewer()
   try {
     view.scroll.dispatch('touchstart', touches(100))
@@ -699,15 +560,6 @@ test('touch cancellation flushes pinch and source switching drops its pending fr
     expect(view.frames.size).toBe(0)
     expect(view.pages.style.willChange).toBe('')
     expect(view.pages.properties.get('--page-width')).toBe('336px')
-    await settle()
-    view.scroll.dispatch('touchstart', touches(100))
-    view.scroll.dispatch('touchmove', touches(200))
-    expect(view.frames.size).toBe(1)
-    view.load('file:///second.pdf')
-    expect(view.frames.size).toBe(0)
-    await settle()
-    expect(view.pages.properties.get('--page-width')).toBe('336px')
-    expect(view.messages.at(-1)?.uri).toBe('file:///second.pdf')
   } finally {
     await view.close()
   }

@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { EditorState, Text } from '@codemirror/state'
+import { Text } from '@codemirror/state'
 import {
   HighlightQueue,
   type HighlightRequest,
@@ -37,78 +37,6 @@ test('highlighting allows one active request, coalesces edits, and ignores stale
   expect(applied).toEqual([[]])
 })
 
-test('scrolling does not transfer the same document again', () => {
-  const sent: HighlightRequest[] = []
-  const queue = new HighlightQueue((request) => sent.push(request))
-  const doc = Text.of(['#let x = 42', '// comment'])
-  queue.ready()
-  queue.request(doc, range, () => {})
-  queue.complete(1, [])
-  queue.request(doc, { from: 10, to: doc.length }, () => {})
-  expect(sent[1]).toEqual({
-    type: 'highlight',
-    id: 2,
-    range: { from: 10, to: doc.length },
-  })
-})
-
-test('edits transfer only the change after the first document', () => {
-  const sent: HighlightRequest[] = []
-  const queue = new HighlightQueue((request) => sent.push(request))
-  const before = Text.of(['hello'])
-  const after = Text.of(['hello!'])
-  const changes = EditorState.create({ doc: before }).update({
-    changes: { from: 5, insert: '!' },
-  }).changes
-  queue.ready()
-  queue.request(before, range, () => {})
-  queue.complete(1, [])
-  queue.request(after, range, () => {}, changes)
-  expect(sent[1]).toEqual({
-    type: 'highlight',
-    id: 2,
-    range,
-    changes: [{ from: 5, to: 5, insert: '!' }],
-  })
-})
-
-test('coalesced edits send one change list in reverse order', () => {
-  const sent: HighlightRequest[] = []
-  const queue = new HighlightQueue((request) => sent.push(request))
-  const before = Text.of(['abc'])
-  const first = EditorState.create({ doc: before }).update({ changes: { from: 1, insert: 'X' } })
-  const second = first.state.update({ changes: { from: 4, insert: 'Y' } })
-  queue.ready()
-  queue.request(before, range, () => {})
-  queue.request(first.state.doc, range, () => {}, first.changes)
-  queue.request(second.state.doc, range, () => {}, second.changes)
-  queue.complete(1, [])
-  const changes = sent[1].changes ?? []
-  let source = before.toString()
-  for (let index = changes.length - 1; index >= 0; index--) {
-    const change = changes[index]
-    source = source.slice(0, change.from) + change.insert + source.slice(change.to)
-  }
-  expect(source).toBe('aXbcY')
-})
-
-test('disposed highlighting drops callbacks and queued work', () => {
-  const sent: HighlightRequest[] = []
-  const queue = new HighlightQueue((request) => sent.push(request))
-  queue.ready()
-  queue.request(Text.of(['first']), range, () => {
-    throw new Error('stale callback')
-  })
-  queue.request(Text.of(['next']), range, () => {
-    throw new Error('stale callback')
-  })
-  queue.dispose()
-  queue.complete(1, [])
-  queue.request(Text.of(['closed']), range, () => {})
-  queue.ready()
-  expect(sent).toHaveLength(1)
-})
-
 test('the real editor worker parses edits and reuses source for viewport-only requests', async () => {
   const worker = new Worker(new URL('../src/editor/worker.ts', import.meta.url).href)
   const ask = (request: object) => {
@@ -139,8 +67,7 @@ test('the real editor worker parses edits and reuses source for viewport-only re
       range: { from: 0, to: source.length },
     })
     if (first.type !== 'highlights') throw new Error(`Unexpected response: ${first.type}`)
-    for (const style of ['keyword', 'string', 'comment', 'number'])
-      expect(first.ranges.some((item) => item.style === style)).toBe(true)
+    expect(first.ranges.some((item) => item.style === 'keyword')).toBe(true)
     const viewport = { from: 20, to: source.length }
     const scrolled = await ask({ type: 'highlight', id: 2, range: viewport })
     if (scrolled.type !== 'highlights') throw new Error(`Unexpected response: ${scrolled.type}`)

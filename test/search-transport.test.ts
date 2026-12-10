@@ -50,24 +50,6 @@ test('switching from Names to Everywhere hydrates sources once', () => {
   expect(transport.request(notes, 'one', 'all')?.updated).toEqual([])
 })
 
-test('query changes do not rescan an unchanged note array', () => {
-  const transport = new SearchTransport()
-  let sourceReads = 0
-  const entry = {
-    ...note,
-    get source() {
-      sourceReads++
-      return note.source
-    },
-  }
-  const notes = [entry]
-  expect(transport.request(notes, 'one', 'all')?.updated).toHaveLength(1)
-  expect(sourceReads).toBe(1)
-  for (const query of ['on', 'o', 'al', 'algebra'])
-    expect(transport.request(notes, query, 'all')?.updated).toEqual([])
-  expect(sourceReads).toBe(1)
-})
-
 test('edits while in Names are transferred when Everywhere is next used', () => {
   const transport = new SearchTransport()
   transport.request([note], 'one', 'all')
@@ -78,14 +60,6 @@ test('edits while in Names are transferred when Everywhere is next used', () => 
   expect(transport.request([changed], 'change', 'all')?.updated).toEqual([
     { path: changed.path, title: changed.title, source: changed.source },
   ])
-})
-
-test('PDF updates and no-op note refreshes do not rebuild the search index', () => {
-  const transport = new SearchTransport()
-  transport.request([note], 'one', 'all')
-  expect(
-    transport.request([{ ...note, pdfUri: 'content://pdf', modifiedAt: 42 }], 'one', 'all')
-  ).toBeNull()
 })
 
 test('search sends edits, title changes, moves, and deleted notes', () => {

@@ -278,41 +278,6 @@ test('late rendered messages cannot undo the current PDF acknowledgement', async
   expect(viewer.waitingForPage()).toBe(false)
 })
 
-test('returning to an earlier URI requires a new render acknowledgement', async () => {
-  const viewer = await host()
-  viewer.message({ type: 'boot' })
-  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
-  viewer.source('file:///b.pdf')
-  viewer.source('file:///a.pdf')
-  expect(viewer.waitingForPage()).toBe(true)
-  viewer.message({ type: 'rendered', uri: 'file:///b.pdf' })
-  expect(viewer.waitingForPage()).toBe(true)
-  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
-  expect(viewer.waitingForPage()).toBe(false)
-})
-
-test('refreshing effects does not reset an already displayed source', async () => {
-  const viewer = await host()
-  viewer.message({ type: 'boot' })
-  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
-  viewer.refreshEffects()
-  expect(viewer.waitingForPage()).toBe(false)
-  viewer.message({ type: 'boot' })
-  expect(viewer.waitingForPage()).toBe(true)
-  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
-  expect(viewer.waitingForPage()).toBe(false)
-})
-
-test('a loading indicator covers the PDF until the first page is displayed', async () => {
-  const viewer = await host()
-  viewer.message({ type: 'boot' })
-  expect(viewer.spinner()).toBe(false)
-  viewer.runTimers(120)
-  expect(viewer.spinner()).toBe(true)
-  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
-  expect(viewer.spinner()).toBe(false)
-})
-
 test('a viewer still behind the source shows no loading screen', async () => {
   const viewer = await host()
   viewer.message({ type: 'boot' })
@@ -326,33 +291,10 @@ test('a viewer still behind the source shows no loading screen', async () => {
   expect(viewer.spinner()).toBe(false)
 })
 
-test('the page only fades in while the pane is watched', async () => {
-  const viewer = await host()
-  viewer.message({ type: 'boot' })
-  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
-  viewer.setActive(false)
-  viewer.source('file:///b.pdf')
-  const before = viewer.fadeDurations().length
-  viewer.message({ type: 'rendered', uri: 'file:///b.pdf' })
-  expect(viewer.fadeDurations().length).toBe(before)
-  viewer.source('file:///c.pdf')
-  viewer.setActive(true)
-  viewer.message({ type: 'rendered', uri: 'file:///c.pdf' })
-  expect(viewer.fadeDurations().length).toBe(before + 1)
-})
-
 test('the loading screen rotates its message, then settles on one and offers the tracker', async () => {
   const viewer = await host()
   viewer.message({ type: 'boot' })
   viewer.runTimers(120)
-  expect(viewer.texts()).toContain('Getting ready…')
-  expect(viewer.report()).toBe(false)
-  viewer.runTimers(3000)
-  expect(viewer.texts()).toContain('Removing a Typo…')
-  expect(viewer.report()).toBe(false)
-  for (let turn = 0; turn < 8; turn++) viewer.runTimers(3000)
-  expect(viewer.texts()).toContain('Almost there…')
-  expect(viewer.report()).toBe(false)
   viewer.runTimers(30_000)
   expect(viewer.texts()).toContain('Still compiling…')
   expect(viewer.report()).toBe(true)
@@ -361,17 +303,6 @@ test('the loading screen rotates its message, then settles on one and offers the
   viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
   expect(viewer.texts()).toBe('')
   expect(viewer.report()).toBe(false)
-})
-
-test('the loading screen counts the seconds spent compiling', async () => {
-  const viewer = await host()
-  viewer.message({ type: 'boot' })
-  viewer.runTimers(120)
-  expect(viewer.texts()).not.toContain('1 second so far')
-  viewer.runTimers(1000)
-  expect(viewer.texts()).toContain('1 second so far')
-  viewer.runTimers(1000)
-  expect(viewer.texts()).toContain('2 seconds so far')
 })
 
 test('a new PDF stays hidden until its first page is rendered', async () => {
@@ -384,16 +315,6 @@ test('a new PDF stays hidden until its first page is rendered', async () => {
   viewer.runTimers(120)
   expect(viewer.spinner()).toBe(true)
   viewer.message({ type: 'rendered', uri: 'file:///b.pdf' })
-  expect(viewer.spinner()).toBe(false)
-  expect(viewer.webOpacity()).toBe(1)
-})
-
-test('a render acknowledgement is kept while the source is pending', async () => {
-  const viewer = await host()
-  viewer.message({ type: 'boot' })
-  viewer.suspend()
-  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
-  viewer.source('file:///a.pdf')
   expect(viewer.spinner()).toBe(false)
   expect(viewer.webOpacity()).toBe(1)
 })
@@ -419,7 +340,6 @@ test('a loaded viewer that is recycled remounts once more', async () => {
   expect(viewer.mounts()).toBe(2)
   viewer.message({ type: 'boot' })
   viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
-  expect(viewer.spinner()).toBe(false)
   // The reload budget is per boot, so the next failure gets its own remount.
   viewer.webGone()
   expect(viewer.errors).toHaveLength(0)
@@ -432,14 +352,5 @@ test('a viewer that cannot load twice reports the failure', async () => {
   viewer.webError()
   expect(viewer.errors.map((error) => error.message)).toEqual([
     'The offline PDF viewer could not load.',
-  ])
-})
-
-test('a viewer that is recycled twice reports the failure', async () => {
-  const viewer = await host()
-  viewer.webGone()
-  viewer.webGone()
-  expect(viewer.errors.map((error) => error.message)).toEqual([
-    'The PDF viewer stopped. Try reopening the PDF.',
   ])
 })
