@@ -599,6 +599,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       setTemplateCache(null)
       setMoving(null)
       setNotice(null)
+      setTrashError(null)
       setPrepared(null)
       pendingNote.current = null
       openingScreen.current = null
