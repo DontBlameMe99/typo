@@ -1052,6 +1052,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           // clears with the full note body.
           request = generation.current
         }
+        // This read is authoritative and may differ from the stamped scan
+        // source at the same size and time, so the next scan must re-read
+        // the note instead of resurrecting the stamped copy.
+        scanStamps.current?.stamps.delete(note.uri)
         setNotes((previous) =>
           previous.some((item) => item.uri === note.uri && item !== note)
             ? previous.map((item) => (item.uri === note.uri ? note : item))
@@ -1694,6 +1698,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
             pending.onSaved(source)
             templateVersion.current += 1
             setTemplateCache({ vault: vault.uri, source })
+            // This save bypasses updateNote, so drop the template stamp
+            // before the rescan can supply the old template from it.
+            for (const item of notes)
+              if (isRootTemplate(item.path)) scanStamps.current?.stamps.delete(item.uri)
             void index(vault, { quiet: true })
           }}
         />
