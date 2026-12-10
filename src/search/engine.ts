@@ -33,7 +33,7 @@ type ContentEntry = {
   rev: number
   // ASCII folds one-to-one, so folded bounds address the source directly and
   // no source line scan is needed to build a hit.
-  plain: boolean
+  plain: boolean | undefined
 }
 
 type RankedResult = {
@@ -208,6 +208,7 @@ function contentHit(
   offset: number,
   score: number
 ): ContentHit {
+  entry.plain ??= isAsciiText(entry.text)
   if (entry.plain) {
     return { text: entry.text.slice(info.left, info.right), line: info.line + 1, offset, score }
   }
@@ -396,14 +397,18 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     }
   }
 
-  const foldedOf = (entry: ContentEntry): string => (entry.folded ??= foldSearchText(entry.text))
+  const foldedOf = (entry: ContentEntry): string => {
+    entry.plain ??= isAsciiText(entry.text)
+    entry.folded ??= foldSearchText(entry.text, entry.plain)
+    return entry.folded
+  }
 
   // Notes keep their object identity across scans, so an edit updates the entry in
   // place instead of copying the whole index.
   const refresh = (entry: ContentEntry, note: Note): ContentEntry => {
     if (entry.text !== note.source) {
       entry.text = note.source
-      entry.plain = isAsciiText(note.source)
+      entry.plain = undefined
       entry.rev++
       entry.folded = undefined
       entry.starts = undefined
