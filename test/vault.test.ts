@@ -159,6 +159,11 @@ const removeEntry = (uri: string) => {
 }
 const deleteAsync = mock(async (uri: string) => {
   if (deleteError && (!deleteErrorFor || deleteErrorFor(uri))) throw deleteError
+  if (deleteGateUri === uri) {
+    deleteGateUri = null
+    deleteGateReached = true
+    await deleteGate
+  }
   removeEntry(uri)
   // A provider can remove the document and still report a failure.
   if (deleteAfterRemoveFor?.(uri)) throw new Error('Provider reported a failure after removing it')
@@ -220,6 +225,12 @@ let listingGateReached = false
 let releaseListingGate = () => {}
 const listingGate = new Promise<void>((resolve) => {
   releaseListingGate = resolve
+})
+let deleteGateUri: string | null = null
+let deleteGateReached = false
+let releaseDeleteGate = () => {}
+const deleteGate = new Promise<void>((resolve) => {
+  releaseDeleteGate = resolve
 })
 const listVaultEntries = mock(async (uri: string) => {
   if (!bulkMetadata) return null
@@ -411,6 +422,8 @@ beforeEach(() => {
   bulkMetadataError = undefined
   listingGateUri = null
   listingGateReached = false
+  deleteGateUri = null
+  deleteGateReached = false
   files.clear()
   directories.clear()
   directories.set(root, [])
@@ -1489,6 +1502,32 @@ test('emptying the trash removes every trashed item and the trash folder', async
   expect([...files.keys()].filter((uri) => uri.includes('.trash'))).toEqual([])
   expect(await listTrashedItems(vault)).toEqual([])
   expect(cachedTrashedItems(vault)).toEqual([])
+})
+
+test('a trash listing waits for a removal that is already running', async () => {
+  const trash = addDirectory('.trash')
+  addFile('.trash/one.typ', '#title[One]\n', trash)
+  expect(await listTrashedItems(vault)).toHaveLength(1)
+
+  deleteGateUri = trash
+  const emptying = emptyTrash(vault)
+  for (let wait = 0; wait < 50 && !deleteGateReached; wait++)
+    await new Promise((resolve) => setTimeout(resolve, 1))
+  expect(deleteGateReached).toBe(true)
+
+  // A sheet reopened while the trash is deleted must not walk a folder that is
+  // still being removed.
+  let listed = false
+  const pending = listTrashedItems(vault).then((items) => {
+    listed = true
+    return items
+  })
+  await new Promise((resolve) => setTimeout(resolve, 5))
+  expect(listed).toBe(false)
+
+  releaseDeleteGate()
+  await emptying
+  expect(await pending).toEqual([])
 })
 
 test('restoring a note rejects an existing destination name case-insensitively', async () => {

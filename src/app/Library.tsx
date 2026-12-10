@@ -169,6 +169,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState<string | null>(launch.error)
   const [saveError, setSaveError] = useState<{ uri: string; message: string } | null>(null)
+  const [trashError, setTrashError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const queryRef = useRef(query)
   queryRef.current = query
@@ -281,6 +282,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     setStartupReady(true)
     setQuery('')
     setError(null)
+    setTrashError(null)
     await forgetVaultSelection().catch(() => {})
   }, [])
 
@@ -941,11 +943,12 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     const target = vaultRef.current
     setTrashUndo(null)
     setTrashNotice(null)
+    setTrashError(null)
     if (!target) return Promise.resolve()
     const emptied = trashQueue.current.then(() => emptyTrash(target))
     trashQueue.current = emptied.catch((cause) => {
       if (!mounted.current || vaultRef.current?.uri !== target.uri) return
-      setError(errorText(cause))
+      setTrashError(errorText(cause))
     })
     return emptied
   }, [])
@@ -1380,11 +1383,14 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           </>
         ) : !setup || setupDone ? (
           <>
-            {(error || saveError) && (
+            {(error || saveError || trashError) && (
               <View style={s.errorInset}>
                 {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
                 {saveError && (
                   <ErrorBanner message={saveError.message} onDismiss={() => setSaveError(null)} />
+                )}
+                {trashError && (
+                  <ErrorBanner message={trashError} onDismiss={() => setTrashError(null)} />
                 )}
               </View>
             )}
