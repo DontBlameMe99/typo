@@ -453,7 +453,7 @@ export async function scanVaultLibrary(
   }
 }
 
-function newFolderName(value: string): string {
+export function newFolderName(value: string): string {
   const name = value.normalize('NFC').trim()
   if (!name) throw new Error('Give the folder a name.')
   if (

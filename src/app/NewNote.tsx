@@ -21,15 +21,28 @@ import { errorText, folderName, keyboardBehavior, useAlive } from './shared'
 import { useStyles } from './styles'
 import { BarButton, ConfirmDialog, type Dismiss, inert, Screen } from './ui'
 
+export type NoteDraft = {
+  title: string
+  body: string
+  destination: string
+  template: string | null
+}
+
 export function NewNote({
   vault,
   folders,
   directory,
   initialTemplate,
+  initialTitle = '',
+  initialBody = '',
+  initialError = null,
+  initialDestination,
   onClose,
   onCreated,
+  onCreateFailed,
   onDismissed,
   onFolderCreated,
+  onFoldersRemoved,
   onEditTemplate,
   obscured = false,
 }: {
@@ -37,25 +50,33 @@ export function NewNote({
   folders: string[]
   directory: string
   initialTemplate?: string
+  initialTitle?: string
+  initialBody?: string
+  initialError?: string | null
+  initialDestination?: string
   onClose: () => void
-  onCreated: (note: Note) => void
+  onCreated: (note: Note, vaultUri: string) => void
+  onCreateFailed: (draft: NoteDraft, message: string, vaultUri: string) => void
   onDismissed: () => void
   onFolderCreated: (folder: NoteFolder) => void
+  onFoldersRemoved?: (paths: string[]) => void
   onEditTemplate: (source: string, onSaved: (source: string) => void) => void
   obscured?: boolean
 }) {
   const s = useStyles()
   const { colors } = useTheme()
   const { top } = useSafeAreaInsets()
-  const [title, setTitle] = useState('')
-  const [body, setBody] = useState('')
+  const [title, setTitle] = useState(initialTitle)
+  const [body, setBody] = useState(initialBody)
   const bodyRef = useRef<React.ComponentRef<typeof TextInput>>(null)
-  const [destination, setDestination] = useState(directory)
+  const [destination, setDestination] = useState(initialDestination ?? directory)
   const [pickingFolder, setPickingFolder] = useState(false)
   const [template, setTemplate] = useState<string | null>(initialTemplate ?? null)
   const [templateLoading, setTemplateLoading] = useState(initialTemplate === undefined)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const submitted = useRef(false)
+  const templateRead = useRef<Promise<string> | null>(null)
+  const destinationBeforePick = useRef(directory)
+  const [error, setError] = useState<string | null>(initialError)
   const [confirming, setConfirming] = useState(false)
   const alive = useAlive()
   const dismiss = useRef<Dismiss>(() => {})
@@ -67,7 +88,8 @@ export function NewNote({
     }
     setTemplate(null)
     setTemplateLoading(true)
-    void readTemplate(vault)
+    templateRead.current = readTemplate(vault)
+    void templateRead.current
       .then((source) => {
         if (alive.current) setTemplate(source)
       })
@@ -78,9 +100,9 @@ export function NewNote({
         if (alive.current) setTemplateLoading(false)
       })
   }, [alive, vault, initialTemplate])
-  const canCreate = !saving && !!title.trim() && !templateLoading && template !== null
+  const canCreate = !!title.trim()
   const close = () => {
-    if (saving) return
+    if (submitted.current) return
     if (confirming) {
       setConfirming(false)
       return
@@ -89,28 +111,30 @@ export function NewNote({
     if (title || body) setConfirming(true)
     else dismiss.current()
   }
-  async function create() {
-    if (!title.trim() || saving || template === null) return
-    setSaving(true)
+  function create() {
+    if (!title.trim() || submitted.current) return
+    submitted.current = true
     setError(null)
-    try {
-      const note = await createNote(vault, title.trim(), body, destination, template)
-      if (!alive.current) return
-      // Put the note in place behind the sheet, then let the sheet slide away
-      // over it instead of over the library.
-      onCreated(note)
-      requestAnimationFrame(() => {
-        if (!alive.current) return
-        dismiss.current(() => {
-          if (alive.current) onDismissed()
-        })
-      })
-    } catch (cause) {
-      if (alive.current) {
-        setError(errorText(cause))
-        setSaving(false)
+    const draft: NoteDraft = { title: title.trim(), body, destination, template }
+    // Slide away now and let the file land behind the library. The note
+    // opens the moment it exists. A failure reopens this form with the
+    // draft intact and the error showing.
+    dismiss.current(() => {
+      if (alive.current) onDismissed()
+    })
+    void (async () => {
+      const source = draft.template ?? templateRead.current ?? readTemplate(vault)
+      const resolved = typeof source === 'string' ? source : await source
+      return createNote(vault, draft.title, draft.body, draft.destination, resolved)
+    })().then(
+      (note) => onCreated(note, vault.uri),
+      (cause: unknown) => {
+        // A rejected template read must not poison the retry.
+        templateRead.current = null
+        submitted.current = false
+        onCreateFailed(draft, errorText(cause), vault.uri)
       }
-    }
+    )
   }
   return (
     <>
@@ -137,7 +161,6 @@ export function NewNote({
                   placeholderTextColor={colors.muted}
                   value={title}
                   onChangeText={setTitle}
-                  editable={!saving}
                   maxLength={180}
                   style={s.newTitle}
                   cursorColor={colors.accent}
@@ -149,26 +172,25 @@ export function NewNote({
                 <SyntaxTextInput
                   ref={bodyRef}
                   accessibilityLabel="Note body"
+                  editable
                   placeholder="Start anywhere. A sentence, a thought, a possibility…"
                   value={body}
                   onChangeText={setBody}
-                  editable={!saving}
                   style={s.newBody}
                 />
               </View>
             </ScrollView>
             <View style={s.barShell}>
-              <BarButton label="Close new note" onPress={close} disabled={saving} icon="close" />
+              <BarButton label="Close new note" onPress={close} icon="close" />
               <View style={s.barCenter}>
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel={`Create in ${destination || vault.name}. Choose folder`}
-                  disabled={saving}
                   onPress={() => {
                     Keyboard.dismiss()
                     setPickingFolder(true)
                   }}
-                  style={({ pressed }) => [s.barPill, pressed && s.pressed, saving && s.disabled]}
+                  style={({ pressed }) => [s.barPill, pressed && s.pressed]}
                 >
                   <Icon name="folderOpen" size={17} color={colors.muted} />
                   <Text numberOfLines={1} style={s.barPillText}>
@@ -179,7 +201,7 @@ export function NewNote({
                 <Pressable
                   accessibilityRole="button"
                   accessibilityLabel="Edit note template"
-                  disabled={saving || templateLoading || template === null}
+                  disabled={templateLoading || template === null}
                   onPress={() => {
                     Keyboard.dismiss()
                     if (template !== null) onEditTemplate(template, (source) => setTemplate(source))
@@ -188,7 +210,7 @@ export function NewNote({
                     s.barPill,
                     s.barPillFixed,
                     pressed && s.pressed,
-                    (saving || templateLoading || template === null) && s.disabled,
+                    (templateLoading || template === null) && s.disabled,
                   ]}
                 >
                   <Icon name="edit" size={16} color={colors.accent} />
@@ -201,7 +223,7 @@ export function NewNote({
                 label="Create note"
                 primary
                 disabled={!canCreate}
-                onPress={() => void create()}
+                onPress={create}
                 icon="check"
                 size={24}
               />
@@ -227,9 +249,15 @@ export function NewNote({
           initial={destination}
           title="Create in"
           mode="create-in"
-          onConfirm={async (path) => {
+          onConfirm={(path) => {
+            destinationBeforePick.current = destination
             setDestination(path)
-            setPickingFolder(false)
+          }}
+          onRun={() => Promise.resolve()}
+          onFailed={(cause, folders) => {
+            setDestination(destinationBeforePick.current)
+            onFoldersRemoved?.(folders)
+            setError(errorText(cause))
           }}
           onFolderCreated={onFolderCreated}
           onClose={() => setPickingFolder(false)}

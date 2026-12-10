@@ -189,7 +189,7 @@ export function NoteDetail({
     setEditing(false)
   }
 
-  async function close() {
+  function close() {
     if (closing.current) return
     closing.current = true
     shareEpoch.current++
@@ -197,10 +197,12 @@ export function NoteDetail({
     setOpeningPdf(false)
     editor.current?.blur()
     Keyboard.dismiss()
-    const failure = await flushSave()
+    // The save finishes behind the library instead of holding the note on
+    // screen. The library carries the failure: it is where the user now is.
+    void flushSave().then((failure) => {
+      if (failure) onSaveError(failure)
+    })
     closing.current = false
-    // The note leaves the screen, so the library has to carry the failure.
-    if (failure) onSaveError(failure)
     onClose()
   }
   function switchMode(next: 'source' | 'pdf') {

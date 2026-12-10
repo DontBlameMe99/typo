@@ -6,7 +6,7 @@ import { Icon, type IconName } from '../icons'
 import { useTheme } from '../theme'
 import type { Vault } from '../types'
 import type { NoteFolder } from '../vault'
-import { createFolder } from '../vault'
+import { createFolder, newFolderName } from '../vault'
 import {
   allowedFolders,
   folderActionLabel,
@@ -15,7 +15,7 @@ import {
   folderPreview,
   newFolderParts,
 } from './folder-picker'
-import { errorText, folderName, useAlive } from './shared'
+import { errorText, folderName } from './shared'
 import { useStyles } from './styles'
 import { BottomSheet } from './ui'
 
@@ -27,7 +27,8 @@ export function FolderSheet({
   defaultParent,
   mode,
   title,
-  busyLabel,
+  onRun,
+  onFailed,
   actionVerb = 'Create',
   itemName,
   itemIcon = 'file',
@@ -43,12 +44,17 @@ export function FolderSheet({
   defaultParent?: string
   mode: 'move' | 'create-in'
   title: string
-  busyLabel?: string
   actionVerb?: string
   itemName?: string
   itemIcon?: IconName
   counts?: Map<string, number>
-  onConfirm: (destination: string) => Promise<void>
+  // Applies the optimistic side synchronously and may return a token that
+  // onRun and onFailed receive back, so overlapping confirms never mix up
+  // whose rollback is whose. onRun does the real work behind the closing
+  // sheet, and onFailed rolls the optimistic side back.
+  onConfirm: (destination: string) => unknown
+  onRun: (destination: string, token: unknown) => Promise<void>
+  onFailed?: (cause: unknown, folders: string[], token: unknown) => void
   onClose: () => void
   onFolderCreated: (folder: NoteFolder) => void
 }) {
@@ -63,15 +69,10 @@ export function FolderSheet({
   })
   const [newFolderOpen, setNewFolderOpen] = useState(false)
   const [newName, setNewName] = useState('')
-  const [busy, setBusy] = useState(false)
+  const confirmed = useRef(false)
   const scroll = useRef<ScrollViewInstance>(null)
   const crumbScroll = useRef<ScrollViewInstance>(null)
   const [error, setError] = useState<string | null>(null)
-  // Segments this sheet created, so a retry after a failed move reuses them
-  // instead of failing on its own work. Anything else that already exists is
-  // a real conflict.
-  const createdHere = useRef(new Set<string>())
-  const alive = useAlive()
   useEffect(() => {
     if (!allowedSet.has(current)) setCurrent('')
   }, [allowedSet, current])
@@ -82,11 +83,9 @@ export function FolderSheet({
     !newFolderOpen && move && defaultParent !== undefined && current === defaultParent
   const chosenName = current ? folderName(current) : vaultName
   const parts = newFolderParts(newName)
-  const canCreate = !busy && parts.length > 0
-  const actionDisabled = busy || sameFolder || (newFolderOpen && !canCreate)
+  const canCreate = parts.length > 0
+  const actionDisabled = sameFolder || (newFolderOpen && !canCreate)
   const actionLabel = folderActionLabel({
-    busy,
-    busyLabel,
     newFolderOpen,
     move,
     sameFolder,
@@ -96,7 +95,6 @@ export function FolderSheet({
   })
   const preview = folderPreview(current, parts)
   const openNewFolder = () => {
-    if (busy) return
     setNewFolderOpen(true)
     setNewName('')
     setError(null)
@@ -106,7 +104,6 @@ export function FolderSheet({
     setNewFolderOpen(false)
     setNewName('')
     setError(null)
-    createdHere.current.clear()
   }
   const revealInput = useCallback(() => {
     scroll.current?.scrollToEnd({ animated: true })
@@ -126,72 +123,68 @@ export function FolderSheet({
     return () => clearTimeout(timer)
   }, [error, revealInput])
   const navigate = (path: string) => {
-    if (busy || path === current) return
+    if (path === current) return
     setCurrent(path)
     setNewFolderOpen(false)
     setNewName('')
     setError(null)
-    createdHere.current.clear()
   }
-  async function confirm() {
-    if (busy) return
+  function confirm() {
+    if (confirmed.current) return
+    const predicted: NoteFolder[] = []
+    let destination = current
     if (newFolderOpen) {
       if (!canCreate) return
-      setBusy(true)
-      setError(null)
-      let parent = current
-      let createdPath = current
       try {
-        for (const [index, name] of parts.entries()) {
+        let parent = current
+        for (const [index, raw] of parts.entries()) {
+          const name = newFolderName(raw)
           const path = parent ? `${parent}/${name}` : name
-          if (createdHere.current.has(path)) {
-            parent = path
-            createdPath = path
-            continue
-          }
           if (allowedSet.has(path)) {
             // An existing intermediate folder is the path to nest into. Only
             // the final name is the folder this action was asked to create.
-            // Excluded paths never descend: creating them would write inside
-            // the tree that is being moved.
             if (index < parts.length - 1) {
               parent = path
-              createdPath = path
               continue
             }
             throw new Error(`A folder named "${name}" already exists in "${parent || vault.name}".`)
           }
-          const created = await createFolder(vault, name, parent)
-          createdHere.current.add(path)
-          createdHere.current.add(created.path)
-          onFolderCreated(created)
-          parent = created.path
-          createdPath = created.path
+          predicted.push({ path, name })
+          parent = path
         }
-        await onConfirm(createdPath)
+        destination = parent
       } catch (cause) {
-        if (alive.current) {
-          setError(errorText(cause))
-          setBusy(false)
-        }
-      }
-      return
-    }
-    setBusy(true)
-    setError(null)
-    try {
-      await onConfirm(current)
-    } catch (cause) {
-      if (alive.current) {
         setError(errorText(cause))
-        setBusy(false)
+        return
       }
     }
+    confirmed.current = true
+    setError(null)
+    for (const folder of predicted) onFolderCreated(folder)
+    // The parent applies its side now, then the sheet closes. Folder
+    // creation and the real work finish behind it, and a failure calls
+    // onFailed so the parent can roll back and say so loudly.
+    const token = onConfirm(destination)
+    onClose()
+    void (async () => {
+      try {
+        for (const folder of predicted) {
+          const slash = folder.path.lastIndexOf('/')
+          await createFolder(vault, folder.name, slash === -1 ? '' : folder.path.slice(0, slash))
+        }
+        await onRun(destination, token)
+      } catch (cause) {
+        onFailed?.(
+          cause,
+          predicted.map((folder) => folder.path),
+          token
+        )
+      }
+    })()
   }
   return (
     <BottomSheet
       title={title}
-      busy={busy}
       onClose={onClose}
       onRequestClose={() => {
         if (!newFolderOpen) return false
@@ -232,7 +225,6 @@ export function FolderSheet({
             <Pressable
               accessibilityRole="button"
               accessibilityLabel={`Go to ${vaultName} root`}
-              disabled={busy}
               onPress={() => navigate('')}
               hitSlop={{ left: 10, right: 10 }}
               style={s.moveCrumbButton}
@@ -247,7 +239,7 @@ export function FolderSheet({
                   <Pressable
                     accessibilityRole="button"
                     accessibilityLabel={`Go to ${crumb.path}`}
-                    disabled={busy || last}
+                    disabled={last}
                     onPress={() => navigate(crumb.path)}
                     hitSlop={{ left: 10, right: 10 }}
                     style={s.moveCrumbButton}
@@ -266,7 +258,6 @@ export function FolderSheet({
               key={child.path}
               accessibilityRole="button"
               accessibilityLabel={`Open ${child.name}`}
-              disabled={busy}
               onPress={() => navigate(child.path)}
               style={({ pressed }) => [s.moveRow, pressed && s.pressed]}
             >
@@ -293,7 +284,6 @@ export function FolderSheet({
                   setNewName(value)
                   setError(null)
                 }}
-                editable={!busy}
                 autoFocus
                 autoCapitalize="none"
                 autoCorrect={false}
@@ -301,7 +291,7 @@ export function FolderSheet({
                 placeholder="Folder name"
                 placeholderTextColor={colors.muted}
                 returnKeyType="done"
-                onSubmitEditing={() => void confirm()}
+                onSubmitEditing={confirm}
                 cursorColor={colors.accent}
                 style={s.moveNewInput}
               />
@@ -309,7 +299,6 @@ export function FolderSheet({
                 accessibilityRole="button"
                 accessibilityLabel="Cancel new folder"
                 hitSlop={10}
-                disabled={busy}
                 onPress={closeNewFolder}
                 style={s.moveNewClose}
               >
@@ -340,9 +329,8 @@ export function FolderSheet({
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={`Create a new folder in ${current || vaultName}`}
-          disabled={busy}
           onPress={openNewFolder}
-          style={({ pressed }) => [s.moveRow, pressed && s.pressed, busy && s.disabled]}
+          style={({ pressed }) => [s.moveRow, pressed && s.pressed]}
         >
           <View style={s.moveRowIcon}>
             <Icon name="plus" size={20} color={colors.accent} />
@@ -356,7 +344,7 @@ export function FolderSheet({
         accessibilityRole="button"
         accessibilityLabel={actionLabel}
         disabled={actionDisabled}
-        onPress={() => void confirm()}
+        onPress={confirm}
         style={({ pressed }) => [
           s.moveButton,
           pressed && s.pressed,

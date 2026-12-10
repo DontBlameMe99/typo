@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
-  ActivityIndicator,
   BackHandler,
   Keyboard,
   KeyboardAvoidingView,
@@ -12,7 +11,6 @@ import {
   View,
 } from 'react-native'
 import { isRootTemplate } from './core'
-import { ErrorSlot } from './ErrorBanner'
 import { Icon } from './icons'
 import { invalidateVaultIndex, loadVaultIndexSync } from './library-cache'
 import {
@@ -20,8 +18,8 @@ import {
   QuickStatus,
   QuickToolbar,
   quickErrorText,
+  toastQuickError,
   useQuickClose,
-  useQuickFailure,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
@@ -66,8 +64,7 @@ function ShareSheet({ text }: { text: string }) {
   const [query, setQuery] = useState('')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState(shared)
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const submitted = useRef(false)
   const template = useRef<Promise<TemplateResult> | null>(null)
   const alive = useRef(true)
 
@@ -86,9 +83,11 @@ function ShareSheet({ text }: { text: string }) {
           return
         }
         const cached = loadVaultIndexSync(vault)?.notes
-        const notes = cached ?? (await scanVault(vault))
-        if (!alive.current) return
-        setState({ kind: 'ready', vault, notes })
+        setState({ kind: 'ready', vault, notes: cached ?? [] })
+        if (!cached) {
+          const notes = await scanVault(vault)
+          if (alive.current) setState({ kind: 'ready', vault, notes })
+        }
       } catch (cause) {
         if (alive.current)
           setState({ kind: 'error', message: quickErrorText(cause, 'Could not load your notes.') })
@@ -100,16 +99,15 @@ function ShareSheet({ text }: { text: string }) {
   }, [shared])
 
   const close = useQuickClose()
-  const failed = useQuickFailure({ alive, setError, setSaving })
-  useQuickSheet(close, saving)
+  useQuickSheet(close)
   useEffect(() => {
-    if (mode !== 'new' || saving) return
+    if (mode !== 'new') return
     const subscription = BackHandler.addEventListener('hardwareBackPress', () => {
       setMode('notes')
       return true
     })
     return () => subscription.remove()
-  }, [mode, saving])
+  }, [mode])
 
   const loadTemplate = useCallback((vault: Vault): Promise<TemplateResult> => {
     const pending: Promise<TemplateResult> = readTemplate(vault).then(
@@ -144,44 +142,41 @@ function ShareSheet({ text }: { text: string }) {
       .slice(0, 60)
   }, [state, query])
 
-  async function append(note: Note) {
-    if (state.kind !== 'ready' || saving) return
+  function append(note: Note) {
+    if (state.kind !== 'ready' || submitted.current) return
+    submitted.current = true
     Keyboard.dismiss()
-    setSaving(true)
-    setError(null)
-    try {
-      await appendTextToNoteAtPath(state.vault, note.path, shared)
-      if (alive.current) close()
-    } catch (cause) {
-      failed(cause, 'Could not add the text to that note.')
-    }
+    // Close first. The write finishes behind the sheet and a failure
+    // reports through a toast.
+    const pending = appendTextToNoteAtPath(state.vault, note.path, shared)
+    close()
+    void pending.catch((cause) => toastQuickError(cause, 'Could not add the text to that note.'))
   }
 
-  async function create() {
-    if (state.kind !== 'ready' || !title.trim() || saving) return
+  function create() {
+    if (state.kind !== 'ready' || !title.trim() || submitted.current) return
+    submitted.current = true
     Keyboard.dismiss()
-    setSaving(true)
-    setError(null)
-    try {
-      const pending = template.current ?? loadTemplate(state.vault)
+    const vault = state.vault
+    const name = title.trim()
+    const text = body
+    close()
+    void (async () => {
+      const pending = template.current ?? loadTemplate(vault)
       const result = await pending
       if ('error' in result) throw result.error
-      await invalidateVaultIndex(state.vault)
-      await createNote(state.vault, title.trim(), escapeTypstText(body), '', result.source)
-      if (alive.current) close()
-    } catch (cause) {
-      failed(cause, 'Could not create the note.')
-    }
+      await invalidateVaultIndex(vault)
+      await createNote(vault, name, escapeTypstText(text), '', result.source)
+    })().catch((cause) => toastQuickError(cause, 'Could not create the note.'))
   }
 
-  const canAdd = state.kind === 'ready' && !saving
-  const canCreate = state.kind === 'ready' && !!title.trim() && !saving
+  const canAdd = state.kind === 'ready'
+  const canCreate = state.kind === 'ready' && !!title.trim()
 
   return (
     <KeyboardAvoidingView style={s.root} behavior="padding">
       <Pressable
         accessibilityLabel="Close share sheet"
-        disabled={saving}
         importantForAccessibility="no"
         onPress={close}
         style={[StyleSheet.absoluteFill, local.backdrop]}
@@ -190,23 +185,20 @@ function ShareSheet({ text }: { text: string }) {
         <QuickToolbar
           title={mode === 'new' ? 'New note' : 'Add to note'}
           actionLabel={mode === 'new' ? 'Create' : 'New'}
-          busyLabel={mode === 'new' ? 'Creating…' : 'Saving…'}
           actionIcon={
             mode === 'notes' ? (
               <Icon name="plus" size={18} color={canAdd ? colors.onAccent : colors.muted} />
             ) : undefined
           }
           canSubmit={mode === 'new' ? canCreate : canAdd}
-          saving={saving}
           closeLabel="Close share sheet"
           actionAccessibilityLabel={mode === 'new' ? 'Create note' : 'Create a new note'}
           onClose={close}
           onSubmit={() => {
-            if (mode === 'new') void create()
+            if (mode === 'new') create()
             else {
               setTitle('')
               setBody(shared)
-              setError(null)
               setMode('new')
             }
           }}
@@ -222,17 +214,12 @@ function ShareSheet({ text }: { text: string }) {
             contentContainerStyle={f.form}
             keyboardShouldPersistTaps="handled"
           >
-            <ErrorSlot message={error} onDismiss={() => setError(null)} />
             <TextInput
               accessibilityLabel="Note title"
               placeholder="Give it a title"
               placeholderTextColor={colors.muted}
               value={title}
-              onChangeText={(value) => {
-                setTitle(value)
-                setError(null)
-              }}
-              editable={!saving}
+              onChangeText={setTitle}
               autoFocus
               maxLength={180}
               cursorColor={colors.accent}
@@ -241,9 +228,9 @@ function ShareSheet({ text }: { text: string }) {
             <View style={f.divider} />
             <SyntaxTextInput
               accessibilityLabel="Note body"
+              editable
               value={body}
               onChangeText={setBody}
-              editable={!saving}
               style={f.body}
             />
           </ScrollView>
@@ -253,7 +240,6 @@ function ShareSheet({ text }: { text: string }) {
             contentContainerStyle={local.list}
             keyboardShouldPersistTaps="handled"
           >
-            <ErrorSlot message={error} onDismiss={() => setError(null)} />
             <View style={f.target}>
               <Text numberOfLines={3} style={f.targetText}>
                 {shared}
@@ -277,8 +263,7 @@ function ShareSheet({ text }: { text: string }) {
                   key={note.uri}
                   accessibilityRole="button"
                   accessibilityLabel={`Add to ${note.title}, ${note.path}`}
-                  disabled={saving}
-                  onPress={() => void append(note)}
+                  onPress={() => append(note)}
                   style={({ pressed }) => [local.row, pressed && local.rowPressed]}
                 >
                   <Icon name="file" size={20} color={colors.muted} />
@@ -295,11 +280,6 @@ function ShareSheet({ text }: { text: string }) {
               ))
             )}
           </ScrollView>
-        )}
-        {saving && (
-          <View style={local.busy}>
-            <ActivityIndicator color={colors.accent} />
-          </View>
         )}
       </View>
     </KeyboardAvoidingView>
@@ -341,16 +321,6 @@ function shareStyles(colors: ReturnType<typeof useTheme>['colors']) {
       fontFamily: 'DMSans_400Regular',
       fontSize: 13,
       color: colors.muted,
-    },
-    busy: {
-      position: 'absolute',
-      top: 0,
-      right: 0,
-      bottom: 0,
-      left: 0,
-      alignItems: 'center',
-      justifyContent: 'center',
-      backgroundColor: 'rgba(0, 0, 0, 0.18)',
     },
   } as const
 }

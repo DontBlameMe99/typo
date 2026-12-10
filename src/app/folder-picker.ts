@@ -35,8 +35,6 @@ export function newFolderParts(name: string): string[] {
 }
 
 type FolderActionLabelOptions = {
-  busy: boolean
-  busyLabel: string | undefined
   newFolderOpen: boolean
   move: boolean
   sameFolder: boolean
@@ -44,10 +42,7 @@ type FolderActionLabelOptions = {
   chosenName: string
   actionVerb?: string
 }
-
 export function folderActionLabel({
-  busy,
-  busyLabel,
   newFolderOpen,
   move,
   sameFolder,
@@ -55,7 +50,6 @@ export function folderActionLabel({
   chosenName,
   actionVerb = 'Create',
 }: FolderActionLabelOptions): string {
-  if (busy) return busyLabel ?? (move ? 'Moving…' : 'Working…')
   if (newFolderOpen) {
     if (!move) return `${actionVerb} here`
     return 'Create and move here'
@@ -64,7 +58,6 @@ export function folderActionLabel({
   if (!sameFolder) return `Move to ${chosenName}`
   return current ? `Already in ${chosenName}` : 'Already at the vault root'
 }
-
 export function folderPreview(current: string, parts: string[]): string[] {
   return current ? [...current.split('/'), ...parts] : parts
 }

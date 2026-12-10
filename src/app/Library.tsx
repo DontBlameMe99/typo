@@ -72,7 +72,7 @@ import { afterPaint, webRuntime } from '../web-runtime'
 import { FolderSheet } from './FolderSheet'
 import { buildLibraryViews } from './library-view'
 import { Fade, SwapFaces } from './motion'
-import { NewNote } from './NewNote'
+import { NewNote, type NoteDraft } from './NewNote'
 import { NoteDetail } from './NoteDetail'
 import { LibraryNotice, TrashNotice } from './notice'
 import { Onboarding } from './Onboarding'
@@ -169,6 +169,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const [error, setError] = useState<string | null>(launch.error)
   const [saveError, setSaveError] = useState<{ uri: string; message: string } | null>(null)
   const [trashError, setTrashError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const queryRef = useRef(query)
   queryRef.current = query
@@ -187,6 +188,15 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const noticeSession = useRef(0)
   const skippedReport = useRef('')
   const [creating, setCreating] = useState(false)
+  const [failedCreate, setFailedCreate] = useState<
+    (NoteDraft & { message: string; id: number }) | null
+  >(null)
+  const failedCreateId = useRef(0)
+  const templateSave = useRef<{
+    previous: string
+    revert: (source: string) => void
+    vault: string
+  } | null>(null)
   const [templateEditor, setTemplateEditor] = useState<{
     source: string
     onSaved: (source: string) => void
@@ -287,6 +297,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     setQuery('')
     setError(null)
     setTrashError(null)
+    setActionError(null)
+    templateSave.current = null
     await forgetVaultSelection().catch(() => {})
   }, [])
 
@@ -573,6 +585,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     setError(null)
     setSaveError(null)
     setTrashError(null)
+    setActionError(null)
+    templateSave.current = null
     try {
       const next = await pickVault()
       if (!mounted.current) return
@@ -611,6 +625,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       setMoving(null)
       setNotice(null)
       setTrashError(null)
+      setActionError(null)
+      templateSave.current = null
       setPrepared(null)
       pendingNote.current = null
       openingScreen.current = null
@@ -632,7 +648,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       starsReady.current = true
       if (!mounted.current) return
       setQuery('')
-      await index(next, { quiet: cachedRows })
+      void index(next, { quiet: cachedRows })
     } catch (cause) {
       if (mounted.current) {
         setError(errorText(cause))
@@ -941,8 +957,15 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       if (!target) throw new Error('No folder is open.')
       stopIndex()
       const trashed = { uri: item.uri, path: item.path }
-      if (item.directory) await restoreFolder(target, trashed, item.originalPath)
-      else await restoreNote(target, trashed, item.originalPath)
+      try {
+        if (item.directory) await restoreFolder(target, trashed, item.originalPath)
+        else await restoreNote(target, trashed, item.originalPath)
+      } catch (cause) {
+        // The trash sheet may already be gone when this lands, so the
+        // library carries the failure where the user can still see it.
+        if (mounted.current && vaultRef.current?.uri === target.uri) setTrashError(errorText(cause))
+        throw cause
+      }
       void index(target, { quiet: true })
     },
     [index, stopIndex]
@@ -1122,53 +1145,93 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     },
     [backGate]
   )
-  const moveTo = useCallback(
-    async (destination: string) => {
+  // The move applies to the library before any file moves. The snapshot
+  // here is what a failed move puts back, so the user sees the item return
+  // exactly where it was, with the error said out loud.
+  const movePending = useRef<{
+    item: MovingItem
+    notes: Note[]
+    folders: string[]
+    stars: string[]
+    template: { vault: string; source: string } | null
+    originalPath: string
+    predictedPath: string
+  } | null>(null)
+  type PendingMove = NonNullable<typeof movePending.current>
+  const applyMove = useCallback(
+    (destination: string) => {
       const item = moving
       const target = vaultRef.current
-      if (!item || !target) throw new Error('This item is no longer available.')
+      if (!item || !target) return
       stopIndex()
+      const snapshot = {
+        notes: notesRef.current,
+        folders: foldersRef.current,
+        stars: starsRef.current,
+        template: templateCache,
+      }
       if (item.kind === 'note') {
         const result = item.result
-        const moved = await moveNoteToFolder(target, result.note, destination)
-        if (!mounted.current) return
-        if (isRootTemplate(result.note.path) || isRootTemplate(moved.path)) {
+        const movedPath = destination
+          ? `${destination}/${folderName(result.note.path)}`
+          : folderName(result.note.path)
+        movePending.current = {
+          item,
+          ...snapshot,
+          originalPath: result.note.path,
+          predictedPath: movedPath,
+        }
+        trashing.current.add(result.note.path)
+        if (isRootTemplate(result.note.path) || isRootTemplate(movedPath)) {
           templateVersion.current += 1
           setTemplateCache(null)
         }
         setNotes((previous) =>
           previous
-            .map((item) => (item.uri === result.note.uri ? moved : item))
+            .map((note) =>
+              note.uri === result.note.uri
+                ? {
+                    ...note,
+                    path: movedPath,
+                    pdfUri: undefined,
+                    pdfHash: undefined,
+                    sharedHash: undefined,
+                  }
+                : note
+            )
             .sort((a, b) => a.path.localeCompare(b.path))
         )
         setStars((previous) =>
-          previous.map((path) => (path === result.note.path ? moved.path : path))
+          previous.map((path) => (path === result.note.path ? movedPath : path))
         )
         setPrepared((current) => (current?.note.uri === result.note.uri ? null : current))
         setSelected((current) => (current?.note.uri === result.note.uri ? null : current))
         if (pendingNote.current?.note.uri === result.note.uri) pendingNote.current = null
-        openingScreen.current = null
-        setMoving(null)
-        showNotice('folderOpen', 'Note moved', moved.path)
-        return
+        showNotice('folderOpen', 'Note moved', movedPath)
+        return movePending.current
       }
       const entry = item.entry
-      const moved = await moveFolderToFolder(target, entry.path, destination)
-      if (!mounted.current) return
+      const movedPath = destination ? `${destination}/${entry.name}` : entry.name
+      movePending.current = {
+        item,
+        ...snapshot,
+        originalPath: entry.path,
+        predictedPath: movedPath,
+      }
+      trashing.current.add(entry.path)
       const prefix = `${entry.path}/`
       const inside = (path: string) => path === entry.path || path.startsWith(prefix)
-      const shifted = (path: string) => `${moved.path}${path.slice(entry.path.length)}`
-      const renamed = new Map(moved.notes.map((note) => [note.uri, note.nextUri]))
+      const shifted = (path: string) => `${movedPath}${path.slice(entry.path.length)}`
       setNotes((previous) =>
         previous
           .map((note) =>
             inside(note.path)
               ? {
                   ...note,
-                  uri: renamed.get(note.uri) ?? note.uri,
                   path: shifted(note.path),
                   pdfUri: undefined,
                   pdfHash: undefined,
+                  sharedHash: undefined,
                 }
               : note
           )
@@ -1183,11 +1246,82 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       setPrepared((current) => (current && inside(current.note.path) ? null : current))
       setSelected((current) => (current && inside(current.note.path) ? null : current))
       if (pendingNote.current && inside(pendingNote.current.note.path)) pendingNote.current = null
-      openingScreen.current = null
-      setMoving(null)
-      showNotice('folderOpen', 'Folder moved', moved.path)
+      showNotice('folderOpen', 'Folder moved', movedPath)
+      return movePending.current
     },
-    [moving, showNotice, stopIndex]
+    [moving, showNotice, stopIndex, templateCache]
+  )
+  const runMove = useCallback(async (destination: string, token: unknown) => {
+    const pending = token as PendingMove | null
+    const target = vaultRef.current
+    if (!pending || !target) throw new Error('This item is no longer available.')
+    const { item } = pending
+    if (item.kind === 'note') {
+      const result = item.result
+      const moved = await moveNoteToFolder(target, result.note, destination)
+      if (!mounted.current) return
+      setNotes((previous) =>
+        previous
+          .map((note) => (note.uri === result.note.uri ? moved : note))
+          .sort((a, b) => a.path.localeCompare(b.path))
+      )
+      if (moved.path !== pending.predictedPath)
+        setStars((previous) =>
+          previous.map((path) => (path === pending.predictedPath ? moved.path : path))
+        )
+    } else {
+      const entry = item.entry
+      const moved = await moveFolderToFolder(target, entry.path, destination)
+      if (!mounted.current) return
+      const renamed = new Map(moved.notes.map((note) => [note.uri, note.nextUri]))
+      setNotes((previous) =>
+        previous.map((note) =>
+          renamed.has(note.uri) ? { ...note, uri: renamed.get(note.uri) ?? note.uri } : note
+        )
+      )
+      // A provider can create the folder under a different name than asked.
+      if (moved.path !== pending.predictedPath) {
+        const realign = (path: string) =>
+          path === pending.predictedPath || path.startsWith(`${pending.predictedPath}/`)
+            ? `${moved.path}${path.slice(pending.predictedPath.length)}`
+            : path
+        setFolders((previous) => previous.map(realign))
+        setStars((previous) => previous.map(realign))
+        setNotes((previous) => previous.map((note) => ({ ...note, path: realign(note.path) })))
+      }
+    }
+    trashing.current.delete(pending.originalPath)
+    settledTrash.current.push(pending.originalPath)
+    if (movePending.current === pending) movePending.current = null
+  }, [])
+  const moveFailed = useCallback(
+    (cause: unknown, folders: string[], token: unknown) => {
+      const pending = token as PendingMove | null
+      if (!mounted.current) return
+      if (pending) {
+        trashing.current.delete(pending.originalPath)
+        if (movePending.current === pending) {
+          movePending.current = null
+          setNotes(pending.notes)
+          setFolders(pending.folders)
+          setStars(pending.stars)
+          setTemplateCache(pending.template)
+        }
+      }
+      setNotice(null)
+      setActionError(errorText(cause))
+      // A newer move owns the optimistic state now. Rescanning would read
+      // the disk truth over it, so leave the resync to the next scan. Its
+      // predicted folders still leave the list now.
+      if (pending && movePending.current !== null) {
+        if (folders.length > 0)
+          setFolders((previous) => previous.filter((path) => !folders.includes(path)))
+        return
+      }
+      const target = vaultRef.current
+      if (target) void index(target, { quiet: true })
+    },
+    [index]
   )
   const folderCreated = useCallback((created: NoteFolder) => {
     setFolders((previous) =>
@@ -1311,7 +1445,9 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   }, [vault, noteWarm, scanning])
 
   const detail = selected ?? prepared
-  detailNoteUri.current = detail?.note.uri ?? ''
+  // Keep the last closed note's uri: a save that fails after the note left
+  // still reports against the note it was saving.
+  detailNoteUri.current = detail?.note.uri ?? detailNoteUri.current
   const closeNote = useCallback(() => {
     settleBack(false, false)
     openingScreen.current = null
@@ -1371,6 +1507,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     if (backGate.blockOpening()) return
     Keyboard.dismiss()
     setNotice(null)
+    setFailedCreate(null)
     stopIndex()
     openingScreen.current = 'new'
     setCreating(true)
@@ -1402,11 +1539,12 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           </>
         ) : !setup || setupDone ? (
           <>
-            {(error || saveError || trashError) && (
+            {(error || saveError || trashError || actionError) && (
               <View style={s.errorInset}>
                 <ErrorSlot message={error} onDismiss={() => setError(null)} />
                 <ErrorSlot message={saveError?.message} onDismiss={() => setSaveError(null)} />
                 <ErrorSlot message={trashError} onDismiss={() => setTrashError(null)} />
+                <ErrorSlot message={actionError} onDismiss={() => setActionError(null)} />
               </View>
             )}
             <View style={s.flex}>
@@ -1659,24 +1797,45 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       )}
       {creating && vault && (
         <NewNote
+          key={failedCreate ? `failed:${failedCreate.id}` : 'new'}
           vault={vault}
           folders={folders}
           directory={folder}
-          initialTemplate={templateCache?.vault === vault.uri ? templateCache.source : undefined}
+          initialTemplate={
+            failedCreate?.template ??
+            (templateCache?.vault === vault.uri ? templateCache.source : undefined)
+          }
+          initialTitle={failedCreate?.title}
+          initialBody={failedCreate?.body}
+          initialError={failedCreate?.message ?? null}
+          initialDestination={failedCreate?.destination}
           onFolderCreated={folderCreated}
+          onFoldersRemoved={(paths) =>
+            setFolders((previous) => previous.filter((path) => !paths.includes(path)))
+          }
           onEditTemplate={(source, onSaved) => setTemplateEditor({ source, onSaved })}
           obscured={!!templateEditor}
           onClose={() => {
             settleBack(false, false)
             openingScreen.current = null
+            setFailedCreate(null)
             setCreating(false)
           }}
-          onCreated={(note) => {
+          onCreated={(note, vaultUri) => {
+            if (!mounted.current || vaultRef.current?.uri !== vaultUri) return
+            setFailedCreate(null)
             stopIndex()
             setNotes((previous) => [...previous, note].sort((a, b) => a.path.localeCompare(b.path)))
             clearSearch()
             openingScreen.current = 'note'
             setSelected({ ...prepareNote({ note }), created: true })
+          }}
+          onCreateFailed={(draft, message, vaultUri) => {
+            if (!mounted.current || vaultRef.current?.uri !== vaultUri) return
+            // The key remounts the form with the draft, whether the sheet
+            // already left or is still closing on screen.
+            setFailedCreate({ ...draft, message, id: ++failedCreateId.current })
+            setCreating(true)
           }}
           onDismissed={() => setCreating(false)}
         />
@@ -1688,6 +1847,11 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           onClose={() => setTemplateEditor(null)}
           onSaved={(source) => {
             const pending = templateEditor
+            templateSave.current = {
+              previous: pending.source,
+              revert: pending.onSaved,
+              vault: vault.uri,
+            }
             setTemplateEditor(null)
             pending.onSaved(source)
             templateVersion.current += 1
@@ -1697,6 +1861,15 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
             for (const item of notes)
               if (isRootTemplate(item.path)) scanStamps.current?.stamps.delete(item.uri)
             void index(vault, { quiet: true })
+          }}
+          onSaveFailed={(message) => {
+            const failed = templateSave.current
+            templateSave.current = null
+            if (!failed || !mounted.current || vaultRef.current?.uri !== failed.vault) return
+            failed.revert(failed.previous)
+            setTemplateCache({ vault: failed.vault, source: failed.previous })
+            setActionError(message)
+            void index(vaultRef.current, { quiet: true })
           }}
         />
       )}
@@ -1716,8 +1889,9 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
             moving.kind === 'note' ? folderName(moving.result.note.path) : moving.entry.name
           }
           itemIcon={moving.kind === 'note' ? 'file' : 'folder'}
-          busyLabel="Moving…"
-          onConfirm={moveTo}
+          onConfirm={applyMove}
+          onRun={runMove}
+          onFailed={moveFailed}
           onFolderCreated={folderCreated}
           onClose={() => {
             settleBack(false, false)

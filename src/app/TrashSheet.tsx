@@ -90,19 +90,19 @@ export function TrashSheet({
     transform: [{ translateY: (1 - reveal.value) * 18 }],
   }))
 
-  const restore = async (item: TrashedItem) => {
-    if (busy) return
+  const restore = (item: TrashedItem) => {
+    if (leaving.current) return
     reads.current++
-    setBusy(true)
     setError(null)
-    try {
-      await onRestore(item)
-      await reload()
-    } catch (cause) {
-      setError(errorText(cause))
-    } finally {
-      setBusy(false)
-    }
+    // The row leaves now. The restore finishes behind the sheet, and a
+    // failure reloads the listing with the error showing.
+    setItems((current) => (current ? current.filter((entry) => entry.path !== item.path) : current))
+    void onRestore(item)
+      .then(() => reload())
+      .catch((cause: unknown) => {
+        setError(errorText(cause))
+        void reload()
+      })
   }
 
   const empty = () => {
@@ -172,8 +172,7 @@ export function TrashSheet({
                   key={item.path}
                   accessibilityRole="button"
                   accessibilityLabel={`Restore ${item.name} to ${item.originalPath}`}
-                  disabled={busy}
-                  onPress={() => void restore(item)}
+                  onPress={() => restore(item)}
                   style={({ pressed }) => [s.sheetRow, pressed && s.pressed, busy && s.disabled]}
                 >
                   <View style={s.moveRowIcon}>
