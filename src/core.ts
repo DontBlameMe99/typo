@@ -147,10 +147,27 @@ let weekdayFormatter = new Intl.DateTimeFormat(undefined, WEEKDAY)
 let monthDayFormatter = new Intl.DateTimeFormat(undefined, MONTH_DAY)
 let monthDayYearFormatter = new Intl.DateTimeFormat(undefined, MONTH_DAY_YEAR)
 
+// Every rendered card formats its date again on each render, and the formatted
+// strings depend only on the timestamp, so they are cached per timestamp and
+// filled in only for the branch a card actually shows. The cache resets with
+// the formatters, since locale and timezone changes alter the strings.
+type DateInfo = {
+  dayStart: number
+  year: number
+  weekday?: string
+  monthDay?: string
+  monthDayYear?: string
+}
+const dateInfos = new Map<number, DateInfo>()
+const DATE_INFO_LIMIT = 8192
+let todayInfo: { from: number; to: number; dayStart: number; year: number } | null = null
+
 export function resetDateFormatters(): void {
   weekdayFormatter = new Intl.DateTimeFormat(undefined, WEEKDAY)
   monthDayFormatter = new Intl.DateTimeFormat(undefined, MONTH_DAY)
   monthDayYearFormatter = new Intl.DateTimeFormat(undefined, MONTH_DAY_YEAR)
+  dateInfos.clear()
+  todayInfo = null
 }
 
 function startOfDay(time: number): number {
@@ -159,10 +176,25 @@ function startOfDay(time: number): number {
   return date.getTime()
 }
 
-// Calendar days, not milliseconds: a DST change makes yesterday 23 or 25
-// hours long.
-function dayDistance(from: number, to: number): number {
-  return Math.round((startOfDay(from) - startOfDay(to)) / 86_400_000)
+function dateInfo(time: number): DateInfo {
+  const cached = dateInfos.get(time)
+  if (cached) return cached
+  if (dateInfos.size >= DATE_INFO_LIMIT) dateInfos.clear()
+  const date = new Date(time)
+  const entry: DateInfo = { dayStart: startOfDay(time), year: date.getFullYear() }
+  dateInfos.set(time, entry)
+  return entry
+}
+
+// Local midnight boundaries for the day containing `now`, so a render batch
+// sharing one calendar day pays for one Date instead of one per card.
+function today(now: number): { dayStart: number; year: number } {
+  if (todayInfo && now >= todayInfo.from && now < todayInfo.to) return todayInfo
+  const dayStart = startOfDay(now)
+  const next = new Date(dayStart)
+  next.setDate(next.getDate() + 1)
+  todayInfo = { from: dayStart, to: next.getTime(), dayStart, year: new Date(now).getFullYear() }
+  return todayInfo
 }
 
 // Library cards answer "when did I last touch this" at a glance instead of
@@ -173,14 +205,21 @@ export function noteTime(modifiedAt: number | null, now = Date.now()): string {
   if (elapsed < 60_000) return 'Just now'
   if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)}m ago`
   if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)}h ago`
-  const days = dayDistance(now, modifiedAt)
-  const date = new Date(modifiedAt)
+  const info = dateInfo(modifiedAt)
+  const current = today(now)
+  const days = Math.round((current.dayStart - info.dayStart) / 86_400_000)
   if (days === 1) return 'Yesterday'
-  if (days < 6) return weekdayFormatter.format(date)
-  if (date.getFullYear() === new Date(now).getFullYear()) return monthDayFormatter.format(date)
-  return monthDayYearFormatter.format(date)
+  if (days < 6) {
+    info.weekday ??= weekdayFormatter.format(new Date(modifiedAt))
+    return info.weekday
+  }
+  if (info.year === current.year) {
+    info.monthDay ??= monthDayFormatter.format(new Date(modifiedAt))
+    return info.monthDay
+  }
+  info.monthDayYear ??= monthDayYearFormatter.format(new Date(modifiedAt))
+  return info.monthDayYear
 }
-
 export function extractTitle(source: string, fallback: string): string {
   if (isRootTemplate(fallback)) return 'Template'
   const start = /#title\s*\[/u.exec(source)

@@ -230,21 +230,44 @@ export class TypstSyntax {
     tree: Tree,
     range: { from: number; to: number }
   ): { from: number; to: number } {
-    const children = tree.rootNode.children
-    const overlaps = (node: Node) =>
-      node.startIndex < this.dirtyTo && node.endIndex > this.dirtyFrom
-    let first = 0
-    while (first < children.length && children[first].endIndex <= range.from) first++
-    while (first >= 0 && first < children.length && overlaps(children[first])) first--
-    let last = children.length - 1
-    while (last >= 0 && children[last].startIndex >= range.to) last--
-    while (last < children.length && last >= 0 && overlaps(children[last])) last++
-    if (children.length === 0) return { from: 0, to: this.source.length }
-    const from = first < 0 ? 0 : children[first].startIndex
-    const to = last >= children.length ? this.source.length : children[last].endIndex
+    const root = tree.rootNode
+    const count = root.childCount
+    if (count === 0) return { from: 0, to: this.source.length }
+    // Binary searches over child indexes keep this at a handful of WASM
+    // calls. Reading rootNode.children instead materializes a wrapper for
+    // every top-level node, which costs more per keystroke than the window
+    // parse it enables on a long note.
+    const childAt = (index: number): Node => {
+      const node = root.child(index)
+      if (!node) throw new Error('Missing syntax node.')
+      return node
+    }
+    const overlaps = (index: number): boolean => {
+      const node = childAt(index)
+      return node.startIndex < this.dirtyTo && node.endIndex > this.dirtyFrom
+    }
+    let low = 0
+    let high = count
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (childAt(middle).endIndex <= range.from) low = middle + 1
+      else high = middle
+    }
+    let first = low
+    while (first >= 0 && first < count && overlaps(first)) first--
+    low = 0
+    high = count
+    while (low < high) {
+      const middle = (low + high) >> 1
+      if (childAt(middle).startIndex >= range.to) high = middle
+      else low = middle + 1
+    }
+    let last = low - 1
+    while (last >= 0 && last < count && overlaps(last)) last++
+    const from = first < 0 ? 0 : childAt(Math.min(first, count - 1)).startIndex
+    const to = last >= count ? this.source.length : childAt(Math.max(last, 0)).endIndex
     return { from, to }
   }
-
   private treeFor(source: string, range: { from: number; to: number }): Tree {
     this.updateSource(source)
     if (this.viewTree && range.from >= this.viewRange.from && range.to <= this.viewRange.to)
