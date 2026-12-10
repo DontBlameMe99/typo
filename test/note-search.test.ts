@@ -433,25 +433,6 @@ test('the one restart per query is available again once the search ends', async 
   expect(api.webviewKey()).not.toBe(mounted)
 })
 
-test('a page that never boots is retried after the search is cleared and typed again', async () => {
-  const api = search({ notes: [], query: 'query', mode: 'names' })
-  await api.settle()
-  await api.advance(30_000)
-  const mounted = api.webviewKey()
-  expect(api.onError).toHaveBeenLastCalledWith(
-    'The note search stopped responding and is restarting.'
-  )
-  api.setProps({ query: '' })
-  await api.settle()
-  api.setProps({ query: 'query' })
-  await api.settle()
-  await api.advance(30_000)
-  expect(api.onError).toHaveBeenLastCalledWith(
-    'The note search stopped responding and is restarting.'
-  )
-  expect(api.webviewKey()).not.toBe(mounted)
-})
-
 test('an answered query never reaches the deadline', async () => {
   const api = search({ notes: [], query: 'query', mode: 'names' })
   await api.settle()

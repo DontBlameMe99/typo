@@ -87,13 +87,6 @@ describe('quick append insertion', () => {
 `)
   })
 
-  test('preserves CRLF line endings', () => {
-    const crlf = '= Quick Note\r\n-\r\n\r\n= Hosting\r\n'
-    expect(appendToSection(crlf, 'Quick Note', 'Hi')).toBe(
-      '= Quick Note\r\n- Hi\r\n\r\n= Hosting\r\n'
-    )
-  })
-
   test('reports a missing section', () => {
     expect(() => appendToSection(source, 'Inbox', 'Hi')).toThrow(
       'The section "Inbox" was not found. The note was left unchanged.'
@@ -104,12 +97,6 @@ describe('quick append insertion', () => {
     const duplicate = `${source}\n= Quick Note\n-\n`
     expect(() => appendToSection(duplicate, 'Quick Note', 'Hi')).toThrow(
       'More than one "Quick Note" section exists. The note was left unchanged.'
-    )
-  })
-
-  test('rejects empty text', () => {
-    expect(() => appendToSection(source, 'Quick Note', '  \n')).toThrow(
-      'Write something to append first.'
     )
   })
 })

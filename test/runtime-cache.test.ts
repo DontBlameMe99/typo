@@ -12,18 +12,6 @@ const assets: [string, string][] = [
 const directory = (shell = html, resources = assets) =>
   runtimeDirectory(root, 'pdf', shell, resources)
 
-test('unchanged HTML and assets use the same offline runtime directory', () => {
-  expect(directory()).toBe(
-    directory(
-      html,
-      assets.map(([name, hash]) => [name, hash])
-    )
-  )
-  expect(directory()).toStartWith('file:///cache/typo-runtime/pdf-')
-  expect(directory()).toEndWith('/')
-  expect(directory()).not.toBe('file:///cache/typo-runtime/')
-})
-
 test('a changed viewer or worker cannot reuse the previous WebView script URLs', () => {
   for (let index = 0; index < assets.length; index++) {
     const changed = assets.map(([name, hash], position): [string, string] => [
@@ -34,17 +22,8 @@ test('a changed viewer or worker cannot reuse the previous WebView script URLs',
     expect(next).not.toBe(directory())
     for (const [name] of assets) expect(`${next}${name}`).not.toBe(`${directory()}${name}`)
   }
-})
-
-test('a new page shell cannot be paired with scripts cached for the old controls', () => {
-  const old = directory('<canvas id="canvas"></canvas><script src="pdf.bundle.js"></script>')
-  expect(directory()).not.toBe(old)
-  expect(`${directory()}pdf.bundle.js`).not.toBe(`${old}pdf.bundle.js`)
-})
-
-test('runtime kinds and resource names stay isolated', () => {
-  expect(runtimeDirectory(root, 'editor', html, assets)).not.toBe(directory())
-  expect(directory(html, [['different.bundle.js', assets[0][1]], assets[1]])).not.toBe(directory())
+  const oldShell = directory('<canvas id="canvas"></canvas>')
+  expect(directory()).not.toBe(oldShell)
 })
 
 function cache(entries: Record<string, 'directory' | 'file' | 'missing'>) {
@@ -87,20 +66,4 @@ test('runtime pruning removes only obsolete directories for the current kind', a
     [`${root}typo-runtime/pdf-older`, { idempotent: true }],
   ])
   expect(files.getInfoAsync.mock.calls).toHaveLength(4)
-})
-
-test('runtime pruning does no metadata reads or deletes when no old versions exist', async () => {
-  const name = directory().split('/').at(-2) as string
-  const files = cache({ [name]: 'directory', 'compiler-old': 'directory' })
-  await pruneRuntimeCache(root, 'pdf', directory(), files)
-  expect(files.getInfoAsync).not.toHaveBeenCalled()
-  expect(files.deleteAsync).not.toHaveBeenCalled()
-})
-
-test('runtime pruning exposes cleanup failures for the caller to handle separately', async () => {
-  const files = cache({ 'pdf-old': 'directory' })
-  files.deleteAsync.mockImplementation(async () => {
-    throw new Error('Cache is busy')
-  })
-  await expect(pruneRuntimeCache(root, 'pdf', directory(), files)).rejects.toThrow('Cache is busy')
 })

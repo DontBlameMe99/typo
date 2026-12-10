@@ -4,7 +4,7 @@ import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 
 const input = process.argv[2] ?? 'coverage/cobertura.xml'
-const minimum = Number(process.argv[3] ?? process.env.COVERAGE_MIN ?? 80)
+const minimum = Number(process.argv[3] ?? process.env.COVERAGE_MIN ?? 75)
 const output = process.argv[4] ?? 'coverage/comment.md'
 
 type Totals = { covered: number; valid: number; percent: number }

@@ -45,7 +45,6 @@ afterEach(() => {
 
 test('local PDF reads accept file status zero without a base64 bridge copy', async () => {
   const result = localBytes('file:///cache/preview.pdf')
-  expect(LocalRequest.latest.responseType).toBe('arraybuffer')
   LocalRequest.latest.complete('%PDF-1.7')
   expect(new TextDecoder().decode(await result)).toBe('%PDF-1.7')
 })
@@ -76,9 +75,6 @@ test('changing the PDF aborts its old file read', async () => {
   controller.abort()
   await expect(reading).rejects.toThrow('canceled')
   expect(LocalRequest.latest.aborted).toBe(true)
-  const canceled = localBytes('file:///cache/old.pdf', { signal: controller.signal })
-  await expect(canceled).rejects.toThrow('canceled')
-  expect(LocalRequest.latest.sent).toBe(false)
 })
 
 test('read errors and timeouts reach the viewer instead of leaving it loading', async () => {

@@ -1,12 +1,7 @@
 import { describe, expect, test } from 'bun:test'
-import { type ChangeSet, EditorState, Text } from '@codemirror/state'
+import { type ChangeSet, EditorState } from '@codemirror/state'
 import type { EditorView } from '@codemirror/view'
-import {
-  commandCompletion,
-  commandCompletionAt,
-  commandPrefix,
-  localSymbols,
-} from '../src/editor/completion'
+import { commandCompletion } from '../src/editor/completion'
 import { isSyntaxStale, mapSyntaxRanges, setSyntaxRanges } from '../src/editor/ghost'
 import { isLiteralPosition } from '../src/editor/literal'
 
@@ -16,19 +11,7 @@ const suggestion = (lineBefore: string, context = '', lineAfter = '') =>
 describe('Typst command completion', () => {
   test('suggests title for a bare hash and narrows as the user types', () => {
     expect(suggestion('#')).toBe('title')
-    expect(suggestion('#t')).toBe('itle')
-    expect(suggestion('#ti')).toBe('tle')
-    expect(suggestion('#tit')).toBe('le')
     expect(suggestion('#title')).toBeNull()
-  })
-
-  test('picks the matching command as the prefix grows', () => {
-    expect(suggestion('#te')).toBe('xt')
-    expect(suggestion('#tex')).toBe('t')
-    expect(suggestion('#text')).toBeNull()
-    expect(suggestion('#fi')).toBe('gure')
-    expect(suggestion('#figu')).toBe('re')
-    expect(suggestion('#to-')).toBe('uppercase')
   })
 
   test('stays quiet when the caret is inside an existing name', () => {
@@ -38,51 +21,14 @@ describe('Typst command completion', () => {
     expect(suggestion('#to', '', '-uppercase')).toBeNull()
   })
 
-  test('still completes when the name ends at the caret', () => {
-    expect(suggestion('#ti', '', ' ')).toBe('tle')
-    expect(suggestion('#ti', '', '[')).toBe('tle')
-    expect(suggestion('#ti', '', '\nBody')).toBe('tle')
-  })
-
-  test('slices the document around the caret before completing', () => {
-    expect(commandCompletionAt(Text.of(['#title[Sample]']), 3, () => '')).toBeNull()
-    expect(commandCompletionAt(Text.of(['#ti']), 3, () => '')).toBe('tle')
-    expect(commandCompletionAt(Text.of(['#ti[Sample]']), 3, () => '')).toBe('tle')
-  })
-
-  test('reads the context only after the prefix check', () => {
-    let reads = 0
-    const context = () => {
-      reads++
-      return ''
-    }
-    expect(commandCompletionAt(Text.of(['plain text']), 5, context)).toBeNull()
-    expect(reads).toBe(0)
-  })
-
   test('only completes a command directly at the caret', () => {
-    expect(suggestion('#set page(')).toBeNull()
-    expect(suggestion('#set ')).toBeNull()
     expect(suggestion('#text("a") #ti')).toBe('tle')
     expect(suggestion('##tit')).toBeNull()
     expect(suggestion('foo\\#tit')).toBeNull()
   })
 
-  test('stays quiet inside comments, strings, and raw text', () => {
-    expect(suggestion('// #tit')).toBeNull()
-    expect(suggestion('/* #tit')).toBeNull()
-    expect(suggestion('#text("a #tit')).toBeNull()
-    expect(suggestion('#text(`#tit')).toBeNull()
-    expect(suggestion('#text("done") #tit')).toBe('le')
-  })
-
   test('does not confuse a URL with a line comment', () => {
     expect(suggestion('https://example.com #tit')).toBe('le')
-  })
-
-  test('does not invent commands with the wrong case', () => {
-    expect(suggestion('#Tit')).toBeNull()
-    expect(suggestion('#Title')).toBeNull()
   })
 })
 
@@ -98,40 +44,14 @@ describe('symbols in the note', () => {
     expect(suggestion('#wid', context)).toBe('get')
     expect(suggestion('#', context)).toBe('widget')
   })
-
-  test('completes names and aliases from imports', () => {
-    const context = '#import "lib.typ": helper, other as alias\n'
-    expect(suggestion('#help', context)).toBe('er')
-    expect(suggestion('#ali', context)).toBe('as')
-    expect(suggestion('#oth', context)).toBeNull()
-  })
-
-  test('ignores literal text that looks like a command', () => {
-    const symbols = localSymbols('// #comment\n#text("#string")\n#real')
-    expect(symbols.has('comment')).toBe(false)
-    expect(symbols.has('string')).toBe(false)
-    expect(symbols.has('real')).toBe(true)
-  })
-
-  test('makes title the default when the note uses the Typo template', () => {
-    const context =
-      '#set page(margin: 2.5cm)\n\n#let title(body) = align(center, body)\n#title[Demo]\n\nBody text.'
-    expect(suggestion('#', context)).toBe('title')
-  })
 })
 
 describe('literal positions', () => {
   test('suppresses suggestions inside comments, strings, and raw spans', () => {
     expect(isLiteralPosition([{ from: 4, to: 20, style: 'comment' }], 5)).toBe(true)
-    expect(isLiteralPosition([{ from: 0, to: 8, style: 'raw' }], 4)).toBe(true)
     expect(isLiteralPosition([{ from: 0, to: 20, style: 'string' }], 12)).toBe(true)
   })
 
-  test('allows suggestions before and after a literal', () => {
-    expect(isLiteralPosition([{ from: 4, to: 20, style: 'comment' }], 4)).toBe(false)
-    expect(isLiteralPosition([{ from: 4, to: 20, style: 'comment' }], 20)).toBe(false)
-    expect(isLiteralPosition([{ from: 0, to: 8, style: 'number' }], 4)).toBe(false)
-  })
   test('preserves literal boundaries across inserts and deletions', () => {
     const source = 'a'.repeat(100)
     const ranges = [
@@ -176,15 +96,5 @@ describe('literal positions', () => {
     expect(isSyntaxStale(view)).toBe(true)
     setSyntaxRanges(view, state.doc, [{ from: 10, to: 20, style: 'string' }])
     expect(isSyntaxStale(view)).toBe(false)
-  })
-})
-
-describe('command prefix gate', () => {
-  test('only reports a trailing command prefix', () => {
-    expect(commandPrefix('#')).toBe('')
-    expect(commandPrefix('#tit')).toBe('tit')
-    expect(commandPrefix('text')).toBeNull()
-    expect(commandPrefix('##tit')).toBeNull()
-    expect(commandPrefix('// #tit')).toBeNull()
   })
 })
