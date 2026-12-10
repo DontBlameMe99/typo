@@ -263,7 +263,9 @@ function modifiedDate(entry: SortEntry, desc: boolean): string {
   if (desc) {
     entry.modifiedDescDate ??=
       entry.modifiedAt === null
-        ? String(MAX_MODIFIED)
+        ? // Past the epoch key too, so a note dated at 0 still precedes the
+          // undated ones.
+          `${MAX_MODIFIED}\u0001`
         : String(MAX_MODIFIED - entry.modifiedAt).padStart(14, '0')
     return entry.modifiedDescDate
   }

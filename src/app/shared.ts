@@ -79,6 +79,17 @@ export const DOCK_INSET = 16
 // Shared by the custom color slider's track math and its knob style.
 export const SLIDER_KNOB_SIZE = 28
 
+// The knob stays inside the track instead of overhanging it, where the
+// sheet's scroll view clips it flat at the ends. The picked fraction is the
+// knob center's travel between the two inset ends.
+export function knobPosition(x: number, width: number) {
+  'worklet'
+  return Math.min(
+    1,
+    Math.max(0, (x - SLIDER_KNOB_SIZE / 2) / Math.max(width - SLIDER_KNOB_SIZE, 1))
+  )
+}
+
 export const keyboardBehavior = 'padding'
 
 // A promise that settles after the component is gone must not touch its state.

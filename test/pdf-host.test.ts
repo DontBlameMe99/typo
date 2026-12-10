@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test'
 import { runInNewContext } from 'node:vm'
+import fc from 'fast-check'
 
 const modules: Record<string, string> = {
   react: 'export const {useEffect,useRef,useState}=globalThis.hooks',
@@ -353,4 +354,99 @@ test('a viewer that cannot load twice reports the failure', async () => {
   expect(viewer.errors.map((error) => error.message)).toEqual([
     'The offline PDF viewer could not load.',
   ])
+})
+
+// Property generalizations of the examples above. The recover budget is
+// shared across failure kinds and resets only on boot (#175), the headline
+// rotation clamps at the last message instead of wrapping (#183), and an
+// inactive viewer shows no loading UI at all (#181).
+test('failure sequences remount once per boot, then report every failure', async () => {
+  await fc.assert(
+    fc.asyncProperty(
+      fc.array(fc.constantFrom('error' as const, 'gone' as const, 'boot' as const), {
+        maxLength: 10,
+      }),
+      async (ops) => {
+        const viewer = await host()
+        let reloads = 0
+        let mounts = 1
+        const messages: string[] = []
+        for (const op of ops) {
+          if (op === 'boot') {
+            viewer.message({ type: 'boot' })
+            reloads = 0
+          } else {
+            if (op === 'error') viewer.webError()
+            else viewer.webGone()
+            if (reloads < 1) {
+              reloads++
+              mounts++
+            } else {
+              messages.push(
+                op === 'error'
+                  ? 'The offline PDF viewer could not load.'
+                  : 'The PDF viewer stopped. Try reopening the PDF.'
+              )
+            }
+          }
+          expect(viewer.mounts()).toBe(mounts)
+          expect(viewer.errors.map((error) => error.message)).toEqual(messages)
+        }
+      }
+    ),
+    { numRuns: 40, seed: 20261210 }
+  )
+})
+
+test('the loading headline clamps at its last message and never wraps', async () => {
+  const messages = [
+    'Getting ready…',
+    'Removing a Typo…',
+    'Warming up…',
+    'Setting the type…',
+    'Compiling…',
+    'Laying out pages…',
+    'Measuring margins…',
+    'Checking lines…',
+    'Adding some polish…',
+    'Almost there…',
+  ]
+  await fc.assert(
+    fc.asyncProperty(fc.integer({ min: 0, max: 15 }), async (turns) => {
+      const viewer = await host()
+      viewer.message({ type: 'boot' })
+      viewer.runTimers(120)
+      expect(viewer.texts()).toContain(messages[0])
+      for (let turn = 0; turn < turns; turn++) viewer.runTimers(3000)
+      const expected = messages[Math.min(turns, messages.length - 1)]
+      expect(viewer.texts()).toContain(expected)
+      expect(viewer.report()).toBe(false)
+      if (turns >= messages.length) expect(viewer.texts()).not.toContain(messages[0])
+    }),
+    { numRuns: 32, seed: 20261210 }
+  )
+})
+
+test('an inactive viewer never shows the loading screen', async () => {
+  await fc.assert(
+    fc.asyncProperty(
+      fc.integer({ min: 0, max: 3 }),
+      fc.boolean(),
+      async (extraTurns, reactivate) => {
+        const viewer = await host()
+        viewer.message({ type: 'boot' })
+        viewer.setActive(false)
+        viewer.runTimers(120)
+        for (let turn = 0; turn < extraTurns; turn++) viewer.runTimers(3000)
+        viewer.runTimers(30_000)
+        expect(viewer.spinner()).toBe(false)
+        expect(viewer.report()).toBe(false)
+        if (reactivate) {
+          viewer.setActive(true)
+          expect(viewer.spinner()).toBe(true)
+        }
+      }
+    ),
+    { numRuns: 24, seed: 20261210 }
+  )
 })
