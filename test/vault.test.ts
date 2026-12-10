@@ -370,7 +370,7 @@ mock.module('expo-file-system/legacy', () => ({
 
 const {
   pickVault,
-  readSavedVault,
+  readSavedVaultSync,
   vaultReachable,
   scanVault,
   scanVaultLibrary,
@@ -402,10 +402,10 @@ const {
 } = await import('../src/vault-trash')
 const { packageArchive } = await import('../src/compiler/packages')
 const { pdfStorage } = await import('../src/compiler/pdf-storage')
-const { invalidateVaultIndex, loadVaultIndex, loadVaultIndexSync, storeVaultIndex } = await import(
+const { invalidateVaultIndex, loadVaultIndexSync, storeVaultIndex } = await import(
   '../src/library-cache'
 )
-const { loadStars, loadStarsSync, storeStars } = await import('../src/stars')
+const { loadStarsSync, storeStars } = await import('../src/stars')
 
 beforeEach(() => {
   detailedMetadataReads = 0
@@ -458,16 +458,26 @@ beforeEach(() => {
 })
 
 test('selection persists only URI/name in private documents', async () => {
-  expect(await readSavedVault()).toBeNull()
+  expect(readSavedVaultSync()).toBeNull()
   expect(await pickVault()).toEqual(vault)
-  expect(await readSavedVault()).toEqual(vault)
+  expect(writeAsStringAsync).toHaveBeenCalledWith(
+    'file:///private/documents/typo-vault.json',
+    JSON.stringify(vault)
+  )
+  expect(readSavedVaultSync()).toEqual(vault)
 })
 
+test('launch reads the selection without a provider round trip', async () => {
+  await pickVault()
+  readDirectoryAsync.mockClear()
+  expect(readSavedVaultSync()).toEqual(vault)
+  expect(readDirectoryAsync).not.toHaveBeenCalled()
+})
 test('picker cancellation preserves selection while real picker errors propagate', async () => {
   await pickVault()
   granted = false
   expect(await pickVault()).toBeNull()
-  expect(await readSavedVault()).toEqual(vault)
+  expect(readSavedVaultSync()).toEqual(vault)
   permissionError = new Error('Picker unavailable')
   await expect(pickVault()).rejects.toThrow('Picker unavailable')
 })
@@ -478,23 +488,23 @@ test('switching folders keeps the saved selection until a new folder is granted'
   writeAsStringAsync.mockClear()
   granted = false
   expect(await pickVault()).toBeNull()
-  expect(await readSavedVault()).toEqual(vault)
+  expect(readSavedVaultSync()).toEqual(vault)
   expect(writeAsStringAsync).not.toHaveBeenCalled()
   expect(deleteAsync).not.toHaveBeenCalled()
 
   granted = true
   const next = { uri: pickerUri, name: 'other' }
   expect(await pickVault()).toEqual(next)
-  expect(await readSavedVault()).toEqual(next)
+  expect(readSavedVaultSync()).toEqual(next)
 })
 
 test('corrupt selections are visible errors rather than empty vaults', async () => {
   files.set('file:///private/documents/typo-vault.json', { source: 'not JSON' })
-  await expect(readSavedVault()).rejects.toThrow('Cannot load the saved vault')
+  expect(() => readSavedVaultSync()).toThrow('Cannot load the saved vault')
   files.set('file:///private/documents/typo-vault.json', {
     source: JSON.stringify({ uri: 'file:///external/', name: 'Invalid' }),
   })
-  await expect(readSavedVault()).rejects.toThrow('invalid')
+  expect(() => readSavedVaultSync()).toThrow('invalid')
 })
 
 test('a saved folder is unreachable when it cannot be listed', async () => {
@@ -762,9 +772,8 @@ test('library snapshots reopen without reading source files and remain isolated 
   const note = noteFor(uri)
   await storeVaultIndex(vault, { notes: [note], folders: ['', 'data'] })
   expect(loadVaultIndexSync(vault)).toEqual({ notes: [note], folders: ['', 'data'] })
-  expect(await loadVaultIndex(vault)).toEqual({ notes: [note], folders: ['', 'data'] })
   expect(syncReads.some((path) => path === uri)).toBe(false)
-  expect(await loadVaultIndex({ ...vault, uri: `${root}-other` })).toBeNull()
+  expect(loadVaultIndexSync({ ...vault, uri: `${root}-other` })).toBeNull()
 })
 test('a share-created note invalidates the cached library', async () => {
   await storeVaultIndex(vault, { notes: [noteFor(addFile('old.typ'))], folders: [''] })
@@ -780,19 +789,18 @@ test('an interrupted cache write keeps the previous library readable', async () 
   writeFailure = (path) => path.endsWith('.writing')
   writeFailureError = new Error('Disk full')
   await expect(storeVaultIndex(vault, { notes: [], folders: [''] })).rejects.toThrow('Disk full')
-  expect(await loadVaultIndex(vault)).toEqual({ notes: [note], folders: [''] })
+  expect(loadVaultIndexSync(vault)).toEqual({ notes: [note], folders: [''] })
 })
 
 test('stars persist per vault in private documents', async () => {
   await storeStars(vault, ['notes/a.typ', 'notes'])
   expect(loadStarsSync(vault)).toEqual(['notes/a.typ', 'notes'])
-  expect(await loadStars(vault)).toEqual(['notes/a.typ', 'notes'])
-  expect(await loadStars({ ...vault, uri: `${root}-other` })).toEqual([])
+  expect(loadStarsSync({ ...vault, uri: `${root}-other` })).toEqual([])
   const uri = [...files.keys()].find((path) => path.includes('typo-stars/')) ?? ''
   files.set(uri, { source: JSON.stringify({ version: 1, vault: root, stars: ['a.typ', 7] }) })
-  expect(await loadStars(vault)).toEqual(['a.typ'])
+  expect(loadStarsSync(vault)).toEqual(['a.typ'])
   files.set(uri, { source: '{broken' })
-  expect(await loadStars(vault)).toEqual([])
+  expect(loadStarsSync(vault)).toEqual([])
 })
 
 test('scan bounds source reads and reports every completed note', async () => {
@@ -1553,7 +1561,7 @@ test('unsupported document providers are rejected before replacing the saved fol
   await pickVault()
   pickerUri = 'content://opaque.documents/tree/folder123'
   await expect(pickVault()).rejects.toThrow('Internal storage')
-  expect(await readSavedVault()).toEqual(vault)
+  expect(readSavedVaultSync()).toEqual(vault)
 })
 
 test('PDF cache is bounded and viewer cleanup cannot delete vault files', async () => {

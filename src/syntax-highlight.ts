@@ -325,7 +325,7 @@ class Scanner {
       }
       if (operators.has(character)) {
         flush(index)
-        this.push(this.operator(index), 'operator')
+        this.push(this.source.slice(index, this.operatorEnd(index)), 'operator')
         index = this.operatorEnd(index)
         chunk = index
         continue
@@ -399,7 +399,7 @@ class Scanner {
       return stop
     }
     if (character === '[') {
-      const stop = this.closingBracket(index + 1, end, '[', ']')
+      const stop = this.closingBracket(index + 1, end)
       this.push('[', 'punctuation')
       if (stop === -1) {
         this.markup(index + 1, end, base, false)
@@ -457,7 +457,7 @@ class Scanner {
         continue
       }
       if (next === '[') {
-        const close = this.closingBracket(index + 1, end, '[', ']')
+        const close = this.closingBracket(index + 1, end)
         this.push('[', 'punctuation')
         if (close === -1) {
           this.markup(index + 1, end, base, false)
@@ -524,7 +524,7 @@ class Scanner {
         continue
       }
       if (character === '[') {
-        const stop = this.closingBracket(index + 1, end, '[', ']')
+        const stop = this.closingBracket(index + 1, end)
         flush(index)
         this.push('[', 'punctuation')
         if (stop === -1) {
@@ -617,10 +617,10 @@ class Scanner {
 
   private number(start: number, end: number): number {
     let index = start
-    while (index < end && /[0-9]/u.test(this.source[index])) index++
-    if (this.source[index] === '.' && /[0-9]/u.test(this.source[index + 1] ?? '')) {
+    while (index < end && digit.test(this.source[index])) index++
+    if (this.source[index] === '.' && digit.test(this.source[index + 1] ?? '')) {
       index++
-      while (index < end && /[0-9]/u.test(this.source[index])) index++
+      while (index < end && digit.test(this.source[index])) index++
     }
     while (index < end && /[%\p{L}]/u.test(this.source[index])) index++
     return index
@@ -636,10 +636,6 @@ class Scanner {
     let at = index - 1
     while (at >= 0 && (this.source[at] === ' ' || this.source[at] === '\t')) at--
     return at >= 0 ? this.source[at] : ''
-  }
-
-  private operator(start: number): string {
-    return this.source.slice(start, this.operatorEnd(start))
   }
 
   private operatorEnd(start: number): number {
@@ -658,7 +654,7 @@ class Scanner {
       : start + 1
   }
 
-  private closingBracket(start: number, end: number, open: string, close: string): number {
+  private closingBracket(start: number, end: number): number {
     let depth = 0
     let index = start
     while (index < end) {
@@ -683,8 +679,8 @@ class Scanner {
         index = this.stringEnd(index, end)
         continue
       }
-      if (character === open) depth++
-      else if (character === close) {
+      if (character === '[') depth++
+      else if (character === ']') {
         if (depth === 0) return index
         depth--
       }

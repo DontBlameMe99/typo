@@ -128,10 +128,6 @@ export function readSavedVaultSync(): Vault | null {
   }
 }
 
-export async function readSavedVault(): Promise<Vault | null> {
-  return readSavedVaultSync()
-}
-
 // A reinstall drops the grant that made a saved tree URI usable and a deleted
 // folder leaves it dangling. Both make listing the folder fail.
 export async function vaultReachable(vault: Vault): Promise<boolean> {

@@ -365,12 +365,10 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     return hit
   }
 
-  const entryFor = (note: Note): ContentEntry => ({
-    note,
-    text: note.source,
-    folded: foldSearchText(note.source),
-    starts: undefined,
-  })
+  const entryFor = (note: Note): ContentEntry => {
+    const text = note.source
+    return { note, text, folded: foldSearchText(text), starts: undefined }
+  }
 
   const foldedOf = (entry: ContentEntry): string => (entry.folded ??= foldSearchText(entry.text))
 
@@ -416,14 +414,9 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     let yielded = false
     let size = 0
     for (const note of snapshot) {
-      const source = note.source
-      built.push({
-        note,
-        text: source,
-        folded: foldSearchText(source),
-        starts: undefined,
-      })
-      size += source.length
+      const entry = entryFor(note)
+      built.push(entry)
+      size += entry.text.length
       if ((built.length & 63) === 0 && budget.over()) {
         // Handing the frame back costs a timer round trip, so only take it when
         // the rest of the index would hold the frame longer than that.

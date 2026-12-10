@@ -23,10 +23,6 @@ export function loadStarsSync(vault: Vault): string[] {
   return read(vault, 'typo-stars', 'stars') ?? read(vault, 'typo-favorites', 'favorites') ?? []
 }
 
-export async function loadStars(vault: Vault): Promise<string[]> {
-  return loadStarsSync(vault)
-}
-
 export async function storeStars(vault: Vault, stars: string[]): Promise<void> {
   const { directory, uri } = location(vault, 'typo-stars')
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true })

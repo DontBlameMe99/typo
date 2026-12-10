@@ -8,7 +8,6 @@ import Check from 'lucide-react-native/icons/check'
 import ChevronDown from 'lucide-react-native/icons/chevron-down'
 import ChevronRight from 'lucide-react-native/icons/chevron-right'
 import ChevronUp from 'lucide-react-native/icons/chevron-up'
-import Circle from 'lucide-react-native/icons/circle'
 import CircleAlert from 'lucide-react-native/icons/circle-alert'
 import CircleCheck from 'lucide-react-native/icons/circle-check'
 import CodeXml from 'lucide-react-native/icons/code-xml'
@@ -33,53 +32,7 @@ import Star from 'lucide-react-native/icons/star'
 import Trash2 from 'lucide-react-native/icons/trash-2'
 import X from 'lucide-react-native/icons/x'
 import { memo } from 'react'
-import { View } from 'react-native'
 import { useTheme } from './theme'
-
-type OpenTrashProps = {
-  size?: number
-  color?: string
-  fill?: string
-  strokeWidth?: number
-}
-
-// Lucide has no open trash glyph. Its Trash2 is split into a lid and a can so
-// the lid can tilt open without introducing a separate SVG path.
-function OpenTrash({ size = 24, color = 'currentColor', strokeWidth = 2 }: OpenTrashProps) {
-  const lid = Math.round(size * 0.28)
-  return (
-    <View style={{ width: size, height: size }}>
-      <View
-        style={{
-          position: 'absolute',
-          top: lid,
-          left: 0,
-          width: size,
-          height: size - lid,
-          overflow: 'hidden',
-        }}
-      >
-        <View style={{ position: 'absolute', top: -lid, left: 0, width: size, height: size }}>
-          <Trash2 size={size} color={color} strokeWidth={strokeWidth} />
-        </View>
-      </View>
-      <View
-        style={{
-          position: 'absolute',
-          top: 0,
-          left: 0,
-          width: size,
-          height: lid,
-          overflow: 'hidden',
-          transformOrigin: '0% 100%',
-          transform: [{ rotate: '-38deg' }],
-        }}
-      >
-        <Trash2 size={size} color={color} strokeWidth={strokeWidth} />
-      </View>
-    </View>
-  )
-}
 
 const icons = {
   search: Search,
@@ -92,7 +45,6 @@ const icons = {
   chevronRight: ChevronRight,
   chevronDown: ChevronDown,
   chevronUp: ChevronUp,
-  circle: Circle,
   arrowLeft: ArrowLeft,
   arrowUp: ArrowUp,
   arrowDown: ArrowDown,
@@ -106,7 +58,6 @@ const icons = {
   restore: RotateCcw,
   settings: Settings,
   trash: Trash2,
-  trashOpen: OpenTrash,
   share: Share2,
   maximize: Maximize,
   edit: Pencil,

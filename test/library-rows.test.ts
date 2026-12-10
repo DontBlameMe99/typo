@@ -2,7 +2,6 @@ import { describe, expect, test } from 'bun:test'
 import {
   CARD_HEIGHT,
   CHIP_HEIGHT,
-  type FolderRowsCache,
   type LibraryRow,
   layoutRows,
   ROW_GAP,
@@ -17,13 +16,9 @@ function note(path: string, title: string, modifiedAt = 0): Note {
   return { path, uri: `${vault.uri}/document/${path}`, title, source: '', modifiedAt }
 }
 
-function cache(): FolderRowsCache {
-  return new Map()
-}
-
 describe('sortedNoteRows', () => {
   test('re-sorts when a note changed and keeps the other rows', () => {
-    const rows = cache()
+    const rows = new Map()
     const stable = note('a.typ', 'Alpha')
     const first = sortedNoteRows(rows, '', [stable, note('b.typ', 'Beta')], 'name-asc')
     const second = sortedNoteRows(rows, '', [stable, note('b.typ', 'Aardvark')], 'name-asc')

@@ -83,6 +83,7 @@ export function FolderSheet({
   const chosenName = current ? folderName(current) : vaultName
   const parts = newFolderParts(newName)
   const canCreate = !busy && parts.length > 0
+  const actionDisabled = busy || sameFolder || (newFolderOpen && !canCreate)
   const actionLabel = folderActionLabel({
     busy,
     busyLabel,
@@ -358,20 +359,15 @@ export function FolderSheet({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={actionLabel}
-        disabled={busy || sameFolder || (newFolderOpen && !canCreate)}
+        disabled={actionDisabled}
         onPress={() => void confirm()}
         style={({ pressed }) => [
           s.moveButton,
           pressed && s.pressed,
-          (busy || sameFolder || (newFolderOpen && !canCreate)) && s.moveButtonDisabled,
+          actionDisabled && s.moveButtonDisabled,
         ]}
       >
-        <Text
-          style={[
-            s.moveButtonText,
-            (busy || sameFolder || (newFolderOpen && !canCreate)) && s.moveButtonTextDisabled,
-          ]}
-        >
+        <Text style={[s.moveButtonText, actionDisabled && s.moveButtonTextDisabled]}>
           {actionLabel}
         </Text>
       </Pressable>

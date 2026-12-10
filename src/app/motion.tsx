@@ -64,18 +64,12 @@ export function SwapIcon({
   active,
   size = 22,
   color,
-  fromFill,
-  toFill,
-  activeScale = 1.1,
 }: {
   from: IconName
   to: IconName
   active: boolean
   size?: number
   color?: string
-  fromFill?: string
-  toFill?: string
-  activeScale?: number
 }) {
   const s = useStyles()
   const progress = useSharedValue(active ? 1 : 0)
@@ -97,17 +91,17 @@ export function SwapIcon({
   const incoming = useAnimatedStyle(() => ({
     opacity: interpolate(progress.value, [0, 1], [0, 1], Extrapolation.CLAMP),
     transform: [
-      { scale: interpolate(progress.value, [0, 1], [0.55, activeScale]) },
+      { scale: interpolate(progress.value, [0, 1], [0.55, 1.1]) },
       { rotate: `${interpolate(progress.value, [0, 1], [20, 0], Extrapolation.CLAMP)}deg` },
     ],
   }))
   return (
     <View style={{ width: size, height: size }}>
       <Reanimated.View style={[s.swapIconLayer, outgoing]}>
-        <Icon name={from} size={size} color={color} fill={fromFill} />
+        <Icon name={from} size={size} color={color} />
       </Reanimated.View>
       <Reanimated.View style={[s.swapIconLayer, incoming]}>
-        <Icon name={to} size={size} color={color} fill={toFill} />
+        <Icon name={to} size={size} color={color} />
       </Reanimated.View>
     </View>
   )
@@ -273,10 +267,7 @@ export function PillTabs<T extends string>({
   itemStyle,
   textStyle,
   maxFontSizeMultiplier,
-  pillStyle,
   inset,
-  activeColor,
-  idleColor,
 }: {
   options: readonly { value: T; label: string }[]
   value: T
@@ -285,17 +276,11 @@ export function PillTabs<T extends string>({
   itemStyle?: React.ComponentProps<typeof View>['style']
   textStyle?: React.ComponentProps<typeof Text>['style']
   maxFontSizeMultiplier?: number
-  pillStyle?: React.ComponentProps<typeof View>['style']
   inset?: number
-  activeColor?: string
-  idleColor?: string
 }) {
   const [boxes, setBoxes] = useState<{ x: number; width: number }[]>([])
   const { colors } = useTheme()
-  const resolvedPillStyle = pillStyle ?? { backgroundColor: colors.accent, borderRadius: 22 }
   const resolvedInset = inset ?? 0
-  const resolvedActiveColor = activeColor ?? colors.onAccent
-  const resolvedIdleColor = idleColor ?? colors.ink
   const selected = Math.max(
     0,
     options.findIndex((option) => option.value === value)
@@ -337,7 +322,7 @@ export function PillTabs<T extends string>({
       <Reanimated.View
         style={[
           { position: 'absolute', left: 0, top: resolvedInset, bottom: resolvedInset },
-          resolvedPillStyle,
+          { backgroundColor: colors.accent, borderRadius: 22 },
           pill,
         ]}
       />
@@ -361,8 +346,8 @@ export function PillTabs<T extends string>({
           <PillLabel
             position={position}
             at={at}
-            activeColor={resolvedActiveColor}
-            idleColor={resolvedIdleColor}
+            activeColor={colors.onAccent}
+            idleColor={colors.ink}
             style={textStyle}
             maxFontSizeMultiplier={maxFontSizeMultiplier}
           >

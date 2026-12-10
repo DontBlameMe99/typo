@@ -8,7 +8,6 @@ import {
   discard,
   ensureVaultDirectory,
   ensureVaultFile,
-  ensureVaultPdf,
   extensionOf,
   formatMiB,
   listedEntries,
@@ -325,7 +324,14 @@ export async function writeCompiledPdf(
     for (const directory of output.directories) {
       parent = await ensureVaultDirectory(parent, directory, output.path, listings)
     }
-    const destination = await ensureVaultPdf(parent, output.filename, output.path, listings)
+    const destination = await ensureVaultFile(
+      parent,
+      output.filename,
+      output.path,
+      'application/pdf',
+      'PDF filename',
+      listings
+    )
     try {
       // SAF's ordinary write mode can leave old trailing bytes when a PDF gets shorter.
       const handle = new File(destination).open(FileMode.Truncate)

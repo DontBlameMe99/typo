@@ -66,14 +66,14 @@ function channel(value: number): number {
   return normalized <= 0.04045 ? normalized / 12.92 : ((normalized + 0.055) / 1.055) ** 2.4
 }
 
-function relativeLuminance(hex: string): number {
+export function luminance(hex: string): number {
   const { r, g, b } = hexToRgb(hex)
   return 0.2126 * channel(r) + 0.7152 * channel(g) + 0.0722 * channel(b)
 }
 
 export function contrastRatio(a: string, b: string): number {
-  const first = relativeLuminance(a)
-  const second = relativeLuminance(b)
+  const first = luminance(a)
+  const second = luminance(b)
   return (Math.max(first, second) + 0.05) / (Math.min(first, second) + 0.05)
 }
 

@@ -4,19 +4,18 @@ import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-nat
 import { Icon } from '../icons'
 import { useTheme } from '../theme'
 import { timing } from './motion'
-import type { LibraryNotice as NoticeData } from './shared'
+import { type LibraryNotice as NoticeData, useAlive } from './shared'
 import { useStyles } from './styles'
 
 function useNoticeMotion(onDone: () => void, duration = 3200) {
   const opacity = useSharedValue(0)
   const done = useRef(onDone)
   done.current = onDone
-  const alive = useRef(true)
+  const alive = useAlive()
   const notify = useCallback(() => {
     if (alive.current) done.current()
-  }, [])
+  }, [alive])
   useEffect(() => {
-    alive.current = true
     opacity.value = timing(1, { duration: 180 })
     const timer = setTimeout(() => {
       opacity.value = timing(0, { duration: 180 }, (finished) => {
@@ -25,7 +24,6 @@ function useNoticeMotion(onDone: () => void, duration = 3200) {
       })
     }, duration)
     return () => {
-      alive.current = false
       clearTimeout(timer)
       opacity.value = 0
     }

@@ -28,7 +28,7 @@ import { DEFAULT_TEMPLATE, isRootTemplate, type NoteSort, reconcileNotes } from 
 import { ErrorBanner } from '../ErrorBanner'
 import { Icon } from '../icons'
 import { NOTE_IMPORTED } from '../import-events'
-import { loadVaultIndex, loadVaultIndexSync, storeVaultIndex } from '../library-cache'
+import { loadVaultIndexSync, storeVaultIndex } from '../library-cache'
 import type { VaultIndex } from '../library-index'
 import type { FolderRowItem, FolderRowsCache, LibraryRow } from '../library-rows'
 import { NoteSearch } from '../NoteSearch'
@@ -40,10 +40,10 @@ import {
 } from '../quick-append-config'
 import { SearchBox } from '../SearchBox'
 import { loadSortSync, storeSort } from '../sort'
-import { loadStars, loadStarsSync, storeStars } from '../stars'
+import { loadStarsSync, storeStars } from '../stars'
 import { markStartup, reportStartup } from '../startup'
 import { useTheme } from '../theme'
-import type { Note, SearchMode, SearchResult, Vault } from '../types'
+import type { Note, SearchResult, Vault } from '../types'
 import { usePdfWorkspace } from '../usePdfWorkspace'
 import { VaultSetup } from '../VaultSetup'
 import {
@@ -105,8 +105,6 @@ const MemoCompilerHost = memo(CompilerHost)
 
 const folderIn = SlideInRight.duration(147).reduceMotion(ReduceMotion.System)
 const folderOut = SlideOutRight.duration(147).reduceMotion(ReduceMotion.System)
-
-const SEARCH_MODE: SearchMode = 'all'
 
 // Post-reveal work arrives in three steps, each after this much time with the
 // library untouched. A step starts WebViews, so it is long enough to notice if
@@ -612,7 +610,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       openingScreen.current = null
       setSetupDone(false)
       setSetup({ stage: 'folders', folders: 1, notes: 0, done: 0, path: '' })
-      const cached = await loadVaultIndex(next)
+      const cached = loadVaultIndexSync(next)
       if (!mounted.current) return
       const cachedNotes = (cached?.notes ?? []).filter((note) => !isTrashing(note.path))
       const cachedFolders = cached ? cached.folders.filter((path) => !isTrashing(path)) : ['']
@@ -624,7 +622,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         setSetup(null)
         setSetupDone(false)
       }
-      setStars(await loadStars(next))
+      setStars(loadStarsSync(next))
       starsReady.current = true
       if (!mounted.current) return
       setQuery('')
@@ -1638,7 +1636,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           key={`search:${vault.uri}`}
           notes={notes}
           query={deferredQuery}
-          mode={SEARCH_MODE}
+          mode="all"
           onResults={searchResultsReady}
           onError={searchError}
           onPending={setSearchPending}

@@ -4,6 +4,7 @@ import { type CompileInput, type CompileResult, compileFailure } from '../src/co
 import { type PdfRecord, PdfWorkspace } from '../src/compiler/workspace'
 import { sha256 } from '../src/hash'
 import type { Note } from '../src/types'
+import { deferred } from './helpers/deferred'
 
 const CACHED_PDF = new TextEncoder().encode('%PDF-1.7 Test')
 const note = (path: string, source = '= Test'): Note => ({
@@ -90,14 +91,8 @@ function fixture() {
   }
 }
 
-async function settle(workspace: PdfWorkspace) {
-  for (let index = 0; index < 500 && workspace.status.pending; index++)
-    await new Promise((resolve) => setTimeout(resolve, 1))
-  expect(workspace.status.pending).toBe(0)
-}
-
-async function idle(workspace: PdfWorkspace) {
-  await workspace.refresh()
+async function idle(workspace: PdfWorkspace, refresh = true) {
+  if (refresh) await workspace.refresh()
   for (let index = 0; index < 500 && workspace.status.pending; index++)
     await new Promise((resolve) => setTimeout(resolve, 1))
   expect(workspace.status.pending).toBe(0)
@@ -151,7 +146,7 @@ test('autosaving one note does not re-read every compiler input', async () => {
   await idle(workspace)
   const reads = f.reads()
   workspace.setNotes([note('one.typ', '= Draft'), note('two.typ')])
-  await settle(workspace)
+  await idle(workspace, false)
   expect(f.reads()).toBe(reads)
   expect(f.manifests.get('one.typ')?.sourceHash).toBe(fingerprint('= Draft'))
   expect(f.manifests.get('two.typ')?.sourceHash).toBe(fingerprint('= Test'))
@@ -358,43 +353,38 @@ test('a cached foreground PDF bypasses an unrelated running compile', async () =
   const workspace = f.create()
   workspace.setNotes([note('one.typ')])
   await idle(workspace)
-  let finish!: (result: CompileResult) => void
-  const started = new Promise<void>((resolve) => {
-    f.compile(
-      () =>
-        new Promise((done) => {
-          finish = done
-          resolve()
-        })
-    )
+  const finish = deferred<CompileResult>()
+  const started = deferred<void>()
+  f.compile(() => {
+    started.resolve()
+    return finish.promise
   })
   workspace.setNotes([note('one.typ'), note('two.typ')])
-  await started
+  await started.promise
   const preview = await workspace.render(note('one.typ'), '= Test')
   expect(preview.uri).toBe(f.manifests.get('one.typ')?.uri ?? '')
   expect(f.calls).toHaveLength(2)
-  finish({ base64: 'JVBERi0x', dependencies: [] })
+  finish.resolve({ base64: 'JVBERi0x', dependencies: [] })
   await idle(workspace)
   workspace.dispose()
 })
 
 test('foreground requests take priority over the library backlog and share in-flight work', async () => {
   const f = fixture()
-  let finish!: (result: CompileResult) => void
-  f.compile((input) =>
-    input.path === 'one.typ'
-      ? new Promise((resolve) => {
-          finish = resolve
-        })
-      : Promise.resolve({ base64: 'JVBERi0x', dependencies: [] })
-  )
+  const finish = deferred<CompileResult>()
+  const started = deferred<void>()
+  f.compile((input) => {
+    if (input.path !== 'one.typ') return Promise.resolve({ base64: 'JVBERi0x', dependencies: [] })
+    started.resolve()
+    return finish.promise
+  })
   const workspace = f.create()
   workspace.setNotes([note('one.typ'), note('two.typ'), note('three.typ')])
   await workspace.refresh()
-  while (!finish) await new Promise((resolve) => setTimeout(resolve, 1))
+  await started.promise
   const one = workspace.render(note('one.typ'), '= Test')
   const three = workspace.render(note('three.typ'), '= Test')
-  finish({ base64: 'JVBERi0x', dependencies: [] })
+  finish.resolve({ base64: 'JVBERi0x', dependencies: [] })
   await Promise.all([one, three])
   await idle(workspace)
   expect(f.calls.map((call) => call.path)).toEqual(['one.typ', 'three.typ', 'two.typ'])
@@ -439,20 +429,19 @@ test('vault-wide input failures do not count against notes with current PDFs', a
 
 test('closing a workspace rejects queued requests and never publishes late output', async () => {
   const f = fixture()
-  let finish!: (result: CompileResult) => void
-  f.compile(
-    () =>
-      new Promise((resolve) => {
-        finish = resolve
-      })
-  )
+  const finish = deferred<CompileResult>()
+  const started = deferred<void>()
+  f.compile(() => {
+    started.resolve()
+    return finish.promise
+  })
   const workspace = f.create()
   workspace.setNotes([note('one.typ')])
   await workspace.refresh()
-  while (!finish) await new Promise((resolve) => setTimeout(resolve, 1))
+  await started.promise
   const pending = workspace.render(note('one.typ'), '= Test')
   workspace.dispose()
-  finish({ base64: 'JVBERi0x', dependencies: [] })
+  finish.resolve({ base64: 'JVBERi0x', dependencies: [] })
   await expect(pending).rejects.toThrow('closed')
   expect(f.writes).toEqual([])
   expect(f.published).toEqual([])

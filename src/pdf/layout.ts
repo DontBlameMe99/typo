@@ -7,7 +7,6 @@ const MAX_ZOOM = 4
 // so a scroll back is cheap without keeping more canvases than a phone can afford.
 export const MAX_CACHED_PAGES = 4
 export const MAX_CACHED_PIXELS = 6_000_000
-
 export function clampPage(page: number, count: number): number {
   return Math.min(Math.max(1, Math.round(Number.isFinite(page) ? page : 1)), count)
 }
@@ -38,24 +37,26 @@ export function retainPages(
   budget = MAX_CACHED_PIXELS
 ) {
   const keep: number[] = []
-  const candidates: number[] = []
+  const candidates: { index: number; pixels: number }[] = []
   const drop: number[] = []
   for (const index of published) {
     if (index >= first && index <= last) keep.push(index)
-    else if (cached(index) > 0) candidates.push(index)
-    else drop.push(index)
+    else {
+      const pixels = cached(index)
+      if (pixels > 0) candidates.push({ index, pixels })
+      else drop.push(index)
+    }
   }
   // The newest pages win, and the first one is always kept so a scroll back is never empty.
   const kept = new Set<number>()
   let total = 0
   for (let position = candidates.length - 1; position >= 0 && kept.size < extra; position--) {
-    const index = candidates[position]
-    const pixels = cached(index)
+    const { index, pixels } = candidates[position]
     if (kept.size > 0 && total + pixels > budget) continue
     kept.add(index)
     total += pixels
   }
-  for (const index of candidates) {
+  for (const { index } of candidates) {
     if (kept.has(index)) keep.push(index)
     else drop.push(index)
   }
@@ -125,7 +126,7 @@ export function zoomTransform(column: Column, viewport: Viewport, zoom: number):
   return zoom === 1 && !left ? '' : `translate3d(${left}px, 0, 0) scale(${zoom})`
 }
 
-export type ZoomView = {
+type ZoomView = {
   column: Column
   viewport: Viewport
   zoom: number

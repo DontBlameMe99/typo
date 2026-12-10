@@ -61,16 +61,9 @@ function updateStarts(
 }
 
 function pointAt(starts: number[], index: number) {
-  let low = 0
-  let high = starts.length - 1
-  while (low < high) {
-    const middle = (low + high + 1) >> 1
-    if (starts[middle] <= index) low = middle
-    else high = middle - 1
-  }
-  return { row: low, column: index - starts[low] }
+  const row = firstAfter(starts, index) - 1
+  return { row, column: index - starts[row] }
 }
-
 // Chunks let the runtime compare whole spans at once. Comparing code units one by
 // one costs milliseconds when a keystroke shares the whole prefix with the note.
 const DIFF_CHUNK = 8192
@@ -166,29 +159,26 @@ export class TypstSyntax {
   }
   private updateSource(source: string): void {
     if (source === this.source) return
-    if (this.tree) {
+    if (this.tree || this.viewTree) {
       const span = changedSpan(this.source, source)
       const oldEndPosition = pointAt(this.starts, span.oldEndIndex)
       updateStarts(this.starts, source, span.startIndex, span.oldEndIndex, span.newEndIndex)
-      this.tree.edit(
-        new Edit({
-          ...span,
-          startPosition: pointAt(this.starts, span.startIndex),
-          oldEndPosition,
-          newEndPosition: pointAt(this.starts, span.newEndIndex),
-        })
-      )
-      const shifted = span.newEndIndex - span.oldEndIndex
-      const map = (at: number) =>
-        at <= span.startIndex ? at : at >= span.oldEndIndex ? at + shifted : span.newEndIndex
-      this.dirtyFrom = Math.min(map(this.dirtyFrom), span.startIndex)
-      this.dirtyTo = Math.max(map(this.dirtyTo), span.newEndIndex)
-    } else {
-      if (this.viewTree) {
-        const span = changedSpan(this.source, source)
-        updateStarts(this.starts, source, span.startIndex, span.oldEndIndex, span.newEndIndex)
-      } else this.starts = lineStarts(source)
-    }
+      if (this.tree) {
+        this.tree.edit(
+          new Edit({
+            ...span,
+            startPosition: pointAt(this.starts, span.startIndex),
+            oldEndPosition,
+            newEndPosition: pointAt(this.starts, span.newEndIndex),
+          })
+        )
+        const shifted = span.newEndIndex - span.oldEndIndex
+        const map = (at: number) =>
+          at <= span.startIndex ? at : at >= span.oldEndIndex ? at + shifted : span.newEndIndex
+        this.dirtyFrom = Math.min(map(this.dirtyFrom), span.startIndex)
+        this.dirtyTo = Math.max(map(this.dirtyTo), span.newEndIndex)
+      }
+    } else this.starts = lineStarts(source)
     this.viewTree?.delete()
     this.viewTree = null
     this.source = source

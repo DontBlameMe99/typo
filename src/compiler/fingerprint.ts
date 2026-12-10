@@ -8,7 +8,6 @@
 const SLICE = 1 << 16
 // Slicing lives here so `fingerprint` and `fingerprintAsync` always hash a value
 // in the same pieces, however often the async variant yields.
-const CHUNK = 1 << 16
 
 const encoder = new TextEncoder()
 const scratch = new Uint8Array(SLICE)
@@ -77,7 +76,7 @@ function slice(value: string, start: number, end: number) {
 // A cut between the halves of a surrogate pair encodes both halves as U+FFFD, so
 // two different astral characters would hash alike.
 function chunkEnd(value: string, start: number) {
-  let end = Math.min(start + CHUNK, value.length)
+  let end = Math.min(start + SLICE, value.length)
   if (end < value.length) {
     const code = value.charCodeAt(end - 1)
     if (code >= 0xd800 && code <= 0xdbff) end++
@@ -85,14 +84,18 @@ function chunkEnd(value: string, start: number) {
   return end
 }
 
-export function fingerprint(value: string): string {
-  const hash = new Hasher()
+function* chunks(value: string) {
   let start = 0
   while (start < value.length) {
     const end = chunkEnd(value, start)
-    hash.add(slice(value, start, end))
+    yield slice(value, start, end)
     start = end
   }
+}
+
+export function fingerprint(value: string): string {
+  const hash = new Hasher()
+  for (const chunk of chunks(value)) hash.add(chunk)
   return hash.value()
 }
 
@@ -100,12 +103,11 @@ export function fingerprint(value: string): string {
 export async function fingerprintAsync(value: string): Promise<string> {
   const hash = new Hasher()
   let lastYield = performance.now()
-  let start = 0
-  while (start < value.length) {
-    const end = chunkEnd(value, start)
-    hash.add(slice(value, start, end))
-    start = end
-    if (start < value.length && performance.now() - lastYield >= 8) {
+  let hashed = 0
+  for (const chunk of chunks(value)) {
+    hash.add(chunk)
+    hashed += chunk.length
+    if (hashed < value.length && performance.now() - lastYield >= 8) {
       await new Promise<void>((resolve) => setTimeout(resolve, 0))
       lastYield = performance.now()
     }

@@ -1,3 +1,6 @@
+import { luminance, parseHex } from './color'
+
+export { luminance }
 export const accentNames = [
   'rosewater',
   'flamingo',
@@ -180,10 +183,8 @@ function normalizeDarkFlavor(value: unknown): DarkFlavor {
   return darkFlavorNames.includes(value as DarkFlavor) ? (value as DarkFlavor) : 'mocha'
 }
 
-const customAccentPattern = /^#[0-9a-fA-F]{6}$/
-
 function parseCustomAccent(value: unknown): string | null {
-  return typeof value === 'string' && customAccentPattern.test(value) ? value.toUpperCase() : null
+  return typeof value === 'string' ? parseHex(value) : null
 }
 
 export function parseThemeSettings(value: unknown): ThemeSettings {
@@ -202,14 +203,6 @@ export function parseThemeSettings(value: unknown): ThemeSettings {
 
 function accentColor(settings: ThemeSettings, palette: Palette): string {
   return parseCustomAccent(settings.customAccent) ?? palette[settings.accent]
-}
-
-export function luminance(hex: string): number {
-  const rgb = [1, 3, 5].map((start) => {
-    const value = Number.parseInt(hex.slice(start, start + 2), 16) / 255
-    return value <= 0.04045 ? value / 12.92 : ((value + 0.055) / 1.055) ** 2.4
-  })
-  return 0.2126 * rgb[0] + 0.7152 * rgb[1] + 0.0722 * rgb[2]
 }
 
 export function onColor(hex: string): string {

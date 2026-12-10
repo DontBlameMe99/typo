@@ -19,9 +19,8 @@ import {
   useQuickStyles,
 } from './quick-sheet'
 import { SyntaxTextInput } from './SyntaxTextInput'
-import { useTheme } from './theme'
-import type { Note, Vault } from './types'
-import { appendToNoteAtPath, readNoteAtPath, readSavedVault } from './vault'
+import type { Vault } from './types'
+import { appendToNoteAtPath, readNoteAtPath, readSavedVaultSync } from './vault'
 
 export default function QuickAppendRoot() {
   return (
@@ -33,12 +32,11 @@ export default function QuickAppendRoot() {
 
 type LoadState =
   | { kind: 'loading' }
-  | { kind: 'ready'; vault: Vault; target: QuickAppendTarget; note: Note }
+  | { kind: 'ready'; vault: Vault; target: QuickAppendTarget }
   | { kind: 'missing'; message: string }
   | { kind: 'error'; message: string }
 
 function QuickAppend() {
-  const { ready } = useTheme()
   const s = useQuickStyles()
   const f = useQuickFormStyles(220)
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
@@ -51,7 +49,7 @@ function QuickAppend() {
     alive.current = true
     void (async () => {
       try {
-        const vault = await readSavedVault()
+        const vault = readSavedVaultSync()
         if (!alive.current) return
         if (!vault) {
           setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
@@ -87,7 +85,7 @@ function QuickAppend() {
           })
           return
         }
-        setState({ kind: 'ready', vault, target, note })
+        setState({ kind: 'ready', vault, target })
       } catch (cause) {
         if (alive.current)
           setState({
@@ -118,8 +116,6 @@ function QuickAppend() {
   }
 
   const canAppend = state.kind === 'ready' && !!text.trim() && !saving
-
-  if (!ready) return null
 
   return (
     <KeyboardAvoidingView style={s.root} behavior="padding">

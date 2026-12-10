@@ -1,6 +1,6 @@
 import { requireOptionalNativeModule } from 'expo-modules-core'
 
-export type VaultEntry = {
+type VaultEntry = {
   uri: string
   isDirectory: boolean
   size?: number

@@ -247,14 +247,7 @@ export async function outputEntries(
   context: string,
   cache?: OutputListings
 ): Promise<ListedEntry[]> {
-  if (!cache)
-    return listedEntries(
-      parent,
-      context,
-      true,
-      'full',
-      (entry) => entry.toLowerCase() === name.toLowerCase()
-    )
+  if (!cache) return entriesNamed(parent, context, name)
   let listing = cache.get(parent)
   if (!listing || Date.now() - listing.readAt > OUTPUT_LISTING_MAX_AGE) {
     const uris = await SAF.readDirectoryAsync(parent)
@@ -273,42 +266,53 @@ function rememberOutput(cache: OutputListings | undefined, parent: string, uri: 
   cache?.get(parent)?.entries.push({ uri, name: documentName(uri) })
 }
 
-export async function ensureVaultDirectory(
+type EnsureKind = { directory: true } | { directory: false; mimeType: string; kind: string }
+
+async function ensureEntry(
   parent: string,
   name: string,
   context: string,
-  cache?: OutputListings
+  cache: OutputListings | undefined,
+  kind: EnsureKind
 ): Promise<string> {
   const entries = await outputEntries(parent, name, context, cache)
-  const matches = entries
-  if (matches.length > 1) {
-    throw new Error(`Cannot write "${context}": more than one "${name}" entry exists.`)
+  if (entries.length > 1) {
+    throw new Error(
+      `Cannot write "${context}": more than one "${name}" ${kind.directory ? 'entry' : 'file'} exists.`
+    )
   }
-  const existing = matches[0]
+  const existing = entries[0]
   if (existing) {
-    if (!existing.info.isDirectory) {
+    if (kind.directory && !existing.info.isDirectory) {
       throw new Error(`Cannot write "${context}": "${existing.name}" is a file, not a directory.`)
+    }
+    if (!kind.directory && existing.info.isDirectory) {
+      throw new Error(`Cannot write "${context}": "${existing.name}" is a directory, not a file.`)
     }
     return existing.uri
   }
-  const created = await SAF.makeDirectoryAsync(parent, name)
+  const created = kind.directory
+    ? await SAF.makeDirectoryAsync(parent, name)
+    : await SAF.createFileAsync(parent, name, kind.mimeType)
   const { ok, actual } = checkCreated(parent, created, name, entries, true)
   if (!ok) {
     throw new Error(
-      `The document provider created "${actual}" instead of "${name}". Nothing was written.`
+      kind.directory
+        ? `The document provider created "${actual}" instead of "${name}". Nothing was written.`
+        : `The document provider did not create the requested ${kind.kind} "${name}". Nothing was written.`
     )
   }
   rememberOutput(cache, parent, created)
   return created
 }
 
-export async function ensureVaultPdf(
+export async function ensureVaultDirectory(
   parent: string,
   name: string,
   context: string,
   cache?: OutputListings
 ): Promise<string> {
-  return ensureVaultFile(parent, name, context, 'application/pdf', 'PDF filename', cache)
+  return ensureEntry(parent, name, context, cache, { directory: true })
 }
 
 export async function ensureVaultFile(
@@ -319,28 +323,8 @@ export async function ensureVaultFile(
   kind: string,
   cache?: OutputListings
 ): Promise<string> {
-  const entries = await outputEntries(parent, name, context, cache)
-  const matches = entries
-  if (matches.length > 1) {
-    throw new Error(`Cannot write "${context}": more than one "${name}" file exists.`)
-  }
-  const existing = matches[0]
-  if (existing) {
-    if (existing.info.isDirectory) {
-      throw new Error(`Cannot write "${context}": "${existing.name}" is a directory, not a file.`)
-    }
-    return existing.uri
-  }
-  const created = await SAF.createFileAsync(parent, name, mimeType)
-  if (!checkCreated(parent, created, name, entries, true).ok) {
-    throw new Error(
-      `The document provider did not create the requested ${kind} "${name}". Nothing was written.`
-    )
-  }
-  rememberOutput(cache, parent, created)
-  return created
+  return ensureEntry(parent, name, context, cache, { directory: false, mimeType, kind })
 }
-
 export function noteDirectorySegments(directory: string): string[] {
   const segments = relativeSegments(
     directory,

@@ -15,7 +15,6 @@ import {
   useQuickStyles,
 } from './quick-sheet'
 import { finishQuickTile } from './quick-tile-native'
-import { useTheme } from './theme'
 import type { Vault } from './types'
 import {
   importTypDocument,
@@ -54,7 +53,6 @@ export default function TypImport({
 }
 
 function ImportSheet({ uri, name, error }: { uri: string; name: string; error: string }) {
-  const { ready } = useTheme()
   const s = useQuickStyles()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [saving, setSaving] = useState(false)
@@ -130,8 +128,6 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
       throw cause
     }
   }
-
-  if (!ready) return null
 
   if (state.kind !== 'ready') {
     return (
