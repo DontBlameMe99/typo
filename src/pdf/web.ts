@@ -5,7 +5,7 @@ import type {
   PDFPageProxy,
   RefProxy,
 } from 'pdfjs-dist/types/src/display/api'
-import { send } from '../web-page'
+import { localBytes, pdfLocalBytesOptions, send } from '../web-page'
 import {
   type Column,
   clampZoom,
@@ -24,7 +24,6 @@ import {
   zoomTransform,
   zoomView,
 } from './layout'
-import { localBytes } from './local'
 import { RenderQueue } from './render-queue'
 import { type SelectionBox, selectionBands } from './selection'
 
@@ -111,7 +110,7 @@ let renderer: Worker | null = null
 let prepared: Promise<void> | null = null
 
 function workerScript(name: string) {
-  return localBytes(name).then((bytes) =>
+  return localBytes(name, pdfLocalBytesOptions).then((bytes) =>
     URL.createObjectURL(new Blob([bytes as Uint8Array<ArrayBuffer>], { type: 'text/javascript' }))
   )
 }
@@ -582,7 +581,11 @@ async function load(uri: string) {
     if (session !== current) return
     if (!uri.startsWith('file://')) throw new Error('The PDF viewer requires a local file.')
     await prepare()
-    const bytes = await localBytes(uri, { signal: current.abort.signal, maxBytes: MAX_PDF_BYTES })
+    const bytes = await localBytes(uri, {
+      ...pdfLocalBytesOptions,
+      signal: current.abort.signal,
+      maxBytes: MAX_PDF_BYTES,
+    })
     current.task = getDocument({
       data: bytes,
       useSystemFonts: false,

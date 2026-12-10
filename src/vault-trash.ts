@@ -14,7 +14,6 @@ import {
   noteExcludedDirectories,
   notePathSegments,
   outputEntries,
-  relativeSegments,
   resolveNoteDirectory,
   SAF,
   writeVerifiedFile,
@@ -27,6 +26,7 @@ const TRASH_STAMP = /\.(\d{4}-\d{2}-\d{2}T[\d-]+Z(?:-\d+)?)(?=\.typ$|$)/u
 const TRASH_LISTING_LIMIT = 200
 const TRASH_LISTING_DEPTH = 8
 const TRASH_DIRECTORY = '.trash'
+const FOLDER_PATH_MESSAGE = 'Cannot move this folder: the folder path is not safe.'
 
 async function ensureTrashRoot(vault: Vault): Promise<string> {
   const entries = await listedEntries(
@@ -146,16 +146,6 @@ type MovedFolder = {
   notes: { uri: string; nextUri: string }[]
 }
 
-function folderPathSegments(path: string): string[] {
-  const segments = relativeSegments(path, 'Cannot move this folder: the folder path is not safe.')
-  for (const segment of segments) {
-    if (segment.startsWith('.') || noteExcludedDirectories.has(segment.toLowerCase())) {
-      throw new Error('Cannot move this folder: the folder path is not safe.')
-    }
-  }
-  return segments
-}
-
 async function copyVaultFile(source: string, destination: string): Promise<void> {
   const base64 = await FileSystem.readAsStringAsync(source, { encoding: 'base64' })
   await FileSystem.writeAsStringAsync(destination, base64, { encoding: 'base64' })
@@ -220,7 +210,7 @@ export async function moveFolderToFolder(
   path: string,
   directory: string
 ): Promise<MovedFolder> {
-  const segments = folderPathSegments(path)
+  const segments = noteDirectorySegments(path, FOLDER_PATH_MESSAGE, false)
   const source = await resolveNoteDirectory(vault, segments, 'move this folder')
   const target = await resolveNoteDirectory(
     vault,
@@ -263,7 +253,7 @@ async function trashFolderName(parent: string, path: string, name: string): Prom
 
 export async function trashFolder(vault: Vault, path: string): Promise<TrashedNote> {
   forgetTrashedListing()
-  const segments = folderPathSegments(path)
+  const segments = noteDirectorySegments(path, FOLDER_PATH_MESSAGE, false)
   const source = await resolveNoteDirectory(vault, segments, 'move this folder to trash')
   const { uri: parent, path: trashPath } = await trashParent(vault, segments.slice(0, -1))
   const destination = await trashFolderName(parent, trashPath, segments.at(-1) ?? '')
@@ -446,7 +436,7 @@ export async function restoreFolder(
   originalPath: string
 ): Promise<void> {
   forgetTrashedListing()
-  const segments = folderPathSegments(originalPath)
+  const segments = noteDirectorySegments(originalPath, FOLDER_PATH_MESSAGE, false)
   const name = segments.at(-1) ?? ''
   const parent = await resolveNoteDirectory(
     vault,

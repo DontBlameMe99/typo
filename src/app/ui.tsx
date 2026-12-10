@@ -89,6 +89,83 @@ export function IconButton({
   )
 }
 
+export function BarButton({
+  label,
+  onPress,
+  disabled = false,
+  primary = false,
+  floating = true,
+  icon,
+  size = 30,
+  color,
+  children,
+}: {
+  label: string
+  onPress: () => void
+  disabled?: boolean
+  primary?: boolean
+  floating?: boolean
+  icon?: IconName
+  size?: number
+  color?: string
+  children?: React.ReactNode
+}) {
+  const s = useStyles()
+  const { colors } = useTheme()
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      disabled={disabled}
+      onPress={onPress}
+      style={({ pressed }) => [
+        s.barButton,
+        floating && s.barButtonFloating,
+        primary && s.barPrimary,
+        pressed && s.pressed,
+        disabled && (primary ? s.barPrimaryDisabled : s.disabled),
+      ]}
+    >
+      {children ??
+        (icon ? (
+          <Icon
+            name={icon}
+            size={size}
+            color={color ?? (primary ? (disabled ? colors.muted : colors.onAccent) : colors.ink)}
+          />
+        ) : null)}
+    </Pressable>
+  )
+}
+
+export function EmptyState({
+  icon,
+  iconColor,
+  iconSize = 28,
+  title,
+  body,
+  action,
+}: {
+  icon: IconName
+  iconColor?: string
+  iconSize?: number
+  title: string
+  body?: string
+  action?: React.ReactNode
+}) {
+  const s = useStyles()
+  return (
+    <View style={s.empty}>
+      <View style={s.emptyIcon}>
+        <Icon name={icon} size={iconSize} color={iconColor} />
+      </View>
+      <Text style={s.emptyTitle}>{title}</Text>
+      {body ? <Text style={s.emptyBody}>{body}</Text> : null}
+      {action}
+    </View>
+  )
+}
+
 export function SheetRow({
   icon,
   iconColor,

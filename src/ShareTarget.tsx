@@ -12,7 +12,7 @@ import {
   View,
 } from 'react-native'
 import { isRootTemplate } from './core'
-import { ErrorBanner } from './ErrorBanner'
+import { ErrorSlot } from './ErrorBanner'
 import { Icon } from './icons'
 import { invalidateVaultIndex, loadVaultIndexSync } from './library-cache'
 import {
@@ -222,7 +222,7 @@ function ShareSheet({ text }: { text: string }) {
             contentContainerStyle={f.form}
             keyboardShouldPersistTaps="handled"
           >
-            {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+            <ErrorSlot message={error} onDismiss={() => setError(null)} />
             <TextInput
               accessibilityLabel="Note title"
               placeholder="Give it a title"
@@ -253,7 +253,7 @@ function ShareSheet({ text }: { text: string }) {
             contentContainerStyle={local.list}
             keyboardShouldPersistTaps="handled"
           >
-            {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
+            <ErrorSlot message={error} onDismiss={() => setError(null)} />
             <View style={f.target}>
               <Text numberOfLines={3} style={f.targetText}>
                 {shared}

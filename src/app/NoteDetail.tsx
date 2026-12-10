@@ -25,7 +25,7 @@ import Reanimated, { useAnimatedStyle, useSharedValue } from 'react-native-reani
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import type { PdfWorkspace } from '../compiler/workspace'
 import { isRootTemplate } from '../core'
-import { ErrorBanner } from '../ErrorBanner'
+import { ErrorBanner, ErrorSlot } from '../ErrorBanner'
 import { Icon } from '../icons'
 import Pdf from '../PdfViewer'
 import { SearchBox } from '../SearchBox'
@@ -39,7 +39,7 @@ import { findFirst, findMatches, initialFindSelection } from './find'
 import { Fade, IconFade, PillTabs, SLIDE_TIMING, Ticker, timing } from './motion'
 import { errorText, keyboardBehavior, useAlive } from './shared'
 import { useStyles } from './styles'
-import { Action, type Dismiss, IconButton, inert, Screen } from './ui'
+import { Action, BarButton, type Dismiss, IconButton, inert, Screen } from './ui'
 
 const NOTE_MODE_OPTIONS = [
   { value: 'source', label: 'Source' },
@@ -426,14 +426,11 @@ export function NoteDetail({
           behavior={keyboardBehavior}
           keyboardVerticalOffset={top}
         >
-          {(error || openError || autoPdf.storageError) && (
-            <View style={s.errorInset}>
-              <ErrorBanner
-                message={error || openError || autoPdf.storageError || ''}
-                onDismiss={error ? () => setError(null) : undefined}
-              />
-            </View>
-          )}
+          <ErrorSlot
+            message={error || openError || autoPdf.storageError}
+            onDismiss={error ? () => setError(null) : undefined}
+            style={s.errorInset}
+          />
           <View
             style={[s.flex, s.contentClip]}
             onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}
@@ -521,14 +518,12 @@ export function NoteDetail({
           </View>
           <View style={s.noteDockShell}>
             <View style={s.noteDock}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={findOpen ? 'Close find' : 'Close note'}
+              <BarButton
+                label={findOpen ? 'Close find' : 'Close note'}
                 onPress={() => (findOpen ? closeFind() : dismiss.current())}
-                style={({ pressed }) => [s.barButton, pressed && s.pressed]}
-              >
-                <Icon name="close" size={30} color={colors.ink} />
-              </Pressable>
+                floating={false}
+                icon="close"
+              />
               {/* One track, two bars: the mode bar and the find field, so the
                   field slides in over the buttons instead of squeezing them. */}
               <View
@@ -548,12 +543,10 @@ export function NoteDetail({
                       itemStyle={s.noteSegment}
                       textStyle={s.noteSegmentText}
                     />
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={
-                        mode === 'pdf' ? 'Open PDF in the device viewer' : 'Find in note'
-                      }
+                    <BarButton
+                      label={mode === 'pdf' ? 'Open PDF in the device viewer' : 'Find in note'}
                       disabled={pdfActionDisabled}
+                      floating={false}
                       onPress={() => {
                         if (mode === 'pdf') {
                           void openNativePdf()
@@ -563,11 +556,6 @@ export function NoteDetail({
                         setFocusFind(true)
                         setFindOpen(true)
                       }}
-                      style={({ pressed }) => [
-                        s.barButton,
-                        pressed && s.pressed,
-                        pdfActionDisabled && s.disabled,
-                      ]}
                     >
                       <IconFade
                         from="search"
@@ -576,20 +564,15 @@ export function NoteDetail({
                         size={24}
                         color={colors.ink}
                       />
-                    </Pressable>
-                    <Pressable
-                      accessibilityRole="button"
-                      accessibilityLabel={mode === 'source' ? 'Share Typst source' : 'Share PDF'}
+                    </BarButton>
+                    <BarButton
+                      label={mode === 'source' ? 'Share Typst source' : 'Share PDF'}
                       disabled={shareDisabled}
+                      floating={false}
                       onPress={() => void share()}
-                      style={({ pressed }) => [
-                        s.barButton,
-                        pressed && s.pressed,
-                        shareDisabled && s.disabled,
-                      ]}
-                    >
-                      <Icon name="share" size={22} color={colors.ink} />
-                    </Pressable>
+                      icon="share"
+                      size={22}
+                    />
                   </View>
                   <View style={[s.noteBarPanel, { width: barArea || '100%' }]} {...inert(findOpen)}>
                     <SearchBox

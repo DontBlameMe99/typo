@@ -9,7 +9,7 @@ import {
   View,
 } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ErrorBanner } from '../ErrorBanner'
+import { ErrorSlot } from '../ErrorBanner'
 import { Icon } from '../icons'
 import { SyntaxTextInput } from '../SyntaxTextInput'
 import { useTheme } from '../theme'
@@ -19,7 +19,7 @@ import { createNote, readTemplate } from '../vault'
 import { FolderSheet } from './FolderSheet'
 import { errorText, folderName, keyboardBehavior, useAlive } from './shared'
 import { useStyles } from './styles'
-import { ConfirmDialog, type Dismiss, inert, Screen } from './ui'
+import { BarButton, ConfirmDialog, type Dismiss, inert, Screen } from './ui'
 
 export function NewNote({
   vault,
@@ -129,11 +129,7 @@ export function NewNote({
               contentContainerStyle={s.newForm}
               keyboardShouldPersistTaps="handled"
             >
-              {error && (
-                <View style={s.errorInset}>
-                  <ErrorBanner message={error} onDismiss={() => setError(null)} />
-                </View>
-              )}
+              <ErrorSlot message={error} onDismiss={() => setError(null)} style={s.errorInset} />
               <View style={s.newTitleBlock}>
                 <TextInput
                   accessibilityLabel="Note title"
@@ -162,20 +158,7 @@ export function NewNote({
               </View>
             </ScrollView>
             <View style={s.barShell}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close new note"
-                disabled={saving}
-                onPress={close}
-                style={({ pressed }) => [
-                  s.barButton,
-                  s.barButtonFloating,
-                  pressed && s.pressed,
-                  saving && s.disabled,
-                ]}
-              >
-                <Icon name="close" size={30} color={colors.ink} />
-              </Pressable>
+              <BarButton label="Close new note" onPress={close} disabled={saving} icon="close" />
               <View style={s.barCenter}>
                 <Pressable
                   accessibilityRole="button"
@@ -214,21 +197,14 @@ export function NewNote({
                   </Text>
                 </Pressable>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Create note"
+              <BarButton
+                label="Create note"
+                primary
                 disabled={!canCreate}
                 onPress={() => void create()}
-                style={({ pressed }) => [
-                  s.barButton,
-                  s.barButtonFloating,
-                  s.barPrimary,
-                  pressed && s.pressed,
-                  !canCreate && s.barPrimaryDisabled,
-                ]}
-              >
-                <Icon name="check" size={24} color={canCreate ? colors.onAccent : colors.muted} />
-              </Pressable>
+                icon="check"
+                size={24}
+              />
             </View>
           </KeyboardAvoidingView>
           <ConfirmDialog

@@ -25,7 +25,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BackGate } from '../back-gate'
 import { type CompilerHandle, CompilerHost } from '../CompilerHost'
 import { DEFAULT_TEMPLATE, isRootTemplate, type NoteSort, reconcileNotes } from '../core'
-import { ErrorBanner } from '../ErrorBanner'
+import { ErrorSlot } from '../ErrorBanner'
 import { Icon } from '../icons'
 import { NOTE_IMPORTED } from '../import-events'
 import { loadVaultIndexSync, storeVaultIndex } from '../library-cache'
@@ -97,7 +97,7 @@ import {
 } from './shared'
 import { useStyles } from './styles'
 import { TemplateEditor } from './TemplateEditor'
-import { inert } from './ui'
+import { EmptyState, inert } from './ui'
 
 const MemoNoteDetail = memo(NoteDetail)
 const MemoNoteSearch = memo(NoteSearch)
@@ -1388,24 +1388,16 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       >
         {!vault ? (
           <>
-            {error && (
-              <View style={s.errorInset}>
-                <ErrorBanner message={error} onDismiss={() => setError(null)} />
-              </View>
-            )}
+            <ErrorSlot message={error} onDismiss={() => setError(null)} style={s.errorInset} />
             <Onboarding picking={picking} onOpen={() => void chooseVault()} />
           </>
         ) : !setup || setupDone ? (
           <>
             {(error || saveError || trashError) && (
               <View style={s.errorInset}>
-                {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
-                {saveError && (
-                  <ErrorBanner message={saveError.message} onDismiss={() => setSaveError(null)} />
-                )}
-                {trashError && (
-                  <ErrorBanner message={trashError} onDismiss={() => setTrashError(null)} />
-                )}
+                <ErrorSlot message={error} onDismiss={() => setError(null)} />
+                <ErrorSlot message={saveError?.message} onDismiss={() => setSaveError(null)} />
+                <ErrorSlot message={trashError} onDismiss={() => setTrashError(null)} />
               </View>
             )}
             <View style={s.flex}>
@@ -1429,19 +1421,19 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
                           <Text style={s.emptyBody}>Searching…</Text>
                         </View>
                       ) : (
-                        <View style={s.empty}>
-                          <View style={s.emptyIcon}>
-                            <Icon name="search" size={28} />
-                          </View>
-                          <Text style={s.emptyTitle}>No notes found.</Text>
-                          <Pressable
-                            accessibilityRole="button"
-                            onPress={stopSearch}
-                            style={s.textLink}
-                          >
-                            <Text style={s.linkText}>Clear search</Text>
-                          </Pressable>
-                        </View>
+                        <EmptyState
+                          icon="search"
+                          title="No notes found."
+                          action={
+                            <Pressable
+                              accessibilityRole="button"
+                              onPress={stopSearch}
+                              style={s.textLink}
+                            >
+                              <Text style={s.linkText}>Clear search</Text>
+                            </Pressable>
+                          }
+                        />
                       )
                     }
                   />
@@ -1494,34 +1486,29 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
                           }
                           ListEmptyComponent={
                             view.empty && startupReady && !scanning ? (
-                              <View style={s.empty}>
-                                <View style={s.emptyIcon}>
-                                  <Icon
-                                    name={view.path ? 'folderOpen' : 'file'}
-                                    size={32}
-                                    color={view.path ? colors.accent : colors.ink}
-                                  />
-                                </View>
-                                <Text style={s.emptyTitle}>
-                                  {view.path ? 'This folder is empty.' : 'A fresh page awaits.'}
-                                </Text>
-                                {view.path ? null : (
-                                  <Text style={s.emptyBody}>
-                                    Create your first note, or add .typ files to this folder.
-                                    They’ll feel right at home.
-                                  </Text>
-                                )}
-                                <Pressable
-                                  accessibilityRole="button"
-                                  onPress={openCreate}
-                                  style={({ pressed }) => [s.emptyButton, pressed && s.pressed]}
-                                >
-                                  <Icon name="plus" size={20} color={colors.onAccent} />
-                                  <Text style={s.emptyButtonText}>
-                                    {view.path ? 'Write a note here' : 'Write your first note'}
-                                  </Text>
-                                </Pressable>
-                              </View>
+                              <EmptyState
+                                icon={view.path ? 'folderOpen' : 'file'}
+                                iconColor={view.path ? colors.accent : colors.ink}
+                                iconSize={32}
+                                title={view.path ? 'This folder is empty.' : 'A fresh page awaits.'}
+                                body={
+                                  view.path
+                                    ? undefined
+                                    : 'Create your first note, or add .typ files to this folder. They’ll feel right at home.'
+                                }
+                                action={
+                                  <Pressable
+                                    accessibilityRole="button"
+                                    onPress={openCreate}
+                                    style={({ pressed }) => [s.emptyButton, pressed && s.pressed]}
+                                  >
+                                    <Icon name="plus" size={20} color={colors.onAccent} />
+                                    <Text style={s.emptyButtonText}>
+                                      {view.path ? 'Write a note here' : 'Write your first note'}
+                                    </Text>
+                                  </Pressable>
+                                }
+                              />
                             ) : undefined
                           }
                         />

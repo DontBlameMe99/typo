@@ -10,6 +10,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native'
+import { FLOATING_SHADOW } from './app/styles'
 import { Icon } from './icons'
 import { useTheme } from './theme'
 
@@ -81,11 +82,7 @@ function useSearchBoxStyles(colors: ReturnType<typeof useTheme>['colors']) {
           backgroundColor: colors.surface,
           borderWidth: 1.5,
           borderColor: colors.accent,
-          elevation: 8,
-          shadowColor: '#000000',
-          shadowOpacity: 0.4,
-          shadowRadius: 24,
-          shadowOffset: { width: 0, height: 8 },
+          ...FLOATING_SHADOW,
         },
         boxActive: { borderWidth: 2 },
         input: {

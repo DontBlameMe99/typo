@@ -26,7 +26,7 @@ import { QuickAppendSheet } from './QuickAppendSheet'
 import { SWIPE_SPRING } from './shared'
 import { useStyles } from './styles'
 import { TrashSheet } from './TrashSheet'
-import { type Dismiss, inert, Screen, SheetRow } from './ui'
+import { BarButton, type Dismiss, inert, Screen, SheetRow } from './ui'
 
 // The AMOLED track is 52 wide and the 24 thumb sits 4 from each edge.
 const TOGGLE_TRAVEL = 20
@@ -280,14 +280,7 @@ export function Settings({
           </ScrollView>
           <View style={s.noteDockShell}>
             <View style={s.noteDock}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Close settings"
-                onPress={() => dismiss.current()}
-                style={({ pressed }) => [s.barButton, s.barButtonFloating, pressed && s.pressed]}
-              >
-                <Icon name="close" size={30} color={colors.ink} />
-              </Pressable>
+              <BarButton label="Close settings" onPress={() => dismiss.current()} icon="close" />
               <PillTabs
                 options={SETTINGS_TABS}
                 value={tab}

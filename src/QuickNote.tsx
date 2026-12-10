@@ -1,7 +1,7 @@
 import type * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { KeyboardAvoidingView, ScrollView, TextInput, View } from 'react-native'
-import { ErrorBanner } from './ErrorBanner'
+import { ErrorSlot } from './ErrorBanner'
 import {
   QuickSheetRoot,
   QuickStatus,
@@ -121,11 +121,7 @@ function QuickNote() {
               contentContainerStyle={f.form}
               keyboardShouldPersistTaps="handled"
             >
-              {error && (
-                <View style={s.errorInset}>
-                  <ErrorBanner message={error} onDismiss={() => setError(null)} />
-                </View>
-              )}
+              <ErrorSlot message={error} onDismiss={() => setError(null)} style={s.errorInset} />
               <TextInput
                 accessibilityLabel="Note title"
                 placeholder="Give it a title"

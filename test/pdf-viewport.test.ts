@@ -9,14 +9,14 @@ const build = await Bun.build({
     {
       name: 'pdf-viewport-test',
       setup(builder) {
-        builder.onResolve({ filter: /^(pdfjs-dist\/|\.\/local$)/ }, (args) => ({
+        builder.onResolve({ filter: /^(pdfjs-dist\/|\.\.\/web-page$)/ }, (args) => ({
           path: args.path,
           namespace: 'viewport-test',
         }))
         builder.onLoad({ filter: /.*/, namespace: 'viewport-test' }, (args) => ({
           contents:
-            args.path === './local'
-              ? 'export const localBytes=async()=>new Uint8Array([1])'
+            args.path === '../web-page'
+              ? 'export const localBytes=async()=>new Uint8Array([1]); export const pdfLocalBytesOptions={}; export const send=(m)=>window.ReactNativeWebView?.postMessage(JSON.stringify(m))'
               : 'export const GlobalWorkerOptions={}; export const getDocument=()=>globalThis.pdfTask; export class TextLayer{constructor({container}){this.container=container;this.textDivs=[]} render(){const span=document.createElement("span");span.textContent="selectable";this.container.append(span);this.textDivs.push(span);return Promise.resolve()} cancel(){}}',
           loader: 'js',
         }))

@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Pressable, ScrollView, Text, View } from 'react-native'
 import Reanimated, { Easing, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
-import { ErrorBanner } from '../ErrorBanner'
+import { ErrorSlot } from '../ErrorBanner'
 import { Icon } from '../icons'
 import { SearchBox } from '../SearchBox'
 import { useTheme } from '../theme'
@@ -144,11 +144,7 @@ export function TrashSheet({
           ) : undefined
         }
       >
-        {error ? (
-          <View style={s.sheetError}>
-            <ErrorBanner message={error} onDismiss={() => setError(null)} />
-          </View>
-        ) : null}
+        <ErrorSlot message={error} onDismiss={() => setError(null)} style={s.sheetError} />
         {items && (items.length > 1 || query.length > 0) ? (
           <SearchBox
             label="Search trash"

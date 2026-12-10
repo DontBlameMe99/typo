@@ -21,9 +21,7 @@ export type Accent = (typeof accentNames)[number]
 export const flavorNames = ['latte', 'frappe', 'macchiato', 'mocha'] as const
 export type Flavor = (typeof flavorNames)[number]
 export const lightFlavorNames = ['latte'] as const
-type LightFlavor = (typeof lightFlavorNames)[number]
 export const darkFlavorNames = ['frappe', 'macchiato', 'mocha'] as const
-type DarkFlavor = (typeof darkFlavorNames)[number]
 export type AppearanceMode = 'system' | 'light' | 'dark'
 export type ThemeSettings = {
   mode: AppearanceMode
@@ -175,12 +173,8 @@ export const defaultThemeSettings: ThemeSettings = {
   amoled: false,
 }
 
-function normalizeLightFlavor(value: unknown): LightFlavor {
-  return lightFlavorNames.includes(value as LightFlavor) ? (value as LightFlavor) : 'latte'
-}
-
-function normalizeDarkFlavor(value: unknown): DarkFlavor {
-  return darkFlavorNames.includes(value as DarkFlavor) ? (value as DarkFlavor) : 'mocha'
+function normalizeFlavor<T extends Flavor>(value: unknown, names: readonly T[], fallback: T): T {
+  return names.includes(value as T) ? (value as T) : fallback
 }
 
 function parseCustomAccent(value: unknown): string | null {
@@ -193,8 +187,8 @@ export function parseThemeSettings(value: unknown): ThemeSettings {
   const candidate = value as Record<string, unknown>
   if (['system', 'light', 'dark'].includes(candidate.mode as string))
     result.mode = candidate.mode as AppearanceMode
-  result.lightFlavor = normalizeLightFlavor(candidate.lightFlavor)
-  result.darkFlavor = normalizeDarkFlavor(candidate.darkFlavor)
+  result.lightFlavor = normalizeFlavor(candidate.lightFlavor, lightFlavorNames, 'latte')
+  result.darkFlavor = normalizeFlavor(candidate.darkFlavor, darkFlavorNames, 'mocha')
   if (accentNames.includes(candidate.accent as Accent)) result.accent = candidate.accent as Accent
   result.customAccent = parseCustomAccent(candidate.customAccent)
   if (typeof candidate.amoled === 'boolean') result.amoled = candidate.amoled
@@ -212,8 +206,8 @@ export function onColor(hex: string): string {
 export function resolveTheme(settings: ThemeSettings, systemDark: boolean) {
   const darkSlot = settings.mode === 'dark' || (settings.mode === 'system' && systemDark)
   const flavor = darkSlot
-    ? normalizeDarkFlavor(settings.darkFlavor)
-    : normalizeLightFlavor(settings.lightFlavor)
+    ? normalizeFlavor(settings.darkFlavor, darkFlavorNames, 'mocha')
+    : normalizeFlavor(settings.lightFlavor, lightFlavorNames, 'latte')
   const palette = palettes[flavor]
   const isDark = flavor !== 'latte'
   const accent = accentColor(settings, palette)
