@@ -44,6 +44,9 @@ export function TrashSheet({
   const [error, setError] = useState<string | null>(null)
   const alive = useAlive()
   const dismiss = useRef<Dismiss>(() => {})
+  // Once the confirmation lands, a late read or delete result must not repaint
+  // the sheet that is already leaving.
+  const leaving = useRef(false)
 
   // A read that started before a mutation describes the trash as it was then,
   // so only the newest read may paint.
@@ -53,10 +56,12 @@ export function TrashSheet({
     try {
       const next = await listTrashedItems(vault)
       if (!alive.current || read !== reads.current) return false
+      if (leaving.current) return true
       setItems((current) => (current && sameItems(current, next) ? current : next))
       return true
     } catch (cause) {
       if (!alive.current || read !== reads.current) return false
+      if (leaving.current) return false
       setError(errorText(cause))
       // The read is over, so the sheet cannot keep saying it is still looking.
       setItems((current) => current ?? [])
@@ -101,7 +106,8 @@ export function TrashSheet({
   }
 
   const empty = () => {
-    // The sheet is closing, so an in-flight read must not repaint its rows.
+    // The sheet is closing, so nothing in flight may repaint its rows.
+    leaving.current = true
     reads.current++
     dismiss.current()
     // The close animation keeps the rows on screen, so ignore taps on them
@@ -109,12 +115,11 @@ export function TrashSheet({
     setBusy(true)
     void onEmpty()
       .then(() => reload())
-      .catch(async (cause) => {
-        const failure = errorText(cause)
+      .catch(async () => {
         // A provider can remove part of the trash before it reports the
-        // failure, so leave what actually remains in the listing.
+        // failure, so leave what actually remains for the next listing. The
+        // library carries the failure once settings closes.
         await reload()
-        if (alive.current) setError(failure)
       })
   }
 
