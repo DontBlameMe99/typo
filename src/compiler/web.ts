@@ -48,7 +48,7 @@ const start = (async () => {
       'serif-bold.otf',
       'serif-italic.otf',
       'math.otf',
-    ].map(localBytes)
+    ].map((path) => localBytes(path))
   )
   worker.postMessage(
     { type: 'init', wasm, fonts },

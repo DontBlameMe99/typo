@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { KeyboardAvoidingView, ScrollView, Text, View } from 'react-native'
 import { listHeadings } from './append'
-import { ErrorBanner } from './ErrorBanner'
+import { ErrorSlot } from './ErrorBanner'
 import {
   type QuickAppendTarget,
   quickAppendLabel,
@@ -143,11 +143,7 @@ function QuickAppend() {
               contentContainerStyle={f.form}
               keyboardShouldPersistTaps="handled"
             >
-              {error && (
-                <View style={s.errorInset}>
-                  <ErrorBanner message={error} onDismiss={() => setError(null)} />
-                </View>
-              )}
+              <ErrorSlot message={error} onDismiss={() => setError(null)} style={s.errorInset} />
               <View style={f.target}>
                 <Text numberOfLines={1} style={f.targetText}>
                   {quickAppendLabel(state.target)}

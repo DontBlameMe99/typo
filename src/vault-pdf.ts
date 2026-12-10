@@ -1,4 +1,4 @@
-import { File, FileMode } from 'expo-file-system'
+import { File } from 'expo-file-system'
 import * as FileSystem from 'expo-file-system/legacy'
 import { pdfFingerprint, sha256 } from './hash'
 import type { Note, Vault } from './types'
@@ -16,6 +16,7 @@ import {
   type OutputListings,
   relativeSegments,
   retryOnce,
+  writeBytesTruncated,
   writeSource,
 } from './vault-io'
 import { readVaultBase64 } from './vault-native'
@@ -333,13 +334,7 @@ export async function writeCompiledPdf(
       listings
     )
     try {
-      // SAF's ordinary write mode can leave old trailing bytes when a PDF gets shorter.
-      const handle = new File(destination).open(FileMode.Truncate)
-      try {
-        await handle.writeBytes(pdfBytes)
-      } finally {
-        handle.close()
-      }
+      await writeBytesTruncated(destination, pdfBytes)
     } catch (error) {
       throw new Error(`Cannot write the compiled PDF to "${output.path}": ${message(error)}`)
     }

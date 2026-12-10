@@ -1,5 +1,13 @@
 import { useEffect, useMemo } from 'react'
-import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
+import {
+  Pressable,
+  ScrollView,
+  type StyleProp,
+  StyleSheet,
+  Text,
+  View,
+  type ViewStyle,
+} from 'react-native'
 import Reanimated, {
   ReduceMotion,
   useAnimatedStyle,
@@ -51,6 +59,22 @@ export function ErrorBanner({
       )}
     </Reanimated.View>
   )
+}
+
+export function ErrorSlot({
+  message,
+  title,
+  onDismiss,
+  style,
+}: {
+  message?: string | null
+  title?: string
+  onDismiss?: () => void
+  style?: StyleProp<ViewStyle>
+}) {
+  if (!message) return null
+  const banner = <ErrorBanner message={message} title={title} onDismiss={onDismiss} />
+  return style ? <View style={style}>{banner}</View> : banner
 }
 
 function styles(colors: ReturnType<typeof useTheme>['colors']) {

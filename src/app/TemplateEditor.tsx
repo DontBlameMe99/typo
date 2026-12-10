@@ -1,7 +1,7 @@
 import { useMemo, useRef, useState } from 'react'
 import { Keyboard, KeyboardAvoidingView, Pressable, Text, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { ErrorBanner } from '../ErrorBanner'
+import { ErrorSlot } from '../ErrorBanner'
 import { Icon } from '../icons'
 import { SourceEditor, type SourceEditorHandle } from '../SourceEditor'
 import { useTheme } from '../theme'
@@ -9,7 +9,7 @@ import type { Vault } from '../types'
 import { saveTemplate } from '../vault'
 import { errorText, keyboardBehavior, useAlive } from './shared'
 import { useStyles } from './styles'
-import { ConfirmDialog, type Dismiss, Screen } from './ui'
+import { BarButton, ConfirmDialog, type Dismiss, Screen } from './ui'
 
 // Mirrors `.cm-template .cm-scroller` in src/editor/web.ts.
 const TEMPLATE_LINE_HEIGHT = 28
@@ -134,11 +134,7 @@ export function TemplateEditor({
           behavior={keyboardBehavior}
           keyboardVerticalOffset={top}
         >
-          {error && (
-            <View style={s.errorInset}>
-              <ErrorBanner message={error} onDismiss={() => setError(null)} />
-            </View>
-          )}
+          <ErrorSlot message={error} onDismiss={() => setError(null)} style={s.errorInset} />
           <View
             style={s.flex}
             onLayout={(event) => setEditorHeight(event.nativeEvent.layout.height)}
@@ -196,59 +192,41 @@ export function TemplateEditor({
             ) : null}
           </View>
           <View style={s.barShell}>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Close template editor"
-              disabled={saving}
+            <BarButton
+              label="Close template editor"
               onPress={close}
-              style={({ pressed }) => [
-                s.barButton,
-                s.barButtonFloating,
-                pressed && s.pressed,
-                saving && s.disabled,
-              ]}
-            >
-              <Icon name="close" size={30} color={colors.ink} />
-            </Pressable>
+              disabled={saving}
+              icon="close"
+            />
             <View style={s.templatePills}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Insert title placeholder"
-                disabled={saving}
-                onPress={() => editor.current?.insert('{{title}}')}
-                style={({ pressed }) => [s.templatePill, pressed && s.pressed]}
-              >
-                <Text numberOfLines={1} style={s.templatePillText}>
-                  {'{{title}}'}
-                </Text>
-              </Pressable>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel="Insert body placeholder"
-                disabled={saving}
-                onPress={() => editor.current?.insert('{{body}}')}
-                style={({ pressed }) => [s.templatePill, pressed && s.pressed]}
-              >
-                <Text numberOfLines={1} style={s.templatePillText}>
-                  {'{{body}}'}
-                </Text>
-              </Pressable>
+              {(
+                [
+                  ['{{title}}', 'Insert title placeholder'],
+                  ['{{body}}', 'Insert body placeholder'],
+                ] as const
+              ).map(([placeholder, label]) => (
+                <Pressable
+                  key={placeholder}
+                  accessibilityRole="button"
+                  accessibilityLabel={label}
+                  disabled={saving}
+                  onPress={() => editor.current?.insert(placeholder)}
+                  style={({ pressed }) => [s.templatePill, pressed && s.pressed]}
+                >
+                  <Text numberOfLines={1} style={s.templatePillText}>
+                    {placeholder}
+                  </Text>
+                </Pressable>
+              ))}
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Save template"
+            <BarButton
+              label="Save template"
+              primary
               disabled={!canSave}
               onPress={() => void save()}
-              style={({ pressed }) => [
-                s.barButton,
-                s.barButtonFloating,
-                s.barPrimary,
-                pressed && s.pressed,
-                !canSave && s.barPrimaryDisabled,
-              ]}
-            >
-              <Icon name="check" size={24} color={canSave ? colors.onAccent : colors.muted} />
-            </Pressable>
+              icon="check"
+              size={24}
+            />
           </View>
         </KeyboardAvoidingView>
         <ConfirmDialog

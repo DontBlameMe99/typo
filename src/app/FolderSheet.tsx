@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import type { ScrollViewInstance } from 'react-native'
 import { Keyboard, Pressable, ScrollView, Text, TextInput, View } from 'react-native'
-import { ErrorBanner } from '../ErrorBanner'
+import { ErrorSlot } from '../ErrorBanner'
 import { Icon, type IconName } from '../icons'
 import { useTheme } from '../theme'
 import type { Vault } from '../types'
@@ -334,11 +334,7 @@ export function FolderSheet({
             </Text>
           </>
         ) : null}
-        {error ? (
-          <View style={s.sheetError}>
-            <ErrorBanner message={error} onDismiss={() => setError(null)} />
-          </View>
-        ) : null}
+        <ErrorSlot message={error} onDismiss={() => setError(null)} style={s.sheetError} />
       </ScrollView>
       {!newFolderOpen ? (
         <Pressable

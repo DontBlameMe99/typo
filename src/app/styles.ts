@@ -15,6 +15,14 @@ const NOTE_DOCK_TOP = 12
 // Close controls match the library settings button so navigation never changes size.
 const BAR_HEIGHT = MARK_SIZE
 
+export const FLOATING_SHADOW = {
+  elevation: 8,
+  shadowColor: '#000000',
+  shadowOpacity: 0.4,
+  shadowRadius: 24,
+  shadowOffset: { width: 0, height: 8 },
+}
+
 function makeStyles(colors: ThemeColors) {
   return StyleSheet.create({
     flex: { flex: 1 },
@@ -59,11 +67,7 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     barButtonFloating: {
-      elevation: 8,
-      shadowColor: '#000000',
-      shadowOpacity: 0.4,
-      shadowRadius: 24,
-      shadowOffset: { width: 0, height: 8 },
+      ...FLOATING_SHADOW,
     },
     barPrimary: { backgroundColor: colors.accent },
     barPrimaryDisabled: { backgroundColor: colors.surface },
@@ -269,11 +273,7 @@ function makeStyles(colors: ThemeColors) {
       backgroundColor: colors.accent,
       alignItems: 'center',
       justifyContent: 'center',
-      elevation: 8,
-      shadowColor: '#000000',
-      shadowOpacity: 0.4,
-      shadowRadius: 24,
-      shadowOffset: { width: 0, height: 8 },
+      ...FLOATING_SHADOW,
     },
     fabPressed: { transform: [{ scale: 0.96 }] },
     markButton: {
@@ -287,11 +287,7 @@ function makeStyles(colors: ThemeColors) {
       backgroundColor: colors.surface,
       alignItems: 'center',
       justifyContent: 'center',
-      elevation: 8,
-      shadowColor: '#000000',
-      shadowOpacity: 0.4,
-      shadowRadius: 24,
-      shadowOffset: { width: 0, height: 8 },
+      ...FLOATING_SHADOW,
     },
     notice: {
       position: 'absolute',
@@ -1013,11 +1009,7 @@ function makeStyles(colors: ThemeColors) {
       padding: 4,
       borderRadius: BAR_HEIGHT / 2,
       backgroundColor: colors.surface,
-      elevation: 8,
-      shadowColor: '#000000',
-      shadowOpacity: 0.4,
-      shadowRadius: 24,
-      shadowOffset: { width: 0, height: 8 },
+      ...FLOATING_SHADOW,
     },
     templatePill: {
       flex: 1,

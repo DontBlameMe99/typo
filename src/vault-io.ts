@@ -314,7 +314,6 @@ export async function ensureVaultDirectory(
 ): Promise<string> {
   return ensureEntry(parent, name, context, cache, { directory: true })
 }
-
 export async function ensureVaultFile(
   parent: string,
   name: string,
@@ -325,15 +324,15 @@ export async function ensureVaultFile(
 ): Promise<string> {
   return ensureEntry(parent, name, context, cache, { directory: false, mimeType, kind })
 }
-export function noteDirectorySegments(directory: string): string[] {
-  const segments = relativeSegments(
-    directory,
-    `Cannot create a note in "${directory}": the folder path is not safe.`,
-    true
-  )
+export function noteDirectorySegments(
+  directory: string,
+  message = `Cannot create a note in "${directory}": the folder path is not safe.`,
+  allowEmpty = true
+): string[] {
+  const segments = relativeSegments(directory, message, allowEmpty)
   for (const segment of segments) {
     if (segment.startsWith('.') || noteExcludedDirectories.has(segment.toLowerCase())) {
-      throw new Error(`Cannot create a note in "${directory}": the folder path is not safe.`)
+      throw new Error(message)
     }
   }
   return segments
@@ -393,6 +392,16 @@ export async function resolveNoteDirectory(
   return { uri, path, label: path || vault.name }
 }
 
+export async function writeBytesTruncated(uri: string, bytes: Uint8Array): Promise<void> {
+  // SAF's ordinary write mode can leave old trailing bytes when a file gets shorter.
+  const handle = new File(uri).open(FileMode.Truncate)
+  try {
+    await handle.writeBytes(bytes)
+  } finally {
+    handle.close()
+  }
+}
+
 export async function writeSource(uri: string, source: string): Promise<void> {
   if (!FileSystem.cacheDirectory) throw new Error('Private cache storage is unavailable.')
   const staging = `${FileSystem.cacheDirectory}typo-save-${Date.now()}-${++writeSequence}.tmp`
@@ -400,12 +409,7 @@ export async function writeSource(uri: string, source: string): Promise<void> {
     await FileSystem.writeAsStringAsync(staging, source)
     const bytes = await new File(staging).bytes()
     // SAF's ordinary write mode can leave old trailing bytes when a note gets shorter.
-    const handle = new File(uri).open(FileMode.Truncate)
-    try {
-      await handle.writeBytes(bytes)
-    } finally {
-      handle.close()
-    }
+    await writeBytesTruncated(uri, bytes)
   } finally {
     await discard(staging)
   }
