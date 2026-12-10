@@ -104,6 +104,9 @@ export function TrashSheet({
     // The sheet is closing, so an in-flight read must not repaint its rows.
     reads.current++
     dismiss.current()
+    // The close animation keeps the rows on screen, so ignore taps on them
+    // while the delete runs. After the dismiss, since busy blocks it.
+    setBusy(true)
     void onEmpty()
       .then(() => reload())
       .catch(async (cause) => {

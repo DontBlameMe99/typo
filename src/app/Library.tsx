@@ -564,6 +564,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     setPicking(true)
     setError(null)
     setSaveError(null)
+    setTrashError(null)
     try {
       const next = await pickVault()
       if (!mounted.current) return
