@@ -193,6 +193,7 @@ function today(now: number): { dayStart: number; year: number } {
   const dayStart = startOfDay(now)
   const next = new Date(dayStart)
   next.setDate(next.getDate() + 1)
+  next.setHours(0, 0, 0, 0)
   todayInfo = { from: dayStart, to: next.getTime(), dayStart, year: new Date(now).getFullYear() }
   return todayInfo
 }

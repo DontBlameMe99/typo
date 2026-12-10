@@ -670,6 +670,19 @@ test('scan stamps expire after a minute', async () => {
   expect(readVaultText.mock.calls.length).toBeGreaterThan(reads)
 })
 
+test('scan stamps from the future are not trusted', async () => {
+  bulkMetadata = true
+  const uri = addFile('note.typ', '= One')
+  const stamps: ScanStamps = new Map()
+  await scanVaultLibrary(vault, undefined, undefined, undefined, stamps)
+  const stamp = stamps.get(uri)
+  if (!stamp) throw new Error('Missing scan stamp.')
+  stamp.readAt = Date.now() + 61_000
+  const reads = readVaultText.mock.calls.length
+  await scanVaultLibrary(vault, undefined, undefined, undefined, stamps)
+  expect(readVaultText.mock.calls.length).toBeGreaterThan(reads)
+})
+
 test('scan stamps are never stored without a listing size', async () => {
   bulkMetadata = true
   bulkUnknownSizes = true

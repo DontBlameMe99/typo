@@ -209,7 +209,8 @@ function freshStamp(
   if (!stamps || size === null || modified === null) return undefined
   const stamp = stamps.get(uri)
   if (!stamp || stamp.size !== size || stamp.modifiedAt !== modified) return undefined
-  return Date.now() - stamp.readAt < SCAN_STAMP_MAX_AGE ? stamp : undefined
+  const age = Date.now() - stamp.readAt
+  return age >= 0 && age < SCAN_STAMP_MAX_AGE ? stamp : undefined
 }
 type NoteEntry = { uri: string; path: string; modifiedAt: number | null; size: number | null }
 

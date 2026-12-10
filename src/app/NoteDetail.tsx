@@ -332,11 +332,15 @@ export function NoteDetail({
     setSelection(selection)
   }
   function moveMatch(direction: number) {
-    if (!matches.length) return
+    // Deferred matches still describe the previous source, so navigation
+    // recomputes against the current text instead of applying stale offsets.
+    const currentMatches = deferredSource === source ? matches : findMatches(source, find)
+    if (!currentMatches.length) return
     const next =
-      (Math.min(matchIndex, matches.length - 1) + direction + matches.length) % matches.length
+      (Math.min(matchIndex, currentMatches.length - 1) + direction + currentMatches.length) %
+      currentMatches.length
     setMatchIndex(next)
-    setSelection({ start: matches[next], end: matches[next] + find.length })
+    setSelection({ start: currentMatches[next], end: currentMatches[next] + find.length })
   }
 
   // Back leaves Find before editing before the note, so the current step always closes first

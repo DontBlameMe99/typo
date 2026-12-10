@@ -1080,6 +1080,9 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const updateNote = useCallback(
     (note: Note) => {
       stopIndex()
+      // A local save can keep the same size and modification time, so the
+      // next scan must re-read this note instead of reusing its stamp.
+      scanStamps.current?.stamps.delete(note.uri)
       if (vault && isRootTemplate(note.path)) {
         templateVersion.current += 1
         setTemplateCache({ vault: vault.uri, source: note.source })
