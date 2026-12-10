@@ -101,8 +101,9 @@ build test fails for a missing `wasm-opt` and looks pre-existing.
 
 ## Response Rules
 
-If it would help if a user tests the change, set it up using the
-`mobile-testing` skill and ask the user to do so.
+If it would help if a user tests the change, follow
+`.agents/skills/mobile-testing/SKILL.md` and ask the user to do so. The path is
+spelled out because project skills load only in a trusted folder.
 
 Never report a visual change as fixed without a screenshot of that exact state.
 If no device is available, open with "Unverified on device" and stop.
