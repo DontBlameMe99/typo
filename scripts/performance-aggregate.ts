@@ -49,8 +49,10 @@ function best(reports: Report[]): Report {
     const actual = report.results.map((result) => result.name).sort()
     if (actual.length !== expected.length || actual.some((name, index) => name !== expected[index]))
       throw new Error('runs do not share the same metric set')
-    for (const result of report.results)
+    for (const result of report.results) {
       for (const stat of STATS) finite(result[stat], `${result.name}.${stat}`)
+      if (result.medianMs <= 0) throw new Error(`${result.name}.medianMs must be greater than 0`)
+    }
   }
   const results = first.results.map(({ name, criterion, budgetMs, samples, repeat }) => {
     const values = reports.map((report) => {

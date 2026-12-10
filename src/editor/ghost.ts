@@ -59,10 +59,10 @@ export function mapSyntaxRanges(view: EditorView, oldDoc: Text, doc: Text, chang
 
 function inLiteral(view: EditorView, pos: number): boolean {
   const snapshot = syntaxSnapshots.get(view)
-  return (
-    snapshot?.doc === view.state.doc &&
-    (snapshot.stale || isLiteralPosition(snapshot.ranges, pos, snapshot.steps))
-  )
+  // Without a snapshot for this document the line-local completion check
+  // cannot see multiline literals, so stay silent until highlights arrive.
+  if (!snapshot || snapshot.doc !== view.state.doc) return true
+  return snapshot.stale || isLiteralPosition(snapshot.ranges, pos, snapshot.steps)
 }
 
 export function isSyntaxStale(view: EditorView): boolean {

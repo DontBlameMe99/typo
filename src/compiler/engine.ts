@@ -58,13 +58,18 @@ export async function createCompiler(
     if (name.startsWith(VAULT)) dependencies.add(name.slice(VAULT.length))
     return name
   }
-  // The vault is only sized once a package actually needs to be unpacked.
+  // The vault is only sized once a package actually needs to be unpacked. The
+  // worker mutates this same map between compiles, so a cached total is only
+  // trusted while the file count is unchanged, and each extraction re-sizes
+  // once to catch same-count content swaps.
   let total = 0
-  let sized = false
-  const size = () => {
-    if (sized) return total
-    sized = true
-    for (const bytes of files.values()) total += bytes.length
+  let sizedCount = -1
+  const size = (force = false) => {
+    if (force || files.size !== sizedCount) {
+      total = 0
+      for (const bytes of files.values()) total += bytes.length
+      sizedCount = files.size
+    }
     return total
   }
   // A note reaches shared style, asset and bibliography resources at the vault root.
@@ -100,6 +105,9 @@ export async function createCompiler(
       }
       const root = `/packages/${key}`
       if (files.has(`${root}/typst.toml`)) return root
+      const staged = new Map<string, Uint8Array>()
+      let stagedBytes = 0
+      const base = size(true)
       this.untar(archive, (name: string, bytes: Uint8Array) => {
         const relative = name.replace(/^(\.\/)+/u, '')
         if (
@@ -109,11 +117,19 @@ export async function createCompiler(
           /[\\\p{Cc}]/u.test(relative)
         )
           throw new Error('A package contains an unsafe file path.')
-        if (size() + bytes.length > DEPENDENCY_LIMIT || files.size >= FILE_LIMIT)
+        if (
+          base + stagedBytes + bytes.length > DEPENDENCY_LIMIT ||
+          files.size + staged.size >= FILE_LIMIT
+        )
           throw new Error('Compiler dependencies exceed the 100 MiB limit.')
-        total += bytes.length
-        files.set(`${root}/${relative}`, bytes)
+        stagedBytes += bytes.length
+        staged.set(`${root}/${relative}`, bytes)
       })
+      // Commit only after the whole archive passed, so a rejected archive
+      // leaves no partial package behind for the next compile to reuse.
+      for (const [path, bytes] of staged) files.set(path, bytes)
+      total = base + stagedBytes
+      sizedCount = files.size
       return root
     })
     // Reusing the parsed fonts keeps the compiler's font database stable, so Typst can reuse the

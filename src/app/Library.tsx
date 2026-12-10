@@ -276,6 +276,9 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     setCreating(false)
     setMoving(null)
     setSettingsOpen(false)
+    setSortOpen(false)
+    setTrashNotice(null)
+    setTrashUndo(null)
     setTemplateCache(null)
     setSetup(null)
     setSetupDone(false)
@@ -560,8 +563,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     const vaultOpen = !!selected || creating || !!moving
     if (vaultWasOpen.current && !vaultOpen) void quietScan()
     vaultWasOpen.current = vaultOpen
-    modalWasOpen.current = vaultOpen || settingsOpen
-  }, [selected, creating, moving, settingsOpen, quietScan])
+    modalWasOpen.current = vaultOpen || settingsOpen || sortOpen
+  }, [selected, creating, moving, settingsOpen, sortOpen, quietScan])
 
   async function chooseVault() {
     if (picking || backGate.blockOpening()) return
@@ -584,6 +587,9 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       if (vaultRef.current?.uri !== next.uri) {
         trashing.current.clear()
         settledTrash.current = []
+        setSortOpen(false)
+        setTrashNotice(null)
+        setTrashUndo(null)
         try {
           if (readQuickAppendTarget()?.vaultUri !== next.uri) {
             void clearQuickAppendTarget().catch(() => {})
@@ -1066,13 +1072,16 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           current?.session === next.session ? { ...current, note, opening: false } : current
         )
       } catch (cause) {
-        if (mounted.current && request === generation.current) {
+        if (mounted.current) {
           const message = errorText(cause)
-          setError(message)
-          setSelected((current) =>
-            current?.note.uri === result.note.uri
-              ? { ...current, opening: false, openError: message }
-              : current
+          const current = request === generation.current
+          if (current) setError(message)
+          // A superseded read must still clear its opening flag below, or
+          // the note stays uneditable until it is closed and reopened.
+          setSelected((selected) =>
+            selected?.session === next.session
+              ? { ...selected, opening: false, openError: current ? message : selected.openError }
+              : selected
           )
         }
       }

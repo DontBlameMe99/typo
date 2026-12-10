@@ -41,6 +41,17 @@ describe('vault index', () => {
     expect(parseVaultIndex(serializeVaultIndex(vault, library), vault)).toEqual(library)
   })
 
+  test('rejects notes whose date or PDF fields have the wrong shape', () => {
+    const bad = (patch: Record<string, unknown>) =>
+      parseVaultIndex(cache(header([{ ...note('a.typ', ''), ...patch }], [''], [0])), vault)
+    expect(bad({ modifiedAt: 'not-a-number' })).toBeNull()
+    expect(bad({ modifiedAt: -1 })).toBeNull()
+    expect(bad({ modifiedAt: 1.5 })).toBeNull()
+    expect(bad({ pdfUri: 42 })).toBeNull()
+    expect(bad({ pdfHash: {} })).toBeNull()
+    expect(bad({ sharedHash: 7 })).toBeNull()
+  })
+
   test('round trips sources that are not JSON-safe', () => {
     const source = '"quoted" \\backslash\\ \ttab\nnewline 📝 \u0000 nul\r\n'
     const library = { notes: [note('a.typ', source)], folders: [''] }

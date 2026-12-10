@@ -27,11 +27,15 @@ export function noteFilename(title: string): string {
     .toLowerCase()
     .replace(/\s+/gu, '_')
     .replace(/\.typ$/u, '')
-  if (
-    !stem ||
-    stem.endsWith('.') ||
-    encodeURIComponent(stem).replace(/%[A-F\d]{2}/gu, '_').length > 180
-  ) {
+  // encodeURIComponent throws a raw URIError on a lone surrogate. Count it as
+  // over the limit so the caller gets the same friendly error as other titles.
+  let encodedLength = 0
+  try {
+    encodedLength = encodeURIComponent(stem).replace(/%[A-F\d]{2}/gu, '_').length
+  } catch {
+    encodedLength = 181
+  }
+  if (!stem || stem.endsWith('.') || encodedLength > 180) {
     throw new Error('Use a shorter title without a trailing period.')
   }
   return `${stem}.typ`
@@ -133,8 +137,13 @@ export function notePreview(note: Note, limit = 220): string {
   }
   const joined = preview
   const cut = joined.lastIndexOf(' ', limit)
-  const text =
-    joined.length > limit ? `${joined.slice(0, cut > 0 ? cut : limit).trimEnd()}…` : joined
+  let end = cut > 0 ? cut : limit
+  // Do not split a surrogate pair at the cut.
+  if (end > 0 && end < joined.length) {
+    const code = joined.charCodeAt(end - 1)
+    if (code >= 0xd800 && code <= 0xdbff) end--
+  }
+  const text = joined.length > limit ? `${joined.slice(0, end).trimEnd()}…` : joined
   previews.set(note, { source: note.source, limit, text })
   return text
 }
@@ -201,7 +210,7 @@ function today(now: number): { dayStart: number; year: number } {
 // Library cards answer "when did I last touch this" at a glance instead of
 // spelling out a timestamp.
 export function noteTime(modifiedAt: number | null, now = Date.now()): string {
-  if (modifiedAt === null) return ''
+  if (modifiedAt === null || !Number.isFinite(modifiedAt)) return ''
   const elapsed = now - modifiedAt
   if (elapsed < 60_000) return 'Just now'
   if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)}m ago`
@@ -302,15 +311,17 @@ function nameKey(entry: SortEntry): string {
 function modifiedDate(entry: SortEntry, desc: boolean): string {
   if (desc) {
     entry.modifiedDescDate ??=
-      entry.modifiedAt === null
+      entry.modifiedAt === null || !Number.isFinite(entry.modifiedAt)
         ? // Past the epoch key too, so a note dated at 0 still precedes the
           // undated ones.
-          `${MAX_MODIFIED}\u0001`
+          `${MAX_MODIFIED}`
         : String(MAX_MODIFIED - entry.modifiedAt).padStart(14, '0')
     return entry.modifiedDescDate
   }
   entry.modifiedAscDate ??=
-    entry.modifiedAt === null ? String(MAX_MODIFIED) : String(entry.modifiedAt).padStart(14, '0')
+    entry.modifiedAt === null || !Number.isFinite(entry.modifiedAt)
+      ? `${String(MAX_MODIFIED)}~`
+      : String(entry.modifiedAt).padStart(14, '0')
   return entry.modifiedAscDate
 }
 
@@ -333,7 +344,8 @@ export function sortNotes(notes: Note[], sort: NoteSort): Note[] {
     let high = -Infinity
     for (let index = 0; index < count; index++) {
       const at = notes[index].modifiedAt
-      const value = at === null ? MAX_MODIFIED : desc ? MAX_MODIFIED - at : at
+      const value =
+        at === null || !Number.isFinite(at) ? MAX_MODIFIED : desc ? MAX_MODIFIED - at : at
       if (value < low) low = value
       if (value > high) high = value
     }

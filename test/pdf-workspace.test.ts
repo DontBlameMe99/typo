@@ -2,7 +2,7 @@ import { expect, test } from 'bun:test'
 import { fingerprint, fingerprintAsync } from '../src/compiler/fingerprint'
 import { type CompileInput, type CompileResult, compileFailure } from '../src/compiler/protocol'
 import { type PdfRecord, PdfWorkspace } from '../src/compiler/workspace'
-import { sha256 } from '../src/hash'
+import { pdfFingerprint, sha256 } from '../src/hash'
 import type { Note } from '../src/types'
 import { deferred } from './helpers/deferred'
 
@@ -397,7 +397,7 @@ test('notes with a current vault PDF are not compiled or rewritten', async () =>
   const compiled: Note = {
     ...note('one.typ'),
     pdfUri: 'content://out/one.typ.pdf',
-    pdfHash: sha256(`${sha256('')}${sha256('= Test')}\n`),
+    pdfHash: pdfFingerprint(sha256('= Test'), sha256('')),
     sharedHash: sha256(''),
   }
   workspace.setNotes([compiled])

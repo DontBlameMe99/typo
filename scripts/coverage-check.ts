@@ -27,8 +27,14 @@ const current = totals(input, xml)
 const passed = current.percent >= minimum
 const baselinePath = process.env.BASELINE_COVERAGE
 const baseline = baselinePath ? totals(baselinePath, await Bun.file(baselinePath).text()) : null
-const files = [...xml.matchAll(/<class name="[^"]+" filename="([^"]+)" line-rate="([\d.]+)"/g)]
-  .map((match) => ({ filename: match[1], percent: Number(match[2]) * 100 }))
+const files = [...xml.matchAll(/<class\b[^>]*>/g)]
+  .flatMap((match) => {
+    const filename = match[0].match(/filename="([^"]+)"/)?.[1]
+    const rate = match[0].match(/line-rate="([\d.]+)"/)?.[1]
+    return filename !== undefined && rate !== undefined
+      ? [{ filename, percent: Number(rate) * 100 }]
+      : []
+  })
   .sort((a, b) => a.percent - b.percent || a.filename.localeCompare(b.filename))
 
 const rows = files.map((file) => `| ${file.filename} | ${file.percent.toFixed(1)}% |`).join('\n')

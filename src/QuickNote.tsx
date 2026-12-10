@@ -32,6 +32,13 @@ type VaultState =
 
 type TemplateResult = { source: string } | { error: unknown }
 
+function loadTemplate(vault: Vault): Promise<TemplateResult> {
+  return readTemplate(vault).then(
+    (source) => ({ source }),
+    (cause) => ({ error: cause })
+  )
+}
+
 function QuickNote() {
   const { colors } = useTheme()
   const s = useQuickStyles()
@@ -57,10 +64,7 @@ function QuickNote() {
         }
         // Start the template read now. The form does not wait for it, so the
         // first frame never sits on a SAF round trip.
-        template.current = readTemplate(vault).then(
-          (source) => ({ source }),
-          (cause) => ({ error: cause })
-        )
+        template.current = loadTemplate(vault)
         setState({ kind: 'ready', vault })
       } catch (cause) {
         if (alive.current)
@@ -84,7 +88,11 @@ function QuickNote() {
       const pending = template.current
       if (!pending) throw new Error('The note template is unavailable.')
       const result = await pending
-      if ('error' in result) throw result.error
+      if ('error' in result) {
+        // Do not cache the failure: the next attempt re-reads the template.
+        template.current = loadTemplate(state.vault)
+        throw result.error
+      }
       await createNote(state.vault, title.trim(), body, '', result.source)
       if (alive.current) close()
     } catch (cause) {

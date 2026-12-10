@@ -3,6 +3,7 @@ import {
   defaultThemeSettings,
   flavorNames,
   luminance,
+  mergeThemeSettings,
   palettes,
   parseThemeSettings,
   resolveTheme,
@@ -50,6 +51,28 @@ describe('theme settings', () => {
     })
     expect(parseThemeSettings(null)).toEqual(defaultThemeSettings)
     expect(parseThemeSettings('mocha')).toEqual(defaultThemeSettings)
+  })
+  test('an invalid patch field keeps the previous setting', () => {
+    const previous = {
+      mode: 'dark' as const,
+      lightFlavor: 'latte' as const,
+      darkFlavor: 'mocha' as const,
+      accent: 'teal' as const,
+      customAccent: '#A6FF00',
+      amoled: true,
+    }
+    expect(
+      mergeThemeSettings(previous, {
+        mode: 'sepia',
+        accent: 'orange',
+        amoled: 'yes',
+        customAccent: 'red',
+      } as never)
+    ).toEqual(previous)
+    expect(mergeThemeSettings(previous, { accent: 'green', customAccent: null })).toMatchObject({
+      accent: 'green',
+      customAccent: null,
+    })
   })
 
   test('rejects invalid custom accents and falls back to the named accent', () => {

@@ -286,7 +286,7 @@ function requestRender() {
   const lastVisible = pageAt(scroll.scrollTop + scroll.clientHeight)
   const { first, last, order } = viewportPages(firstVisible, lastVisible, current.pages.length)
   const key = `${scroll.clientWidth}`
-  const requested = `${firstVisible}:${lastVisible}:${key}`
+  const requested = `${firstVisible}:${lastVisible}:${key}:${window.devicePixelRatio}`
   if (current.requested === requested) return
   current.requested = requested
   const { drop } = retainPages(current.published, first, last, (index) => {
@@ -422,8 +422,14 @@ function anchorAt(point: Point): Anchor | null {
   const left = (scroll.scrollLeft + point.x - columnOffset(column(), viewport(), zoom)) / zoom
   return {
     page,
-    x: (left - PAGE_PADDING) / pageWidth,
-    y: ((scroll.scrollTop + point.y) / zoom - pageTop(index)) / Math.max(1, pageHeight(index)),
+    x: Math.min(1, Math.max(0, (left - PAGE_PADDING) / pageWidth)),
+    y: Math.min(
+      1,
+      Math.max(
+        0,
+        ((scroll.scrollTop + point.y) / zoom - pageTop(index)) / Math.max(1, pageHeight(index))
+      )
+    ),
   }
 }
 
@@ -747,6 +753,7 @@ function hintPinch(painting: boolean) {
 function previewPinch(current: Pinch, value: number, point: Point) {
   current.scale = clampZoom(value) / current.zoom
   applyZoom(current.zoom * current.scale, current.anchor, point)
+  queueSelectionPaint(true)
 }
 
 function flushPinch() {

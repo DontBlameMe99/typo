@@ -27,6 +27,13 @@ type ContentEntry = {
   // rescan the whole note on every keystroke just to prove absence again.
   // Cleared with the fold on edit.
   absent?: Set<number>
+  sourceStarts: Int32Array | undefined
+  // Bumped on every source change, so cache validation never has to compare
+  // full source strings to tell an edit apart.
+  rev: number
+  // ASCII folds one-to-one, so folded bounds address the source directly and
+  // no source line scan is needed to build a hit.
+  plain: boolean | undefined
 }
 
 type RankedResult = {
@@ -163,43 +170,52 @@ function lineAt(text: string, starts: Int32Array, line: number): LineInfo {
   return { line, left, right }
 }
 
-function trimmedLine(text: string, line: number): string {
-  let start = 0
-  for (let index = 0; index < line; index++) {
-    const newline = text.indexOf('\n', start)
-    if (newline < 0) return ''
-    start = newline + 1
-  }
-  const newline = text.indexOf('\n', start)
-  return text.slice(start, newline < 0 ? text.length : newline).trim()
+function sourceLine(entry: ContentEntry, line: number): { left: number; right: number } {
+  entry.sourceStarts ??= lineStarts(entry.text)
+  const starts = entry.sourceStarts
+  if (line >= starts.length) return { left: 0, right: 0 }
+  const end = line + 1 < starts.length ? starts[line + 1] - 1 : entry.text.length
+  let left = starts[line]
+  while (left < end && isSpace(entry.text.charCodeAt(left))) left++
+  let right = end
+  while (right > left && isSpace(entry.text.charCodeAt(right - 1))) right--
+  return { left, right }
 }
 
-function lineText(
-  entry: ContentEntry,
-  folded: string,
-  line: number,
-  left: number,
-  right: number
-): string {
-  return folded.length === entry.text.length
-    ? entry.text.slice(left, right)
-    : trimmedLine(entry.text, line)
+// Folding changes per-character lengths (a Hangul syllable becomes two jamo,
+// a combining mark vanishes), so a folded offset addresses the source only
+// after mapping it through the characters before it.
+function foldedOffset(source: string, offset: number): number {
+  // ASCII folds one-to-one, so offsets already address the source.
+  if (isAsciiText(source)) return offset
+  let foldedAt = 0
+  let sourceAt = 0
+  for (const character of source) {
+    const folded = character.charCodeAt(0) < 128 ? 1 : foldSearchText(character).length
+    if (folded && foldedAt + folded > offset) return sourceAt
+    foldedAt += folded
+    sourceAt += character.length
+  }
+  return source.length
 }
 
 type ContentHit = { text: string; line: number; offset: number; score: number }
 
 function contentHit(
   entry: ContentEntry,
-  folded: string,
   lower: string,
   info: LineInfo,
   offset: number,
   score: number
 ): ContentHit {
-  const text = lineText(entry, folded, info.line, info.left, info.right)
-  // Folded offsets only address the source when folding kept every length.
-  const at =
-    folded.length === entry.text.length ? offset : Math.max(0, text.toLowerCase().indexOf(lower))
+  entry.plain ??= isAsciiText(entry.text)
+  if (entry.plain) {
+    return { text: entry.text.slice(info.left, info.right), line: info.line + 1, offset, score }
+  }
+  const { left, right } = sourceLine(entry, info.line)
+  const text = entry.text.slice(left, right)
+  const aligned = foldSearchText(text).length === info.right - info.left
+  const at = aligned ? foldedOffset(text, offset) : Math.max(0, text.toLowerCase().indexOf(lower))
   return { text, line: info.line + 1, offset: at, score }
 }
 
@@ -255,7 +271,6 @@ function literalHit(
   if (best === -Infinity) return null
   return contentHit(
     entry,
-    text,
     lower,
     { line: bestLine, left: bestLeft, right: bestRight },
     bestAt,
@@ -298,7 +313,6 @@ function fuzzyHit(
   if (best === -Infinity) return null
   return contentHit(
     entry,
-    text,
     lower,
     { line: bestLine, left: bestLeft, right: bestRight },
     text.indexOf(pattern[0], bestLeft) - bestLeft,
@@ -311,7 +325,7 @@ function lineHit(entry: ContentEntry, folded: string, term: string): ContentHit 
   if (at < 0) return null
   const starts = lineOffsets(entry, folded)
   const info = lineAt(folded, starts, lineOf(starts, at, 0))
-  return contentHit(entry, folded, term, info, at - info.left, 0)
+  return contentHit(entry, term, info, at - info.left, 0)
 }
 
 const HIT_CACHE_LIMIT = 8
@@ -341,7 +355,10 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
   // Search-as-you-type repeats the same query across keystrokes. One map per
   // query keeps reuse cheap without allocating state for every note on the first
   // search after launch.
-  const hitCache = new Map<string, Map<string, { text: string; hit: ContentHit | null }>>()
+  const hitCache = new Map<
+    string,
+    Map<string, { text: string; entry: ContentEntry; rev: number; hit: ContentHit | null }>
+  >()
   const cachedHit = (
     key: string,
     entry: ContentEntry,
@@ -358,28 +375,45 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     }
     const path = entry.note.path
     const cached = byNote.get(path)
-    if (cached?.text === text) return cached.hit
+    if (cached && cached.entry === entry && cached.rev === entry.rev && cached.text === text)
+      return cached.hit
     const hit =
       kind === 'literal' ? literalHit(entry, text, term, lower) : fuzzyHit(entry, text, term, lower)
-    byNote.set(path, { text, hit })
+    byNote.set(path, { text, entry, rev: entry.rev, hit })
     return hit
   }
 
   const entryFor = (note: Note): ContentEntry => {
     const text = note.source
-    return { note, text, folded: foldSearchText(text), starts: undefined }
+    const plain = isAsciiText(text)
+    return {
+      note,
+      text,
+      folded: foldSearchText(text, plain),
+      starts: undefined,
+      sourceStarts: undefined,
+      plain,
+      rev: 0,
+    }
   }
 
-  const foldedOf = (entry: ContentEntry): string => (entry.folded ??= foldSearchText(entry.text))
+  const foldedOf = (entry: ContentEntry): string => {
+    entry.plain ??= isAsciiText(entry.text)
+    entry.folded ??= foldSearchText(entry.text, entry.plain)
+    return entry.folded
+  }
 
   // Notes keep their object identity across scans, so an edit updates the entry in
   // place instead of copying the whole index.
   const refresh = (entry: ContentEntry, note: Note): ContentEntry => {
     if (entry.text !== note.source) {
       entry.text = note.source
+      entry.plain = undefined
+      entry.rev++
       entry.folded = undefined
       entry.starts = undefined
       entry.absent = undefined
+      entry.sourceStarts = undefined
     }
     entry.note = note
     return entry
@@ -443,7 +477,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     const value = query.trim()
     if (!value) {
       all ??= notes.map((note) => ({ note }))
-      return all
+      return all.slice()
     }
     const folded = foldSearchText(value)
     // A query made only of combining marks folds to nothing, and an empty pattern

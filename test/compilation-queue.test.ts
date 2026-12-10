@@ -178,3 +178,15 @@ test('closing cancels waiters and discards late results without publishing', asy
   expect(discarded).toEqual(['late PDF'])
   await expect(queue.current()).rejects.toThrow('closed')
 })
+
+test('current before any request rejects instead of hanging', async () => {
+  const { queue } = setup(async (source) => source)
+  await expect(queue.current()).rejects.toThrow('No compilation was requested')
+})
+
+test('a synchronously throwing input reader rejects instead of throwing from get', async () => {
+  const inputs = new CompilerInputs(() => {
+    throw new Error('reader boom')
+  })
+  await expect(inputs.get()).rejects.toThrow('reader boom')
+})

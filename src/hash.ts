@@ -96,5 +96,5 @@ function computeSha256(value: string): string {
 export function pdfFingerprint(sourceHash: string, sharedHash?: string): string {
   // Bypass the memo. The persist path hashes the source, then this fingerprint
   // string, then the source again, so storing the fingerprint would evict it.
-  return sharedHash ? computeSha256(`${sharedHash}${sourceHash}\n`) : sourceHash
+  return sharedHash ? computeSha256(`${sharedHash.length}:${sharedHash}${sourceHash}`) : sourceHash
 }

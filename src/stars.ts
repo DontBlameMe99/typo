@@ -13,7 +13,13 @@ function read(vault: Vault, directory: string, key: string): string[] | null {
   try {
     const value = JSON.parse(new File(location(vault, directory).uri).textSync())
     if (value.version !== 1 || value.vault !== vault.uri || !Array.isArray(value[key])) return null
-    return value[key].filter((path: unknown): path is string => typeof path === 'string')
+    return [
+      ...new Set(
+        value[key].filter(
+          (path: unknown): path is string => typeof path === 'string' && path.length > 0
+        )
+      ),
+    ]
   } catch {
     return null
   }

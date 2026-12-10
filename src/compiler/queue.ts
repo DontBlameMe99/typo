@@ -38,6 +38,8 @@ export class CompilationQueue<T> {
     if (this.disposed) return Promise.reject(new Error('The note was closed.'))
     if (this.result?.version === this.version) return Promise.resolve(this.result.value)
     if (this.failure?.version === this.version) return Promise.reject(this.failure.error)
+    if (this.version === 0 && !this.pending && !this.running)
+      return Promise.reject(new Error('No compilation was requested.'))
     const promise = new Promise<T>((resolve, reject) => this.waiters.push({ resolve, reject }))
     if (this.timer) clearTimeout(this.timer)
     this.timer = null

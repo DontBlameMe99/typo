@@ -195,6 +195,26 @@ export function parseThemeSettings(value: unknown): ThemeSettings {
   return result
 }
 
+// Apply a settings patch field by field: an invalid value keeps the previous
+// setting instead of resetting it to the default.
+export function mergeThemeSettings(
+  previous: ThemeSettings,
+  patch: Partial<ThemeSettings>
+): ThemeSettings {
+  const result = { ...previous }
+  if (!patch || typeof patch !== 'object') return result
+  if (['system', 'light', 'dark'].includes(patch.mode as string))
+    result.mode = patch.mode as AppearanceMode
+  result.lightFlavor = normalizeFlavor(patch.lightFlavor, lightFlavorNames, previous.lightFlavor)
+  result.darkFlavor = normalizeFlavor(patch.darkFlavor, darkFlavorNames, previous.darkFlavor)
+  if (accentNames.includes(patch.accent as Accent)) result.accent = patch.accent as Accent
+  if (typeof patch.customAccent === 'string' && parseHex(patch.customAccent) !== null)
+    result.customAccent = patch.customAccent.toUpperCase()
+  else if (patch.customAccent === null) result.customAccent = null
+  if (typeof patch.amoled === 'boolean') result.amoled = patch.amoled
+  return result
+}
+
 function accentColor(settings: ThemeSettings, palette: Palette): string {
   return parseCustomAccent(settings.customAccent) ?? palette[settings.accent]
 }

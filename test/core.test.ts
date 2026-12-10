@@ -27,6 +27,9 @@ describe('vault naming and templates', () => {
   test('matches the desktop filename convention', () => {
     expect(noteFilename('  Atomic Notes  ')).toBe('atomic_notes.typ')
   })
+  test('rejects a lone-surrogate title with the friendly error', () => {
+    expect(() => noteFilename('\uD800abc')).toThrow('Use a shorter title')
+  })
 
   test('applies portable templates with an escaped title, raw body, and one substitution pass', () => {
     expect(buildNoteSource('{{body}}', 'Text {{title}}', '{{title}}\n{{body}}')).toBe(
@@ -58,6 +61,24 @@ describe('sorting', () => {
   test('sorts by modification time with unknown dates last', () => {
     expect(titles('modified-desc')).toEqual(['alpha', 'Note 2', 'Beta', 'Note 10'])
     expect(titles('modified-asc')).toEqual(['Beta', 'Note 2', 'alpha', 'Note 10'])
+  })
+
+  test('unknown dates sort after the epoch and the maximum date in both directions', () => {
+    const items = [
+      { ...note('a.typ', '#title[A]'), modifiedAt: null },
+      { ...note('b.typ', '#title[B]'), modifiedAt: 0 },
+      { ...note('c.typ', '#title[C]'), modifiedAt: 99999999999999 },
+    ]
+    expect(sortNotes(items, 'modified-desc').map((item) => item.path)).toEqual([
+      'c.typ',
+      'b.typ',
+      'a.typ',
+    ])
+    expect(sortNotes(items, 'modified-asc').map((item) => item.path)).toEqual([
+      'b.typ',
+      'c.typ',
+      'a.typ',
+    ])
   })
 })
 
@@ -146,6 +167,26 @@ describe('search', () => {
       'Papers/alpha.typ',
     ])
     expect((await search('lego bricks', 'content'))[0].note.path).toBe('Papers/alpha.typ')
+  })
+  test('maps folded offsets through characters that change length when folded', async () => {
+    const source = '\uac00\ne\u0301 LEGO'
+    const results = await createNoteSearch([note('a.typ', source)])('lego', 'content')
+    expect(results[0].snippet).toBe('e\u0301 LEGO')
+    expect(results[0].line).toBe(2)
+  })
+
+  test('does not reuse a hit when an edit folds to the same text', async () => {
+    const search = createNoteSearch([note('a.typ', 'Café LEGO one')])
+    expect((await search('lego', 'content'))[0].snippet).toBe('Café LEGO one')
+    search.update([note('a.typ', 'Cafe LEGO one')])
+    expect((await search('lego', 'content'))[0].snippet).toBe('Cafe LEGO one')
+  })
+
+  test('an empty query result cannot be mutated through a later call', async () => {
+    const search = createNoteSearch(notes)
+    const first = await search('', 'all')
+    first.pop()
+    expect(await search('', 'all')).toHaveLength(notes.length)
   })
 
   test('keeps the best line and original line numbers across content chunks', async () => {
