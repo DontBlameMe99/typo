@@ -1,4 +1,3 @@
-import { useRef } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import type { NoteSort } from '../core'
 import { Icon } from '../icons'
@@ -6,7 +5,7 @@ import { useTheme } from '../theme'
 import { SwapIcon } from './motion'
 import { noteSorts } from './shared'
 import { useStyles } from './styles'
-import { BottomSheet, type Dismiss } from './ui'
+import { BottomSheet } from './ui'
 
 export function SortSheet({
   sort,
@@ -19,9 +18,8 @@ export function SortSheet({
 }) {
   const s = useStyles()
   const { colors } = useTheme()
-  const dismiss = useRef<Dismiss>(() => {})
   return (
-    <BottomSheet title="Sort notes" onClose={onClose} dismissRef={dismiss} cardHeight={300}>
+    <BottomSheet title="Sort notes" onClose={onClose} cardHeight={300}>
       <View accessibilityRole="radiogroup" style={s.sortCards}>
         {noteSorts.map((option) => {
           const active = sort === option.ascValue || sort === option.descValue

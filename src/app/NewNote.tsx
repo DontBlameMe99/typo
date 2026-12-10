@@ -17,7 +17,7 @@ import type { Note, Vault } from '../types'
 import type { NoteFolder } from '../vault'
 import { createNote, readTemplate } from '../vault'
 import { FolderSheet } from './FolderSheet'
-import { errorText, folderName, keyboardBehavior } from './shared'
+import { errorText, folderName, keyboardBehavior, useAlive } from './shared'
 import { useStyles } from './styles'
 import { ConfirmDialog, type Dismiss, inert, Screen } from './ui'
 
@@ -57,16 +57,13 @@ export function NewNote({
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [confirming, setConfirming] = useState(false)
-  const alive = useRef(true)
+  const alive = useAlive()
   const dismiss = useRef<Dismiss>(() => {})
   useEffect(() => {
-    alive.current = true
     if (initialTemplate !== undefined) {
       setTemplate(initialTemplate)
       setTemplateLoading(false)
-      return () => {
-        alive.current = false
-      }
+      return
     }
     setTemplate(null)
     setTemplateLoading(true)
@@ -80,10 +77,7 @@ export function NewNote({
       .finally(() => {
         if (alive.current) setTemplateLoading(false)
       })
-    return () => {
-      alive.current = false
-    }
-  }, [vault, initialTemplate])
+  }, [alive, vault, initialTemplate])
   const canCreate = !saving && !!title.trim() && !templateLoading && template !== null
   const close = () => {
     if (saving) return

@@ -16,7 +16,7 @@ import {
 import { SyntaxTextInput } from './SyntaxTextInput'
 import { useTheme } from './theme'
 import type { Vault } from './types'
-import { createNote, readSavedVault, readTemplate } from './vault'
+import { createNote, readSavedVaultSync, readTemplate } from './vault'
 export default function QuickNoteRoot() {
   return (
     <QuickSheetRoot>
@@ -33,7 +33,7 @@ type VaultState =
 type TemplateResult = { source: string } | { error: unknown }
 
 function QuickNote() {
-  const { colors, ready } = useTheme()
+  const { colors } = useTheme()
   const s = useQuickStyles()
   const f = useQuickFormStyles(180)
   const [state, setState] = useState<VaultState>({ kind: 'loading' })
@@ -49,7 +49,7 @@ function QuickNote() {
     alive.current = true
     void (async () => {
       try {
-        const vault = await readSavedVault()
+        const vault = readSavedVaultSync()
         if (!alive.current) return
         if (!vault) {
           setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
@@ -93,8 +93,6 @@ function QuickNote() {
   }
 
   const canCreate = state.kind === 'ready' && !!title.trim() && !saving
-
-  if (!ready) return null
 
   return (
     <KeyboardAvoidingView style={s.root} behavior="padding">

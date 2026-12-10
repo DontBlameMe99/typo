@@ -134,8 +134,7 @@ export async function trashNote(vault: Vault, note: Note): Promise<TrashedNote> 
     }
   } catch (cause) {
     if (!removing) await discard(uri)
-    const message = cause instanceof Error ? cause.message : String(cause)
-    throw new Error(`Cannot move "${note.path}" to trash: ${message}`)
+    throw new Error(`Cannot move "${note.path}" to trash: ${message(cause)}`)
   } finally {
     forgetTrashedListing()
   }
@@ -185,10 +184,12 @@ async function copyVaultTree(
       await copyVaultTree(entry.uri, created, `${context}/${entry.name}`, path, copied)
       continue
     }
-    const created = await SAF.createFileAsync(destination, entry.name, 'application/octet-stream')
-    if (!checkCreated(destination, created, entry.name, []).ok) {
-      throw new Error(`The document provider did not create "${entry.name}" during the copy.`)
-    }
+    const created = await createVaultFile(
+      destination,
+      entry.name,
+      [],
+      `The document provider did not create "${entry.name}" during the copy.`
+    )
     await copyVaultFile(entry.uri, created)
     if (!excluded && !entry.name.startsWith('.') && /\.typ$/iu.test(entry.name)) {
       copied.push({ uri: entry.uri, nextUri: created })

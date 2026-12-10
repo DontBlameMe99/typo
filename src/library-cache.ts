@@ -42,10 +42,6 @@ export function loadVaultIndexSync(vault: Vault): VaultIndex | null {
   return migrated
 }
 
-export async function loadVaultIndex(vault: Vault): Promise<VaultIndex | null> {
-  return loadVaultIndexSync(vault)
-}
-
 export async function invalidateVaultIndex(vault: Vault): Promise<void> {
   await FileSystem.deleteAsync(location(vault).uri, { idempotent: true })
   const legacy = legacyLocation(vault)

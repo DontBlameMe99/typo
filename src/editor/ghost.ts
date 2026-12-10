@@ -132,13 +132,16 @@ const ghostField = StateField.define<GhostSuggestion | null>({
     ),
 })
 
+function clearStaleGhost(view: EditorView): boolean {
+  if (!view.state.field(ghostField, false) || !isSyntaxStale(view)) return false
+  view.dispatch({ effects: setGhost.of(null) })
+  return true
+}
+
 function acceptGhost(view: EditorView): boolean {
   const ghost = view.state.field(ghostField, false)
   if (!ghost) return false
-  if (isSyntaxStale(view)) {
-    view.dispatch({ effects: setGhost.of(null) })
-    return true
-  }
+  if (clearStaleGhost(view)) return true
   view.dispatch({
     changes: { from: ghost.pos, insert: ghost.text },
     selection: { anchor: ghost.pos + ghost.text.length },
@@ -197,12 +200,7 @@ const ghostPlugin = ViewPlugin.fromClass(
           this.cancel()
           if (isSyntaxStale(this.view))
             queueMicrotask(() => {
-              if (
-                !this.disposed &&
-                isSyntaxStale(this.view) &&
-                this.view.state.field(ghostField, false)
-              )
-                this.view.dispatch({ effects: setGhost.of(null) })
+              if (!this.disposed) clearStaleGhost(this.view)
             })
           return
         }

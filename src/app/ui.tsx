@@ -151,30 +151,15 @@ export function SheetRow({
   )
 }
 
-export function Action({
-  label,
-  onPress,
-  busy = false,
-  disabled = false,
-  icon,
-}: {
-  label: string
-  onPress: () => void
-  busy?: boolean
-  disabled?: boolean
-  icon?: IconName
-}) {
+export function Action({ label, onPress }: { label: string; onPress: () => void }) {
   const s = useStyles()
-  const { colors } = useTheme()
   return (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={label}
-      disabled={disabled || busy}
       onPress={onPress}
-      style={({ pressed }) => [s.action, pressed && s.pressed, (disabled || busy) && s.disabled]}
+      style={({ pressed }) => [s.action, pressed && s.pressed]}
     >
-      {icon ? <Icon name={icon} size={19} color={colors.onAccent} /> : null}
       <Text style={s.actionText}>{label}</Text>
     </Pressable>
   )
@@ -405,7 +390,6 @@ export function Screen({
 
 export function BottomSheet({
   title,
-  leading,
   trailing,
   onClose,
   onRequestClose,
@@ -416,7 +400,6 @@ export function BottomSheet({
   children,
 }: {
   title: string
-  leading?: React.ReactNode
   trailing?: React.ReactNode
   onClose: () => void
   onRequestClose?: () => boolean
@@ -564,7 +547,6 @@ export function BottomSheet({
         <Reanimated.View style={[s.sheetHandle, handleMotion]} />
       </View>
       <View style={s.sheetHeader}>
-        {leading}
         <View style={s.flex}>
           <Text accessibilityRole="header" style={s.sheetTitle}>
             {title}

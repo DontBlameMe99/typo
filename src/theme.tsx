@@ -10,7 +10,6 @@ export * from './theme-data'
 type ThemeContextValue = ReturnType<typeof resolveTheme> & {
   settings: ThemeSettings
   updateSettings: (patch: Partial<ThemeSettings>) => void
-  ready: boolean
   persistenceError: string | null
 }
 const ThemeContext = createContext<ThemeContextValue | null>(null)
@@ -49,7 +48,6 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
       ...resolveTheme(settings, systemDark),
       settings,
       updateSettings,
-      ready: true,
       persistenceError,
     }),
     [settings, systemDark, updateSettings, persistenceError]

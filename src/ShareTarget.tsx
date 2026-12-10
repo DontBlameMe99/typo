@@ -57,7 +57,7 @@ export default function ShareTarget({ text }: { text?: string }) {
 
 function ShareSheet({ text }: { text: string }) {
   const shared = text.trim()
-  const { colors, ready } = useTheme()
+  const { colors } = useTheme()
   const s = useQuickStyles()
   const f = useQuickFormStyles(220)
   const local = useShareStyles()
@@ -176,8 +176,6 @@ function ShareSheet({ text }: { text: string }) {
 
   const canAdd = state.kind === 'ready' && !saving
   const canCreate = state.kind === 'ready' && !!title.trim() && !saving
-
-  if (!ready) return null
 
   return (
     <KeyboardAvoidingView style={s.root} behavior="padding">

@@ -96,7 +96,6 @@ export function useAutoPdf(input: {
         retries.current++
         queue.current?.request(latest.current.source, RETRY_DELAY)
       },
-      discard() {},
     })
     let revalidate = false
     const prepare = async (): Promise<Preview | null> => {

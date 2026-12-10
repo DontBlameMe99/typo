@@ -15,7 +15,7 @@ export class CompilationQueue<T> {
       run(source: string, current: () => boolean): Promise<T>
       success(value: T, current: () => boolean): Promise<void>
       error(error: unknown): void
-      discard(value: T): void
+      discard?(value: T): void
     }
   ) {}
 
@@ -62,7 +62,7 @@ export class CompilationQueue<T> {
     const current = () => !this.disposed && this.version === request.version
     try {
       const value = await this.callbacks.run(request.source, current)
-      if (!current()) this.callbacks.discard(value)
+      if (!current()) this.callbacks.discard?.(value)
       else {
         await this.callbacks.success(value, current)
         if (current()) {

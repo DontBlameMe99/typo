@@ -32,7 +32,7 @@ describe('PDF layout', () => {
     }
   })
 
-  test('rejects invalid page dimensions and clamps page and zoom input', () => {
+  test('rejects invalid page dimensions and clamps zoom input', () => {
     for (const value of [0, -1, Number.NaN, Number.POSITIVE_INFINITY])
       expect(() => pageLayout(value, 800, 384, 1)).toThrow('invalid dimensions')
     expect(() => pageLayout(1, 1e308, 384, 1)).toThrow('invalid dimensions')

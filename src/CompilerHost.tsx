@@ -134,9 +134,7 @@ export const CompilerHost = forwardRef<CompilerHandle>(function CompilerHost(_pr
                 const message = compilerMessage(event.nativeEvent.data)
                 if (!message) return
                 if (message.type === 'crash') {
-                  fail(
-                    typeof message.message === 'string' ? message.message : 'The compiler stopped.'
-                  )
+                  fail(message.message ?? 'The compiler stopped.')
                   loadError.current = null
                   restart()
                   return
@@ -149,10 +147,7 @@ export const CompilerHost = forwardRef<CompilerHandle>(function CompilerHost(_pr
                   return
                 }
                 if (message.type === 'error' && message.id == null) {
-                  const error: string =
-                    typeof message.message === 'string'
-                      ? message.message
-                      : 'Cannot load the compiler.'
+                  const error: string = message.message ?? 'Cannot load the compiler.'
                   loadError.current = error
                   fail(error)
                   return
@@ -165,16 +160,11 @@ export const CompilerHost = forwardRef<CompilerHandle>(function CompilerHost(_pr
                   current.resolve({ base64: message.base64, dependencies: message.dependencies })
                 } else if (message.type === 'diagnostics')
                   fail(
-                    typeof message.message === 'string'
-                      ? message.message
-                      : 'Typst could not generate the PDF.',
+                    message.message ?? 'Typst could not generate the PDF.',
                     'diagnostics',
                     message.issues
                   )
-                else if (message.type === 'error')
-                  fail(
-                    typeof message.message === 'string' ? message.message : 'The compiler stopped.'
-                  )
+                else if (message.type === 'error') fail(message.message ?? 'The compiler stopped.')
                 else if (message.type === 'packages') {
                   if (
                     ++current.rounds > 32 ||

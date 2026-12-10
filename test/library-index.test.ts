@@ -29,11 +29,6 @@ function header(notes: unknown, folders: unknown, sourceLengths: unknown) {
   return { version: VERSION, vault: vault.uri, notes, folders, sourceLengths }
 }
 
-// Notes arrive from the header without their source, which the tail supplies.
-function bare(path: string): Note {
-  return { ...note(path, ''), source: '' }
-}
-
 describe('vault index', () => {
   test('round trips notes with their sources, folders, and PDF metadata', () => {
     const library = {
@@ -62,16 +57,16 @@ describe('vault index', () => {
   })
 
   test('rejects notes from another vault and malformed entries', () => {
-    const foreign = { ...bare('a.typ'), uri: 'content://other/document/a.typ' }
+    const foreign = { ...note('a.typ', ''), uri: 'content://other/document/a.typ' }
     expect(parseVaultIndex(cache(header([foreign], [''], [0])), vault)).toBeNull()
     expect(
-      parseVaultIndex(cache(header([{ ...bare('a.typ'), source: 1 }], [''], [0])), vault)
+      parseVaultIndex(cache(header([{ ...note('a.typ', ''), source: 1 }], [''], [0])), vault)
     ).toBeNull()
     expect(parseVaultIndex(cache(header([null], [''], [0])), vault)).toBeNull()
   })
 
   test('rejects lengths that do not describe the sources exactly', () => {
-    const one = [bare('a.typ')]
+    const one = [note('a.typ', '')]
     const check = (lengths: unknown, sources: string) =>
       parseVaultIndex(cache(header(one, [''], lengths), sources), vault)
     expect(check([0, 0], '')).toBeNull()

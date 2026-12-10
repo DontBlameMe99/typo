@@ -57,7 +57,7 @@ export default function App() {
 }
 
 function AppShell({ loaded }: { loaded: boolean }) {
-  const { colors, isDark, ready } = useTheme()
+  const { colors, isDark } = useTheme()
   const [dateRevision, setDateRevision] = useState(0)
   const reveal = useCallback(() => {
     void SplashScreen.hideAsync().catch(() => {})
@@ -88,7 +88,7 @@ function AppShell({ loaded }: { loaded: boolean }) {
         The native splash covers the first library commit. The library waits for
         the fonts because text measured without them stays wrapped once they load.
       */}
-      {ready && loaded ? <Library onReady={reveal} dateRevision={dateRevision} /> : null}
+      {loaded ? <Library onReady={reveal} dateRevision={dateRevision} /> : null}
     </DialogHost>
   )
 }
