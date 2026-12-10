@@ -1,5 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy'
-import { useEffect, useRef, useState } from 'react'
+import { memo, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Animated,
@@ -42,7 +42,7 @@ type Props = {
   onError: (cause: Error) => void
 }
 
-export default function PdfViewer(props: Props) {
+function PdfViewer(props: Props) {
   const { colors, isDark, palette } = useTheme()
   const web = useRef<WebView<object>>(null)
   const latest = useRef(props)
@@ -59,13 +59,19 @@ export default function PdfViewer(props: Props) {
   const shade = useRef(new Animated.Value(1)).current
   const requested = useRef<string | null>(null)
   const reloads = useRef(0)
-  const theme = inlineJson({
-    background: palette.crust,
-    foreground: colors.ink,
-    accent: colors.accent,
-    surface: `${palette.surface0}E6`,
-    selection: selectionColor(colors.accent, isDark),
-  })
+  // The viewer sits behind the source pane while typing, so the theme JSON
+  // and its color math are memoized: a keystroke must not re-render it.
+  const theme = useMemo(
+    () =>
+      inlineJson({
+        background: palette.crust,
+        foreground: colors.ink,
+        accent: colors.accent,
+        surface: `${palette.surface0}E6`,
+        selection: selectionColor(colors.accent, isDark),
+      }),
+    [palette, colors, isDark]
+  )
   const source = props.source?.uri ?? null
   const showing = !!source && displayed === source
   const loading = props.active && !showing && waiting
@@ -264,3 +270,5 @@ export default function PdfViewer(props: Props) {
     </View>
   )
 }
+
+export default memo(PdfViewer)

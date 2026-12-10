@@ -60,6 +60,10 @@ export class PdfWorkspace {
   private inputs: CompilerInputs
   private snapshot: Snapshot | null = null
   private refreshing: Promise<void> | null = null
+  // Opening a note fingerprints its source in previous() and again in
+  // render() moments later. One memo covers that pair without retaining
+  // hashes for sources nobody asks about twice.
+  private sourceFingerprint: { source: string; hash: string } | null = null
   private notes = new Map<string, Note>()
   private records = new Map<string, PdfRecord>()
   private persisted = new WeakSet<PdfRecord>()
@@ -206,7 +210,7 @@ export class PdfWorkspace {
 
   async previous(note: Note): Promise<PdfPreview | null> {
     const record = await this.options.storage.read(note.path)
-    const sourceHash = fingerprint(note.source)
+    const sourceHash = this.fingerprintSource(note.source)
     // A record from another draft would show a stale page while the editor opens.
     if (!record || this.disposed || record.sourceHash !== sourceHash) return null
     this.records.set(note.path, record)
@@ -217,8 +221,14 @@ export class PdfWorkspace {
     return { source: note.source, record, uri: record.uri, stale }
   }
 
+  private fingerprintSource(source: string): string {
+    if (this.sourceFingerprint?.source === source) return this.sourceFingerprint.hash
+    const hash = fingerprint(source)
+    this.sourceFingerprint = { source, hash }
+    return hash
+  }
   render(note: Note, source: string, priority = true): Promise<PdfPreview> {
-    const sourceHash = fingerprint(source)
+    const sourceHash = this.fingerprintSource(source)
     if (!priority) return this.enqueue(note, source, false, sourceHash)
     return this.cachedPreview(note, source, sourceHash).then(
       (preview) => preview ?? this.enqueue(note, source, true, sourceHash)

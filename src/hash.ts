@@ -12,8 +12,14 @@ const K = new Uint32Array([
 const rotate = (value: number, shift: number) => (value >>> shift) | (value << (32 - shift))
 const encoder = new TextEncoder()
 
+// The compiled-PDF persist path hashes the same source twice in a row (once
+// for the sidecar written with the PDF, once for the hash refresh after it),
+// so the last input is kept. Equality is by value, so a hit is exact.
+let lastInput: string | null = null
+let lastOutput = ''
 // SHA-256 over the UTF-8 bytes, matching `sha256sum` for Typst source files.
 export function sha256(value: string): string {
+  if (value === lastInput) return lastOutput
   const input = encoder.encode(value)
   const size = ((input.length + 9 + 63) >> 6) << 6
   const bytes = new Uint8Array(size)
@@ -75,6 +81,8 @@ export function sha256(value: string): string {
   }
   let hex = ''
   for (const word of state) hex += word.toString(16).padStart(8, '0')
+  lastInput = value
+  lastOutput = hex
   return hex
 }
 

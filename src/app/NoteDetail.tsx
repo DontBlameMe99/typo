@@ -1,7 +1,15 @@
 import * as FileSystem from 'expo-file-system/legacy'
 import * as IntentLauncher from 'expo-intent-launcher'
 import * as Sharing from 'expo-sharing'
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useCallback,
+  useDeferredValue,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from 'react'
 import {
   AccessibilityInfo,
   Keyboard,
@@ -146,7 +154,11 @@ export function NoteDetail({
   useEffect(() => {
     if (autoPdf.preview?.uri) setPdfError(null)
   }, [autoPdf.preview?.uri])
-  const matches = useMemo(() => findMatches(source, find), [source, find])
+  // Counting matches lowercases the whole note, so it runs on the deferred
+  // source and never blocks a keystroke while the find bar is open. The count
+  // settles one frame later, which the ticker already tolerates.
+  const deferredSource = useDeferredValue(source)
+  const matches = useMemo(() => findMatches(deferredSource, find), [deferredSource, find])
   const matchCount = matches.length
   const matchCurrent = matchCount ? Math.min(matchIndex + 1, matchCount) : 0
   useEffect(() => {
@@ -344,6 +356,8 @@ export function NoteDetail({
 
   // Show whatever PDF already exists instead of waiting for the next compile.
   const pdfUri = autoPdf.preview?.uri ?? null
+  const pdfSource = useMemo(() => (pdfUri ? { uri: pdfUri } : null), [pdfUri])
+  const onPdfError = useCallback((cause: Error) => setPdfError(errorText(cause)), [])
   const compileError = autoPdf.error
   const issues = autoPdf.diagnostics
   // Only the open note can be underlined. Issues from imports still show their
@@ -437,10 +451,10 @@ export function NoteDetail({
               )}
               {showPdf ? (
                 <Pdf
-                  source={pdfUri ? { uri: pdfUri } : null}
+                  source={pdfSource}
                   style={s.pdf}
                   active={active && mode === 'pdf' && !compileError}
-                  onError={(cause) => setPdfError(errorText(cause))}
+                  onError={onPdfError}
                 />
               ) : null}
               {compileError && !pdfError ? (
