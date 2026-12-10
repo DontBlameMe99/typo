@@ -320,6 +320,7 @@ let trashGeneration = 0
 // A sheet can reopen while the trash is being removed. A walk that starts then
 // describes a half-deleted folder, so it waits for the removal to settle.
 let trashRemoval: Promise<void> | null = null
+let removalSequence = 0
 
 function forgetTrashedListing() {
   trashGeneration++
@@ -377,6 +378,7 @@ export async function listTrashedItems(vault: Vault): Promise<TrashedItem[]> {
 }
 
 export async function emptyTrash(vault: Vault): Promise<void> {
+  const sequence = ++removalSequence
   const removal = (async () => {
     forgetTrashedListing()
     try {
@@ -391,7 +393,7 @@ export async function emptyTrash(vault: Vault): Promise<void> {
   try {
     await removal
   } finally {
-    if (trashRemoval === removal) trashRemoval = null
+    if (removalSequence === sequence) trashRemoval = null
   }
 }
 
