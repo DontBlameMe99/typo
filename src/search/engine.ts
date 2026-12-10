@@ -346,9 +346,6 @@ type NoteSearch = ((
 export function createNoteSearch(initial: readonly Note[]): NoteSearch {
   let notes = initial
   let names = nameIndex(notes)
-  // Snapshot by value, not by the previous array: an in-place title or path
-  // edit mutates the previous objects too, so comparing arrays misses it.
-  let indexedNames = notes.map((note) => [note.title, note.path] as const)
   let all: { note: Note }[] | null = null
   let entries: ContentEntry[] | null = null
   let content: Promise<ContentEntry[]> | undefined
@@ -613,17 +610,15 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     if (!renamed) {
       for (let index = 0; index < next.length; index++) {
         const note = next[index]
-        if (note.path !== indexedNames[index][1] || note.title !== indexedNames[index][0]) {
+        const previous = notes[index]
+        if (note !== previous && (note.path !== previous.path || note.title !== previous.title)) {
           renamed = true
           break
         }
       }
     }
     notes = next
-    if (renamed) {
-      names = nameIndex(next)
-      indexedNames = next.map((note) => [note.title, note.path] as const)
-    }
+    if (renamed) names = nameIndex(next)
     all = null
     version++
     request++

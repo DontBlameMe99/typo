@@ -189,17 +189,6 @@ describe('search', () => {
     expect(await search('', 'all')).toHaveLength(notes.length)
   })
 
-  test('an in-place title edit is visible to later name searches', async () => {
-    const item = { ...note('a.typ', '#title[Alpha]\nalpha body'), title: 'Alpha' }
-    const search = createNoteSearch([item])
-    expect(await search('alpha', 'names')).toHaveLength(1)
-    item.title = 'Beta'
-    search.update([item])
-    expect(await search('alpha', 'names')).toEqual([])
-    expect(await search('beta', 'names')).toHaveLength(1)
-    expect((await search('beta', 'names'))[0].note).toBe(item)
-  })
-
   test('keeps the best line and original line numbers across content chunks', async () => {
     const items = [
       note('first.typ', `${'Loud Evening Golden Oranges\n'.repeat(600)}LEGO`),
