@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { KeyboardAvoidingView, ScrollView, Text, View } from 'react-native'
 import { listHeadings } from './append'
-import { ErrorSlot } from './ErrorBanner'
 import {
   type QuickAppendTarget,
   quickAppendLabel,
@@ -12,8 +11,8 @@ import {
   QuickStatus,
   QuickToolbar,
   quickErrorText,
+  toastQuickError,
   useQuickClose,
-  useQuickFailure,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
@@ -41,51 +40,63 @@ function QuickAppend() {
   const f = useQuickFormStyles(220)
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [text, setText] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
   const alive = useRef(true)
+  const submitted = useRef(false)
 
   useEffect(() => {
     alive.current = true
+    // The vault and target are local reads, so the form can open on them.
+    // The heading check runs behind it: a bad target still fails loudly, and
+    // a submit that beats the check is revalidated by the write itself.
+    let ready: { vault: Vault; target: QuickAppendTarget }
+    try {
+      const vault = readSavedVaultSync()
+      if (!alive.current) return
+      if (!vault) {
+        setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
+        return
+      }
+      const target = readQuickAppendTarget()
+      if (!target) {
+        setState({
+          kind: 'missing',
+          message: 'Choose a quick append target in Typo settings first.',
+        })
+        return
+      }
+      if (target.vaultUri !== vault.uri) {
+        setState({
+          kind: 'missing',
+          message: 'The quick append target belongs to another folder. Choose it again in Typo.',
+        })
+        return
+      }
+      ready = { vault, target }
+    } catch (cause) {
+      if (alive.current)
+        setState({
+          kind: 'error',
+          message: quickErrorText(cause, 'Could not append to the note.'),
+        })
+      return
+    }
+    setState({ kind: 'ready', ...ready })
     void (async () => {
       try {
-        const vault = readSavedVaultSync()
-        if (!alive.current) return
-        if (!vault) {
-          setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
-          return
-        }
-        const target = readQuickAppendTarget()
-        if (!target) {
-          setState({
-            kind: 'missing',
-            message: 'Choose a quick append target in Typo settings first.',
-          })
-          return
-        }
-        if (target.vaultUri !== vault.uri) {
-          setState({
-            kind: 'missing',
-            message: 'The quick append target belongs to another folder. Choose it again in Typo.',
-          })
-          return
-        }
-        const note = await readNoteAtPath(vault, target.notePath)
+        const note = await readNoteAtPath(ready.vault, ready.target.notePath)
         if (!alive.current) return
         const matches = listHeadings(note.source).filter(
-          (heading) => heading.text === target.section
+          (heading) => heading.text === ready.target.section
         )
         if (matches.length !== 1) {
           setState({
             kind: 'error',
             message:
               matches.length === 0
-                ? `The section "${target.section}" was not found. Choose the target again in Typo.`
-                : `More than one "${target.section}" section exists. Choose a clear target in Typo.`,
+                ? `The section "${ready.target.section}" was not found. Choose the target again in Typo.`
+                : `More than one "${ready.target.section}" section exists. Choose a clear target in Typo.`,
           })
-          return
         }
-        setState({ kind: 'ready', vault, target })
       } catch (cause) {
         if (alive.current)
           setState({
@@ -100,22 +111,24 @@ function QuickAppend() {
   }, [])
 
   const close = useQuickClose()
-  const failed = useQuickFailure({ alive, setError, setSaving })
-  useQuickSheet(close, saving)
+  useQuickSheet(close)
 
-  async function append() {
-    if (state.kind !== 'ready' || !text.trim() || saving) return
-    setSaving(true)
-    setError(null)
-    try {
-      await appendToNoteAtPath(state.vault, state.target.notePath, state.target.section, text)
-      if (alive.current) close()
-    } catch (cause) {
-      failed(cause, 'Could not append to the note.')
-    }
+  function append() {
+    if (state.kind !== 'ready' || !text.trim() || submitted.current) return
+    submitted.current = true
+    // Start the write, then close. The sheet must feel instant, so the write
+    // finishes behind it and reports through a toast if it fails.
+    const pending = appendToNoteAtPath(
+      state.vault,
+      state.target.notePath,
+      state.target.section,
+      text
+    )
+    close()
+    void pending.catch((cause) => toastQuickError(cause, 'Could not append to the note.'))
   }
 
-  const canAppend = state.kind === 'ready' && !!text.trim() && !saving
+  const canAppend = state.kind === 'ready' && !!text.trim()
 
   return (
     <KeyboardAvoidingView style={s.root} behavior="padding">
@@ -124,13 +137,11 @@ function QuickAppend() {
           <QuickToolbar
             title="Append note"
             actionLabel="Append"
-            busyLabel="Appending…"
             canSubmit={canAppend}
-            saving={saving}
             closeLabel="Close quick append"
             actionAccessibilityLabel="Append to note"
             onClose={close}
-            onSubmit={() => void append()}
+            onSubmit={append}
           />
           {state.kind !== 'ready' ? (
             <QuickStatus
@@ -143,7 +154,6 @@ function QuickAppend() {
               contentContainerStyle={f.form}
               keyboardShouldPersistTaps="handled"
             >
-              <ErrorSlot message={error} onDismiss={() => setError(null)} style={s.errorInset} />
               <View style={f.target}>
                 <Text numberOfLines={1} style={f.targetText}>
                   {quickAppendLabel(state.target)}
@@ -151,13 +161,10 @@ function QuickAppend() {
               </View>
               <SyntaxTextInput
                 accessibilityLabel="Quick append text"
+                editable
                 placeholder="Write a quick note…"
                 value={text}
-                onChangeText={(value) => {
-                  setText(value)
-                  setError(null)
-                }}
-                editable={!saving}
+                onChangeText={setText}
                 autoFocus
                 style={f.body}
               />

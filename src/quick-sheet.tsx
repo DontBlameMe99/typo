@@ -5,7 +5,6 @@ import { useCallback, useEffect, useMemo } from 'react'
 import {
   ActivityIndicator,
   AppState,
-  BackHandler,
   Keyboard,
   Pressable,
   StyleSheet,
@@ -17,7 +16,7 @@ import {
   SafeAreaProvider,
   useSafeAreaInsets,
 } from 'react-native-safe-area-context'
-import { finishQuickTile } from './quick-tile-native'
+import { finishQuickTile, toastQuickFailure } from './quick-tile-native'
 import { markQuickTileOpened } from './quick-tile-session'
 import { ThemeProvider, useTheme } from './theme'
 
@@ -37,15 +36,7 @@ export function QuickSheetRoot({ children }: { children: React.ReactNode }) {
   )
 }
 
-export function useQuickSheet(close: () => void, saving: boolean): void {
-  // A save can finish after the activity closes, so Back must not dismiss the
-  // sheet while it runs. Close is disabled for the same reason.
-  useEffect(() => {
-    if (!saving) return
-    const subscription = BackHandler.addEventListener('hardwareBackPress', () => true)
-    return () => subscription.remove()
-  }, [saving])
-
+export function useQuickSheet(close: () => void): void {
   // Over the keyguard, a draft must not survive the screen locking or the app
   // going to the background. A running save keeps going in the shared runtime.
   useEffect(() => {
@@ -63,7 +54,6 @@ export function useQuickSheet(close: () => void, saving: boolean): void {
     return () => subscription.remove()
   }, [close])
 }
-
 export function useQuickClose(): () => void {
   return useCallback(() => {
     Keyboard.dismiss()
@@ -71,30 +61,11 @@ export function useQuickClose(): () => void {
   }, [])
 }
 
-export function useQuickFailure({
-  alive,
-  setError,
-  setSaving,
-}: {
-  alive: React.RefObject<boolean>
-  setError: (message: string) => void
-  setSaving: (saving: boolean) => void
-}): (cause: unknown, fallback: string) => void {
-  return useCallback(
-    (cause: unknown, fallback: string) => {
-      if (!alive.current) return
-      // The error is only safe to keep on screen while the sheet is in front.
-      if (AppState.currentState !== 'active') {
-        finishQuickTile()
-        return
-      }
-      setError(quickErrorText(cause, fallback))
-      setSaving(false)
-    },
-    [alive, setError, setSaving]
-  )
+// Submits close the sheet before the write finishes, so a failure has no
+// screen left to land on. A toast is the loud channel that remains.
+export function toastQuickError(cause: unknown, fallback: string): void {
+  toastQuickFailure(quickErrorText(cause, fallback))
 }
-
 export function QuickStatus({
   status,
   onClose,
@@ -127,9 +98,7 @@ export function QuickStatus({
 export function QuickToolbar({
   title,
   actionLabel,
-  busyLabel,
   canSubmit,
-  saving,
   closeLabel,
   actionAccessibilityLabel,
   actionIcon,
@@ -138,9 +107,7 @@ export function QuickToolbar({
 }: {
   title: string
   actionLabel: string
-  busyLabel: string
   canSubmit: boolean
-  saving: boolean
   closeLabel: string
   actionAccessibilityLabel: string
   actionIcon?: React.ReactNode
@@ -153,7 +120,6 @@ export function QuickToolbar({
       <Pressable
         accessibilityRole="button"
         accessibilityLabel={closeLabel}
-        disabled={saving}
         onPress={onClose}
         style={({ pressed }) => [s.close, pressed && s.pressed]}
       >
@@ -169,9 +135,7 @@ export function QuickToolbar({
       >
         <View style={s.actionContent}>
           {actionIcon}
-          <Text style={[s.actionText, !canSubmit && s.actionTextOff]}>
-            {saving ? busyLabel : actionLabel}
-          </Text>
+          <Text style={[s.actionText, !canSubmit && s.actionTextOff]}>{actionLabel}</Text>
         </View>
       </Pressable>
     </View>

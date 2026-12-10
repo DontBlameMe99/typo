@@ -1,14 +1,13 @@
 import type * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { KeyboardAvoidingView, ScrollView, TextInput, View } from 'react-native'
-import { ErrorSlot } from './ErrorBanner'
 import {
   QuickSheetRoot,
   QuickStatus,
   QuickToolbar,
   quickErrorText,
+  toastQuickError,
   useQuickClose,
-  useQuickFailure,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
@@ -46,8 +45,7 @@ function QuickNote() {
   const [state, setState] = useState<VaultState>({ kind: 'loading' })
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
-  const [saving, setSaving] = useState(false)
-  const [error, setError] = useState<string | null>(null)
+  const submitted = useRef(false)
   const bodyRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const template = useRef<Promise<TemplateResult> | null>(null)
   const alive = useRef(true)
@@ -77,30 +75,30 @@ function QuickNote() {
   }, [])
 
   const close = useQuickClose()
-  const failed = useQuickFailure({ alive, setError, setSaving })
-
-  useQuickSheet(close, saving)
-  async function create() {
-    if (state.kind !== 'ready' || !title.trim() || saving) return
-    setSaving(true)
-    setError(null)
-    try {
+  useQuickSheet(close)
+  function create() {
+    if (state.kind !== 'ready' || !title.trim() || submitted.current) return
+    submitted.current = true
+    const vault = state.vault
+    const name = title.trim()
+    const text = body
+    // Close first. The template read and the file write finish behind the
+    // sheet, and a failure reports through a toast.
+    close()
+    void (async () => {
       const pending = template.current
       if (!pending) throw new Error('The note template is unavailable.')
       const result = await pending
       if ('error' in result) {
         // Do not cache the failure: the next attempt re-reads the template.
-        template.current = loadTemplate(state.vault)
+        template.current = loadTemplate(vault)
         throw result.error
       }
-      await createNote(state.vault, title.trim(), body, '', result.source)
-      if (alive.current) close()
-    } catch (cause) {
-      failed(cause, 'Could not create the note.')
-    }
+      await createNote(vault, name, text, '', result.source)
+    })().catch((cause) => toastQuickError(cause, 'Could not create the note.'))
   }
 
-  const canCreate = state.kind === 'ready' && !!title.trim() && !saving
+  const canCreate = state.kind === 'ready' && !!title.trim()
 
   return (
     <KeyboardAvoidingView style={s.root} behavior="padding">
@@ -109,13 +107,11 @@ function QuickNote() {
           <QuickToolbar
             title="New note"
             actionLabel="Create"
-            busyLabel="Creating…"
             canSubmit={canCreate}
-            saving={saving}
             closeLabel="Close quick note"
             actionAccessibilityLabel="Create note"
             onClose={close}
-            onSubmit={() => void create()}
+            onSubmit={create}
           />
 
           {state.kind !== 'ready' ? (
@@ -129,17 +125,12 @@ function QuickNote() {
               contentContainerStyle={f.form}
               keyboardShouldPersistTaps="handled"
             >
-              <ErrorSlot message={error} onDismiss={() => setError(null)} style={s.errorInset} />
               <TextInput
                 accessibilityLabel="Note title"
                 placeholder="Give it a title"
                 placeholderTextColor={colors.muted}
                 value={title}
-                onChangeText={(value) => {
-                  setTitle(value)
-                  setError(null)
-                }}
-                editable={!saving}
+                onChangeText={setTitle}
                 autoFocus
                 maxLength={180}
                 cursorColor={colors.accent}
@@ -152,13 +143,10 @@ function QuickNote() {
               <SyntaxTextInput
                 ref={bodyRef}
                 accessibilityLabel="Note body"
+                editable
                 placeholder="Start anywhere. A sentence, a thought, a possibility…"
                 value={body}
-                onChangeText={(value) => {
-                  setBody(value)
-                  setError(null)
-                }}
-                editable={!saving}
+                onChangeText={setBody}
                 style={f.body}
               />
             </ScrollView>

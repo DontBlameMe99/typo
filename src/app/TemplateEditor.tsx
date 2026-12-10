@@ -7,7 +7,7 @@ import { SourceEditor, type SourceEditorHandle } from '../SourceEditor'
 import { useTheme } from '../theme'
 import type { Vault } from '../types'
 import { saveTemplate } from '../vault'
-import { errorText, keyboardBehavior, useAlive } from './shared'
+import { errorText, keyboardBehavior } from './shared'
 import { useStyles } from './styles'
 import { BarButton, ConfirmDialog, type Dismiss, Screen } from './ui'
 
@@ -48,11 +48,15 @@ export function TemplateEditor({
   source,
   onClose,
   onSaved,
+  onSaveFailed,
 }: {
   vault: Vault
   source: string
   onClose: () => void
   onSaved: (source: string) => void
+  // The editor is already gone when a background save fails, so the failure
+  // goes to the library, which undoes the optimistic save and says so.
+  onSaveFailed?: (message: string) => void
 }) {
   const s = useStyles()
   const { colors } = useTheme()
@@ -66,7 +70,6 @@ export function TemplateEditor({
   const [editorHeight, setEditorHeight] = useState(0)
   const [cardHeight, setCardHeight] = useState(0)
   const editor = useRef<SourceEditorHandle>(null)
-  const alive = useAlive()
   const dismiss = useRef<Dismiss>(() => {})
   const dirty = current !== saved
   const problems = useMemo(() => templateProblems(current), [current])
@@ -104,19 +107,16 @@ export function TemplateEditor({
     Keyboard.dismiss()
     dismiss.current()
   }
-  async function save(value = current) {
+  function save(value = current) {
     if (saving || problems.length > 0) return
     setSaving(true)
     setError(null)
-    try {
-      await saveTemplate(vault, value, saved)
-      if (alive.current) dismiss.current(() => onSaved(value))
-    } catch (cause) {
-      if (alive.current) {
-        setError(errorText(cause))
-        setSaving(false)
-      }
-    }
+    // Leave now. The save finishes behind the library, which has already
+    // applied the new template and undoes it loudly if the save fails.
+    dismiss.current(() => onSaved(value))
+    void saveTemplate(vault, value, saved).catch((cause) => {
+      onSaveFailed?.(errorText(cause))
+    })
   }
   function applyPlaceholder(name: 'title' | 'body') {
     if (!card) return
@@ -155,7 +155,7 @@ export function TemplateEditor({
               onPainted={() => {}}
               onFocusChange={() => {}}
               onError={(message) => setError(message)}
-              onSave={(value) => void save(value)}
+              onSave={(value) => save(value)}
               onBack={close}
             />
             {card ? (
@@ -223,7 +223,7 @@ export function TemplateEditor({
               label="Save template"
               primary
               disabled={!canSave}
-              onPress={() => void save()}
+              onPress={() => save()}
               icon="check"
               size={24}
             />

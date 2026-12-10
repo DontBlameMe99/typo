@@ -1,6 +1,6 @@
 import { File } from 'expo-file-system'
 import { useEffect, useRef, useState } from 'react'
-import { AppState, View } from 'react-native'
+import { View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { FolderSheet } from './app/FolderSheet'
 import { announceNoteImported } from './import-events'
@@ -10,11 +10,11 @@ import {
   QuickStatus,
   QuickToolbar,
   quickErrorText,
+  toastQuickError,
   useQuickClose,
   useQuickSheet,
   useQuickStyles,
 } from './quick-sheet'
-import { finishQuickTile } from './quick-tile-native'
 import type { Vault } from './types'
 import {
   importTypDocument,
@@ -26,7 +26,7 @@ import {
 
 type LoadState =
   | { kind: 'loading' }
-  | { kind: 'ready'; vault: Vault; folders: string[]; name: string; bytes: Uint8Array }
+  | { kind: 'ready'; vault: Vault; folders: string[]; name: string; bytes: Promise<Uint8Array> }
   | { kind: 'missing'; message: string }
   | { kind: 'error'; message: string }
 
@@ -55,11 +55,10 @@ export default function TypImport({
 function ImportSheet({ uri, name, error }: { uri: string; name: string; error: string }) {
   const s = useQuickStyles()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
-  const [saving, setSaving] = useState(false)
   const alive = useRef(true)
 
   const close = useQuickClose()
-  useQuickSheet(close, saving)
+  useQuickSheet(close)
 
   useEffect(() => {
     alive.current = true
@@ -78,55 +77,50 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
       setState({ kind: 'error', message: quickErrorText(cause, 'That filename is not safe.') })
       return
     }
-    void (async () => {
-      let bytes: Uint8Array
-      try {
-        bytes = await new File(uri).bytes()
-      } catch (cause) {
-        if (alive.current)
-          setState({
-            kind: 'error',
-            message: quickErrorText(cause, 'Could not read the shared file.'),
-          })
-        return
-      }
-      if (!alive.current) return
-      try {
-        sharedTypSource(bytes)
-        const vault = readSavedVaultSync()
-        if (!vault) {
-          setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
-          return
-        }
-        const folders = loadVaultIndexSync(vault)?.folders ?? (await listNoteDirectories(vault))
-        if (alive.current) setState({ kind: 'ready', vault, folders, name: filename, bytes })
-      } catch (cause) {
-        if (alive.current)
-          setState({
-            kind: 'error',
-            message: quickErrorText(cause, 'Could not prepare the shared note.'),
-          })
-      }
+    let vault: Vault | null
+    try {
+      vault = readSavedVaultSync()
+    } catch (cause) {
+      setState({
+        kind: 'error',
+        message: quickErrorText(cause, 'Could not prepare the shared note.'),
+      })
+      return
+    }
+    if (!vault) {
+      setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
+      return
+    }
+    // The picker opens on the cached folders (or the root alone). The file
+    // read and any folder scan finish behind it, and an import that beats
+    // them awaits the same promises.
+    const bytes = (async () => {
+      const read = await new File(uri).bytes()
+      sharedTypSource(read)
+      return read
     })()
+    bytes.catch(() => {})
+    const cached = loadVaultIndexSync(vault)?.folders
+    setState({ kind: 'ready', vault, folders: cached ?? [''], name: filename, bytes })
+    if (!cached) {
+      void listNoteDirectories(vault)
+        .then((folders) => {
+          if (alive.current)
+            setState((current) => (current.kind === 'ready' ? { ...current, folders } : current))
+        })
+        .catch(() => {})
+    }
     return () => {
       alive.current = false
     }
   }, [error, name, uri])
 
   async function importTo(directory: string) {
-    if (state.kind !== 'ready' || saving) return
-    setSaving(true)
-    try {
-      await importTypDocument(state.vault, directory, state.name, state.bytes)
-      await invalidateVaultIndex(state.vault)
-      announceNoteImported()
-      setSaving(false)
-      if (alive.current) close()
-    } catch (cause) {
-      if (AppState.currentState !== 'active') finishQuickTile()
-      setSaving(false)
-      throw cause
-    }
+    if (state.kind !== 'ready') return
+    const bytes = await state.bytes
+    await importTypDocument(state.vault, directory, state.name, bytes)
+    await invalidateVaultIndex(state.vault)
+    announceNoteImported()
   }
 
   if (state.kind !== 'ready') {
@@ -136,9 +130,7 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
           <QuickToolbar
             title="Import note"
             actionLabel="Import"
-            busyLabel="Importing…"
             canSubmit={false}
-            saving={false}
             closeLabel="Close import sheet"
             actionAccessibilityLabel="Import note"
             onClose={close}
@@ -160,11 +152,20 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
       initial={null}
       mode="create-in"
       title="Import note"
-      busyLabel="Importing…"
       actionVerb="Import"
       itemName={state.name}
       itemIcon="file"
-      onConfirm={importTo}
+      onConfirm={() => {}}
+      onRun={importTo}
+      onFailed={(cause, folders) => {
+        toastQuickError(cause, 'Could not import the note.')
+        if (alive.current)
+          setState((current) =>
+            current.kind === 'ready'
+              ? { ...current, folders: current.folders.filter((path) => !folders.includes(path)) }
+              : current
+          )
+      }}
       onClose={close}
       onFolderCreated={(folder) =>
         setState((current) =>
