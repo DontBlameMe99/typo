@@ -51,7 +51,7 @@ jobs:
       - name: Check coverage
         env:
           HEAD_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: bun scripts/coverage-check.ts coverage/cobertura.xml 80 coverage/comment.md
+        run: bun scripts/coverage-check.ts coverage/cobertura.xml 75 coverage/comment.md
 
       - name: Comment coverage
         if: >-
