@@ -28,6 +28,9 @@ type ContentEntry = {
   // Cleared with the fold on edit.
   absent?: Set<number>
   sourceStarts: Int32Array | undefined
+  // ASCII folds one-to-one, so folded bounds address the source directly and
+  // no source line scan is needed to build a hit.
+  plain: boolean
 }
 
 type RankedResult = {
@@ -202,6 +205,9 @@ function contentHit(
   offset: number,
   score: number
 ): ContentHit {
+  if (entry.plain) {
+    return { text: entry.text.slice(info.left, info.right), line: info.line + 1, offset, score }
+  }
   const { left, right } = sourceLine(entry, info.line)
   const text = entry.text.slice(left, right)
   const aligned = foldSearchText(text).length === info.right - info.left
@@ -377,7 +383,15 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
 
   const entryFor = (note: Note): ContentEntry => {
     const text = note.source
-    return { note, text, folded: foldSearchText(text), starts: undefined, sourceStarts: undefined }
+    const plain = isAsciiText(text)
+    return {
+      note,
+      text,
+      folded: foldSearchText(text, plain),
+      starts: undefined,
+      sourceStarts: undefined,
+      plain,
+    }
   }
 
   const foldedOf = (entry: ContentEntry): string => (entry.folded ??= foldSearchText(entry.text))
@@ -387,6 +401,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
   const refresh = (entry: ContentEntry, note: Note): ContentEntry => {
     if (entry.text !== note.source) {
       entry.text = note.source
+      entry.plain = isAsciiText(note.source)
       entry.folded = undefined
       entry.starts = undefined
       entry.absent = undefined
