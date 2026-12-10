@@ -4,6 +4,7 @@ import { DEFAULT_TEMPLATE } from '../src/core'
 import { sha256 } from '../src/hash'
 import type { Note } from '../src/types'
 import { hasCurrentPdf } from '../src/types'
+import type { ScanStamps, VaultScanProgress } from '../src/vault'
 import type { CompileFileCache } from '../src/vault-pdf'
 
 type File = {
@@ -630,6 +631,55 @@ test('native bulk metadata supplies modification times without extra file reads'
     { path: 'newer.typ', modifiedAt: 456000 },
     { path: 'older.typ', modifiedAt: 123000 },
   ])
+})
+
+test('scan stamps skip unchanged note and hash reads', async () => {
+  bulkMetadata = true
+  const uri = addFile('note.typ', '= One')
+  const out = addDirectory('out')
+  addFile('out/note.pdf', '%PDF-1.7', out)
+  const hashes = addDirectory('out/hashes', out)
+  addFile('out/hashes/note.sha256', `${'a'.repeat(64)}\n${'b'.repeat(64)}\n`, hashes)
+  const stamps: ScanStamps = new Map()
+  const first = await scanVaultLibrary(vault, undefined, undefined, undefined, stamps)
+  expect(first.notes[0].source).toBe('= One')
+  expect(first.notes[0].pdfHash).toBe('a'.repeat(64))
+  expect(first.notes[0].sharedHash).toBe('b'.repeat(64))
+  const reads = readVaultText.mock.calls.length
+  expect(reads).toBeGreaterThan(0)
+  const second = await scanVaultLibrary(vault, undefined, undefined, undefined, stamps)
+  expect(readVaultText.mock.calls.length).toBe(reads)
+  expect(second.notes).toEqual(first.notes)
+  files.set(uri, { source: '= Two', modificationTime: 124 })
+  const third = await scanVaultLibrary(vault, undefined, undefined, undefined, stamps)
+  expect(third.notes[0].source).toBe('= Two')
+  expect(readVaultText.mock.calls.length).toBeGreaterThan(reads)
+})
+
+test('scan stamps expire after a minute', async () => {
+  bulkMetadata = true
+  const uri = addFile('note.typ', '= One')
+  const stamps: ScanStamps = new Map()
+  await scanVaultLibrary(vault, undefined, undefined, undefined, stamps)
+  const stamp = stamps.get(uri)
+  if (!stamp) throw new Error('Missing scan stamp.')
+  stamp.readAt = Date.now() - 61_000
+  const reads = readVaultText.mock.calls.length
+  const again = await scanVaultLibrary(vault, undefined, undefined, undefined, stamps)
+  expect(again.notes[0].source).toBe('= One')
+  expect(readVaultText.mock.calls.length).toBeGreaterThan(reads)
+})
+
+test('scan stamps are never stored without a listing size', async () => {
+  bulkMetadata = true
+  bulkUnknownSizes = true
+  addFile('note.typ', '= One')
+  const stamps: ScanStamps = new Map()
+  await scanVaultLibrary(vault, undefined, undefined, undefined, stamps)
+  expect(stamps.size).toBe(0)
+  const reads = readVaultText.mock.calls.length
+  await scanVaultLibrary(vault, undefined, undefined, undefined, stamps)
+  expect(readVaultText.mock.calls.length).toBeGreaterThan(reads)
 })
 
 test('scan avoids per-file metadata and legacy content streams', async () => {

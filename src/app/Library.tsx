@@ -53,6 +53,7 @@ import {
   pickVault,
   readNote,
   readSavedVaultSync,
+  type ScanStamps,
   scanVaultLibrary,
   type VaultScanProgress,
   vaultReachable,
@@ -217,6 +218,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const generation = useRef(0)
   const mounted = useRef(true)
   const scanningRef = useRef(false)
+  const scanStamps = useRef<{ uri: string; stamps: ScanStamps } | null>(null)
   const pendingRefresh = useRef<Vault | null>(null)
   const scanDuration = useRef(0)
   const lastScanEnd = useRef(0)
@@ -309,6 +311,9 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         setSetupDone(false)
         setSetup({ stage: 'folders', folders: 1, notes: 0, done: 0, path: '' })
       }
+      if (scanStamps.current?.uri !== target.uri)
+        scanStamps.current = { uri: target.uri, stamps: new Map() }
+      const stamps = scanStamps.current.stamps
       try {
         const result = await scanVaultLibrary(
           target,
@@ -339,7 +344,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
                   // A cold vault has no cache to paint, so show the first scan batch.
                   if (visible.length > 0) setStartupReady(true)
                 }
-              }
+              },
+          stamps
         )
         if (mounted.current && request === generation.current) {
           const scannedNotes = result.notes.filter((note) => !isTrashing(note.path))
@@ -1406,6 +1412,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
                     keyboardShouldPersistTaps="handled"
                     keyboardDismissMode="on-drag"
                     contentContainerStyle={[s.searchList, results.length === 0 && s.emptyList]}
+                    initialNumToRender={12}
+                    maxToRenderPerBatch={16}
+                    updateCellsBatchingPeriod={16}
+                    windowSize={5}
                     renderItem={renderResult}
                     ListEmptyComponent={
                       searchBusy ? (
