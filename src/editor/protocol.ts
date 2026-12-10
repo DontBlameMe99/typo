@@ -50,6 +50,13 @@ export function normalizeSource(source: string): string {
 export function applyEditorChange(source: string, edit: EditorChange): string {
   if (!change(edit) || edit.to > source.length)
     throw new Error('The editor sent an invalid change.')
+  // A change boundary inside a surrogate pair would corrupt the pair.
+  const splits = (at: number) => {
+    const before = source.charCodeAt(at - 1)
+    const after = source.charCodeAt(at)
+    return before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff
+  }
+  if (splits(edit.from) || splits(edit.to)) throw new Error('The editor sent an invalid change.')
   return source.slice(0, edit.from) + edit.insert + source.slice(edit.to)
 }
 

@@ -152,7 +152,7 @@ type VaultLibrary = {
 }
 
 async function readNoteSource(uri: string, cancelled: () => boolean): Promise<string> {
-  const read = () => readVaultText(uri) ?? new File(uri).text()
+  const read = async () => (await readVaultText(uri)) ?? new File(uri).text()
   return retryOnce(read, (error) => {
     if (cancelled()) throw error
     return true
@@ -527,11 +527,26 @@ export async function moveNoteToFolder(vault: Vault, note: Note, directory: stri
     existing,
     'The document provider did not create the requested moved filename.'
   )
+  let removing = false
   try {
     await writeVerifiedFile(uri, source, 'The moved copy could not be verified.')
-    await FileSystem.deleteAsync(note.uri, { idempotent: false })
+    removing = true
+    try {
+      await FileSystem.deleteAsync(note.uri, { idempotent: false })
+    } catch (cause) {
+      // A provider can report a delete failure after removing the document, so
+      // only drop the moved copy when the source is confirmed present. An
+      // unknown answer keeps the copy instead of risking the note.
+      const exists = await FileSystem.getInfoAsync(note.uri)
+        .then((info) => info.exists)
+        .catch(() => undefined)
+      if (exists !== false) {
+        if (exists) removing = false
+        throw cause
+      }
+    }
   } catch (cause) {
-    await discard(uri)
+    if (!removing) await discard(uri)
     throw new Error(`Cannot move "${note.path}": ${message(cause)}`)
   }
   return {
@@ -573,7 +588,12 @@ export async function createNote(
     existing,
     'The document provider did not create the requested new filename. Nothing was written.'
   )
-  await writeSource(uri, source)
+  try {
+    await writeSource(uri, source)
+  } catch (cause) {
+    await discard(uri)
+    throw cause
+  }
   return {
     uri,
     path: parent.path ? `${parent.path}/${filename}` : filename,

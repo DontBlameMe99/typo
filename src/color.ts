@@ -1,7 +1,8 @@
 type Rgb = { r: number; g: number; b: number }
 type Hsl = { h: number; s: number; l: number }
 
-const clamp = (value: number, min: number, max: number) => Math.min(max, Math.max(min, value))
+const clamp = (value: number, min: number, max: number) =>
+  Number.isNaN(value) ? min : Math.min(max, Math.max(min, value))
 
 export function parseHex(value: string): string | null {
   return /^#[0-9a-fA-F]{6}$/.test(value) ? value.toUpperCase() : null
@@ -39,7 +40,7 @@ export function hexToHsl(hex: string): Hsl {
 }
 
 export function hslToHex({ h, s, l }: Hsl): string {
-  const hue = ((h % 360) + 360) % 360
+  const hue = Number.isFinite(h) ? ((h % 360) + 360) % 360 : 0
   const saturation = clamp(s, 0, 1)
   const lightness = clamp(l, 0, 1)
   const chroma = (1 - Math.abs(2 * lightness - 1)) * saturation

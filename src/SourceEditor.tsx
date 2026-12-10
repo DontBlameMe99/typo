@@ -121,20 +121,23 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
         latest.current.onError(failure.current)
         return
       }
+      // CodeMirror normalizes line endings, so the mirror tracks the
+      // normalized text and change offsets stay aligned with it.
+      const normalized = normalizeSource(props.value)
       if (!ready) {
         synced.current = false
-        mirror.current = props.value
+        mirror.current = normalized
         return
       }
       if (!synced.current) {
         synced.current = true
-        mirror.current = props.value
+        mirror.current = normalized
         // The boot payload already carries this source.
-        if (props.value === bootValue.current && props.documentId === bootDocument.current) return
-      } else if (!switched && props.value === mirror.current) return
-      mirror.current = props.value
+        if (normalized === bootValue.current && props.documentId === bootDocument.current) return
+      } else if (!switched && normalized === mirror.current) return
+      mirror.current = normalized
       web.current?.injectJavaScript(
-        `window.typoEditor?.setDocument(${inlineJson(props.documentId)},${inlineJson(props.value)},${++session.current});true;`
+        `window.typoEditor?.setDocument(${inlineJson(props.documentId)},${inlineJson(normalized)},${++session.current});true;`
       )
     }, [props.documentId, props.value, ready])
     useLayoutEffect(() => {
@@ -148,10 +151,15 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
       if (ready) web.current?.injectJavaScript(`window.typoEditor?.setIssues(${issuesJson});true;`)
     }, [issuesJson, ready])
     useLayoutEffect(() => {
-      if (ready && props.selection)
-        web.current?.injectJavaScript(
-          `window.typoEditor?.select(${props.selection.start},${props.selection.end});true;`
-        )
+      if (ready && props.selection) {
+        // Selections are computed on the raw value, while the editor holds
+        // the normalized text: drop one unit per CRLF before each offset.
+        const value = latest.current.value
+        const shift = (at: number) => value.slice(0, at).split('\r\n').length - 1
+        const start = props.selection.start - shift(props.selection.start)
+        const end = props.selection.end - shift(props.selection.end)
+        web.current?.injectJavaScript(`window.typoEditor?.select(${start},${end});true;`)
+      }
     }, [props.selection, ready])
     useLayoutEffect(() => {
       if (!ready) return
@@ -205,7 +213,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
                     bootDocument.current = latest.current.documentId
                     const config: EditorConfig = {
                       documentId: latest.current.documentId,
-                      source: latest.current.value,
+                      source: normalizeSource(latest.current.value),
                       session: session.current,
                       editable: latest.current.editable,
                       template: latest.current.template,

@@ -178,7 +178,11 @@ export class PdfWorkspace {
           }
           const sharedHash = sharedStamp(hashes)
           const fontsHash = fingerprint(
-            JSON.stringify([...hashes].filter(([path]) => isFontFile(path)))
+            JSON.stringify(
+              [...hashes]
+                .filter(([path]) => isFontFile(path))
+                .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+            )
           )
           this.snapshot = {
             files,
@@ -210,6 +214,10 @@ export class PdfWorkspace {
 
   async previous(note: Note): Promise<PdfPreview | null> {
     const record = await this.options.storage.read(note.path)
+    // The notes map may have moved to another source while the read ran. A
+    // preview for a source the map no longer holds would show a stale page.
+    const latest = this.notes.get(note.uri)
+    if (latest && latest.source !== note.source) return null
     const sourceHash = this.fingerprintSource(note.source)
     // A record from another draft would show a stale page while the editor opens.
     if (!record || this.disposed || record.sourceHash !== sourceHash) return null
@@ -318,7 +326,15 @@ export class PdfWorkspace {
         .map((path) => [path, snapshot.hashes.get(path) ?? null])
     )
     const cacheKey = fingerprint(
-      JSON.stringify([note.path, sourceHash, snapshot.sharedHash, snapshot.fontsHash, dependencies])
+      JSON.stringify([
+        note.path,
+        sourceHash,
+        snapshot.sharedHash,
+        snapshot.fontsHash,
+        Object.entries(dependencies).sort(([left], [right]) =>
+          left < right ? -1 : left > right ? 1 : 0
+        ),
+      ])
     )
     return {
       sourceHash,
@@ -370,7 +386,7 @@ export class PdfWorkspace {
     sourceHash: string
   ): Promise<PdfPreview> {
     if (this.disposed) return Promise.reject(new Error('The workspace was closed.'))
-    const key = `${this.revision}:${note.uri}:${sourceHash}`
+    const key = `${this.revision}:${note.uri}:${note.path}:${sourceHash}`
     const existing = this.pending.get(key)
     if (existing) {
       if (priority) {

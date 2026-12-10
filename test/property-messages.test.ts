@@ -331,6 +331,20 @@ describe('diagnostics formatting', () => {
       run
     )
   })
+  test('a second location pattern in the message does not steal the first location', () => {
+    expect(
+      parseDiagnostics(['/vault/a.typ:1:2: error: bad thing at b.typ:3:4: error: worse'])
+    ).toEqual([
+      {
+        path: 'a.typ',
+        line: 1,
+        column: 2,
+        severity: 'error',
+        message: 'bad thing at b.typ:3:4: error: worse',
+      },
+    ])
+    expect(parseDiagnostics([`/vault/a.typ:${'9'.repeat(400)}:2: error: huge`])).toEqual([])
+  })
 
   test('unlocated lines pass through the formatter unchanged', () => {
     fc.assert(

@@ -13,7 +13,8 @@ export function loadSortSync(): NoteSort {
     const path = location()
     if (!path) return defaultSort
     const saved = JSON.parse(new File(path).textSync())
-    return noteSortValues.find((sort) => sort === saved?.sort) ?? defaultSort
+    if (saved?.version !== 1) return defaultSort
+    return noteSortValues.find((sort) => sort === saved.sort) ?? defaultSort
   } catch {
     return defaultSort
   }

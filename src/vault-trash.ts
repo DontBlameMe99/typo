@@ -302,6 +302,19 @@ async function trashRoot(vault: Vault): Promise<ListedEntry | undefined> {
   return roots.find((entry) => entry.info.isDirectory)
 }
 
+// SAF encodes the whole document path in the final URI segment, so a child
+// document does not start with its parent URI plus a slash.
+function inTrash(root: ListedEntry, uri: string): boolean {
+  if (uri.startsWith(`${root.uri}/`)) return true
+  try {
+    const id = decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1))
+    const rootId = decodeURIComponent(root.uri.slice(root.uri.lastIndexOf('/') + 1))
+    return id.startsWith(`${rootId}/`)
+  } catch {
+    return false
+  }
+}
+
 // Opening the sheet again shows the listing the last walk produced instead of
 // reading the same trash folders again. Every trash mutation drops it, and a
 // walk that overlapped one describes the trash as it was before, so it may not
@@ -394,6 +407,9 @@ export async function restoreNote(
   originalPath: string
 ): Promise<Note> {
   forgetTrashedListing()
+  const root = await trashRoot(vault)
+  if (!root || !inTrash(root, trashed.uri))
+    throw new Error('Cannot restore the note: the trashed note is not in this vault trash.')
   const segments = notePathSegments(originalPath)
   const filename = segments.at(-1) ?? ''
   const parent = await resolveNoteDirectory(
@@ -436,6 +452,9 @@ export async function restoreFolder(
   originalPath: string
 ): Promise<void> {
   forgetTrashedListing()
+  const root = await trashRoot(vault)
+  if (!root || !inTrash(root, trashed.uri))
+    throw new Error('Cannot restore the folder: the trashed folder is not in this vault trash.')
   const segments = noteDirectorySegments(originalPath, FOLDER_PATH_MESSAGE, false)
   const name = segments.at(-1) ?? ''
   const parent = await resolveNoteDirectory(

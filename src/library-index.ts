@@ -60,6 +60,11 @@ function hydrateIndexSources(header: IndexHeader, text: string, vault: Vault): V
         !note.uri.startsWith(prefix) ||
         typeof note.source !== 'string' ||
         typeof note.title !== 'string' ||
+        !(note.modifiedAt === null || Number.isSafeInteger(note.modifiedAt)) ||
+        (note.modifiedAt !== null && note.modifiedAt < 0) ||
+        (note.pdfUri !== undefined && typeof note.pdfUri !== 'string') ||
+        (note.pdfHash !== undefined && typeof note.pdfHash !== 'string') ||
+        (note.sharedHash !== undefined && typeof note.sharedHash !== 'string') ||
         !Number.isInteger(length) ||
         length < 0
       )

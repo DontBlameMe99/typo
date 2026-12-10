@@ -55,7 +55,14 @@ const space = /\s/u
 const blankLine = /\n[ \t]*\n/u
 
 export function highlightTypst(source: string): HighlightToken[] {
-  return new Scanner(source).run()
+  try {
+    return new Scanner(source).run()
+  } catch (cause) {
+    // Pathological nesting exhausts the recursive scanner. Rendering the
+    // text unstyled keeps the sheet usable instead of crashing the input.
+    if (cause instanceof RangeError) return source ? [{ text: source, style: null }] : []
+    throw cause
+  }
 }
 
 class Scanner {
@@ -201,7 +208,11 @@ class Scanner {
     if (this.source[to] === 'u' && this.source[to + 1] === '{') {
       const close = this.source.indexOf('}', to + 2)
       if (close !== -1 && close < end) to = close + 1
-    } else if (to < end) to++
+    } else if (to < end) {
+      to++
+      const code = this.source.charCodeAt(start + 1)
+      if (code >= 0xd800 && code <= 0xdbff && to < end) to++
+    }
     this.push(this.source.slice(start, to), 'operator')
     return to
   }

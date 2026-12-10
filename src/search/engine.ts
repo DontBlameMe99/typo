@@ -27,6 +27,7 @@ type ContentEntry = {
   // rescan the whole note on every keystroke just to prove absence again.
   // Cleared with the fold on edit.
   absent?: Set<number>
+  sourceStarts: Int32Array | undefined
 }
 
 type RankedResult = {
@@ -163,43 +164,46 @@ function lineAt(text: string, starts: Int32Array, line: number): LineInfo {
   return { line, left, right }
 }
 
-function trimmedLine(text: string, line: number): string {
-  let start = 0
-  for (let index = 0; index < line; index++) {
-    const newline = text.indexOf('\n', start)
-    if (newline < 0) return ''
-    start = newline + 1
-  }
-  const newline = text.indexOf('\n', start)
-  return text.slice(start, newline < 0 ? text.length : newline).trim()
+function sourceLine(entry: ContentEntry, line: number): { left: number; right: number } {
+  entry.sourceStarts ??= lineStarts(entry.text)
+  const starts = entry.sourceStarts
+  if (line >= starts.length) return { left: 0, right: 0 }
+  const end = line + 1 < starts.length ? starts[line + 1] - 1 : entry.text.length
+  let left = starts[line]
+  while (left < end && isSpace(entry.text.charCodeAt(left))) left++
+  let right = end
+  while (right > left && isSpace(entry.text.charCodeAt(right - 1))) right--
+  return { left, right }
 }
 
-function lineText(
-  entry: ContentEntry,
-  folded: string,
-  line: number,
-  left: number,
-  right: number
-): string {
-  return folded.length === entry.text.length
-    ? entry.text.slice(left, right)
-    : trimmedLine(entry.text, line)
+// Folding changes per-character lengths (a Hangul syllable becomes two jamo,
+// a combining mark vanishes), so a folded offset addresses the source only
+// after mapping it through the characters before it.
+function foldedOffset(source: string, offset: number): number {
+  let foldedAt = 0
+  let sourceAt = 0
+  for (const character of source) {
+    const folded = foldSearchText(character).length
+    if (folded && foldedAt + folded > offset) return sourceAt
+    foldedAt += folded
+    sourceAt += character.length
+  }
+  return source.length
 }
 
 type ContentHit = { text: string; line: number; offset: number; score: number }
 
 function contentHit(
   entry: ContentEntry,
-  folded: string,
   lower: string,
   info: LineInfo,
   offset: number,
   score: number
 ): ContentHit {
-  const text = lineText(entry, folded, info.line, info.left, info.right)
-  // Folded offsets only address the source when folding kept every length.
-  const at =
-    folded.length === entry.text.length ? offset : Math.max(0, text.toLowerCase().indexOf(lower))
+  const { left, right } = sourceLine(entry, info.line)
+  const text = entry.text.slice(left, right)
+  const aligned = foldSearchText(text).length === info.right - info.left
+  const at = aligned ? foldedOffset(text, offset) : Math.max(0, text.toLowerCase().indexOf(lower))
   return { text, line: info.line + 1, offset: at, score }
 }
 
@@ -255,7 +259,6 @@ function literalHit(
   if (best === -Infinity) return null
   return contentHit(
     entry,
-    text,
     lower,
     { line: bestLine, left: bestLeft, right: bestRight },
     bestAt,
@@ -298,7 +301,6 @@ function fuzzyHit(
   if (best === -Infinity) return null
   return contentHit(
     entry,
-    text,
     lower,
     { line: bestLine, left: bestLeft, right: bestRight },
     text.indexOf(pattern[0], bestLeft) - bestLeft,
@@ -311,7 +313,7 @@ function lineHit(entry: ContentEntry, folded: string, term: string): ContentHit 
   if (at < 0) return null
   const starts = lineOffsets(entry, folded)
   const info = lineAt(folded, starts, lineOf(starts, at, 0))
-  return contentHit(entry, folded, term, info, at - info.left, 0)
+  return contentHit(entry, term, info, at - info.left, 0)
 }
 
 const HIT_CACHE_LIMIT = 8
@@ -333,6 +335,9 @@ type NoteSearch = ((
 export function createNoteSearch(initial: readonly Note[]): NoteSearch {
   let notes = initial
   let names = nameIndex(notes)
+  // Snapshot by value, not by the previous array: an in-place title or path
+  // edit mutates the previous objects too, so comparing arrays misses it.
+  let indexedNames = notes.map((note) => [note.title, note.path] as const)
   let all: { note: Note }[] | null = null
   let entries: ContentEntry[] | null = null
   let content: Promise<ContentEntry[]> | undefined
@@ -341,7 +346,10 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
   // Search-as-you-type repeats the same query across keystrokes. One map per
   // query keeps reuse cheap without allocating state for every note on the first
   // search after launch.
-  const hitCache = new Map<string, Map<string, { text: string; hit: ContentHit | null }>>()
+  const hitCache = new Map<
+    string,
+    Map<string, { text: string; source: string; hit: ContentHit | null }>
+  >()
   const cachedHit = (
     key: string,
     entry: ContentEntry,
@@ -358,16 +366,16 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     }
     const path = entry.note.path
     const cached = byNote.get(path)
-    if (cached?.text === text) return cached.hit
+    if (cached?.text === text && cached.source === entry.text) return cached.hit
     const hit =
       kind === 'literal' ? literalHit(entry, text, term, lower) : fuzzyHit(entry, text, term, lower)
-    byNote.set(path, { text, hit })
+    byNote.set(path, { text, source: entry.text, hit })
     return hit
   }
 
   const entryFor = (note: Note): ContentEntry => {
     const text = note.source
-    return { note, text, folded: foldSearchText(text), starts: undefined }
+    return { note, text, folded: foldSearchText(text), starts: undefined, sourceStarts: undefined }
   }
 
   const foldedOf = (entry: ContentEntry): string => (entry.folded ??= foldSearchText(entry.text))
@@ -380,6 +388,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
       entry.folded = undefined
       entry.starts = undefined
       entry.absent = undefined
+      entry.sourceStarts = undefined
     }
     entry.note = note
     return entry
@@ -443,7 +452,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     const value = query.trim()
     if (!value) {
       all ??= notes.map((note) => ({ note }))
-      return all
+      return all.slice()
     }
     const folded = foldSearchText(value)
     // A query made only of combining marks folds to nothing, and an empty pattern
@@ -581,15 +590,17 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     if (!renamed) {
       for (let index = 0; index < next.length; index++) {
         const note = next[index]
-        const previous = notes[index]
-        if (note !== previous && (note.path !== previous.path || note.title !== previous.title)) {
+        if (note.path !== indexedNames[index][1] || note.title !== indexedNames[index][0]) {
           renamed = true
           break
         }
       }
     }
     notes = next
-    if (renamed) names = nameIndex(next)
+    if (renamed) {
+      names = nameIndex(next)
+      indexedNames = next.map((note) => [note.title, note.path] as const)
+    }
     all = null
     version++
     request++

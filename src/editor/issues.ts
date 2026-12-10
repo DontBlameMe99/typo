@@ -34,7 +34,16 @@ const setFlash = StateEffect.define<{ from: number; to: number } | null>()
 function position(doc: Text, issue: EditorIssue): number | null {
   if (!issue.line) return null
   const line = doc.line(Math.max(1, Math.min(issue.line, doc.lines)))
-  return line.from + Math.max(0, Math.min((issue.column ?? 1) - 1, line.length))
+  // Compiler columns count code points, so walk the line by code point and
+  // report the UTF-16 offset CodeMirror uses.
+  const wanted = Math.max(0, (issue.column ?? 1) - 1)
+  let units = 0
+  let points = 0
+  while (points < wanted && units < line.text.length) {
+    units += (line.text.codePointAt(units) ?? 0) > 0xffff ? 2 : 1
+    points++
+  }
+  return line.from + units
 }
 
 // Underline the token the compiler pointed at, not the whole line.

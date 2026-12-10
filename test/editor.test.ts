@@ -81,6 +81,27 @@ test('incremental edits match a fresh parse across Unicode and multiple lines', 
   }
 })
 
+test('a viewport before the first node after an edit does not crash', () => {
+  const syntax = new TypstSyntax(language)
+  try {
+    syntax.highlights('   #let x = 1\n')
+    const edited = '#let x = 2\n'
+    const fresh = new TypstSyntax(language)
+    try {
+      expect(syntax.highlights(edited, { from: 0, to: 1 })).toEqual(
+        fresh.highlights(edited, { from: 0, to: 1 })
+      )
+      expect(syntax.highlights(edited, { from: 10, to: 11 })).toEqual(
+        fresh.highlights(edited, { from: 10, to: 11 })
+      )
+    } finally {
+      fresh.destroy()
+    }
+  } finally {
+    syntax.destroy()
+  }
+})
+
 function clippedHighlights(source: string, range: { from: number; to: number }) {
   const syntax = new TypstSyntax(language)
   try {

@@ -195,6 +195,32 @@ describe('PDF render queue', () => {
     await tick()
     expect(seen).toEqual([1])
   })
+  test('a throwing error handler does not strand the queued render', async () => {
+    const started = deferred<void>()
+    const release = deferred<void>()
+    const seen: number[] = []
+    const queue = new RenderQueue<number>(
+      async (value) => {
+        seen.push(value)
+        if (value === 1) {
+          started.resolve()
+          await release.promise
+          throw new Error('render boom')
+        }
+      },
+      () => {
+        throw new Error('handler boom')
+      }
+    )
+    queue.request(1)
+    await started.promise
+    queue.request(2, false)
+    release.resolve()
+    await tick()
+    await tick()
+    expect(seen).toEqual([1, 2])
+    expect(queue.busy).toBe(false)
+  })
 })
 
 test('offline PDF shell loads only the local bundle under a restricted CSP', () => {

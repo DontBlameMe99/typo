@@ -1,24 +1,79 @@
 type FindSelection = { start: number; end: number }
 
-export function findMatches(source: string, query: string): number[] {
+// Lowercasing can change length (İ folds to two code units), so an index into
+// the lowered text is not an index into the source. Map match bounds back
+// through the code point boundaries of the source.
+export function loweredText(source: string): {
+  text: string
+  map(at: number, end: number): FindSelection
+} {
+  const text = source.toLocaleLowerCase()
+  const sourceBounds = [0]
+  const loweredBounds = [0]
+  let sourceOffset = 0
+  let loweredOffset = 0
+  for (const character of source) {
+    sourceOffset += character.length
+    loweredOffset += character.toLocaleLowerCase().length
+    sourceBounds.push(sourceOffset)
+    loweredBounds.push(loweredOffset)
+  }
+  if (loweredOffset !== text.length) {
+    // No caller hits this with the default locale, but an offset into the
+    // lowered text is the best answer available if folding ever disagrees.
+    return { text, map: (at, end) => ({ start: at, end }) }
+  }
+  return {
+    text,
+    map(at, end) {
+      // Largest boundary at or before `at`, by binary search: find runs this
+      // once per match, so a linear scan makes it quadratic in match count.
+      let low = 0
+      let high = loweredBounds.length - 1
+      while (low < high) {
+        const mid = (low + high + 1) >> 1
+        if (loweredBounds[mid] <= at) low = mid
+        else high = mid - 1
+      }
+      const startBoundary = low
+      if (end <= at) return { start: sourceBounds[startBoundary], end: sourceBounds[startBoundary] }
+      let endLow = startBoundary + 1
+      let endHigh = loweredBounds.length - 1
+      while (endLow < endHigh) {
+        const mid = (endLow + endHigh) >> 1
+        if (loweredBounds[mid] < end) endLow = mid + 1
+        else endHigh = mid
+      }
+      return { start: sourceBounds[startBoundary], end: sourceBounds[endLow] }
+    },
+  }
+}
+
+export function findSelections(source: string, query: string): FindSelection[] {
   if (!query) return []
-  const haystack = source.toLocaleLowerCase()
+  const haystack = loweredText(source)
   const needle = query.toLocaleLowerCase()
-  const found: number[] = []
+  const found: FindSelection[] = []
   let offset = 0
-  while (offset <= haystack.length) {
-    const at = haystack.indexOf(needle, offset)
+  while (offset <= haystack.text.length) {
+    const at = haystack.text.indexOf(needle, offset)
     if (at < 0) break
-    found.push(at)
+    found.push(haystack.map(at, at + needle.length))
     offset = at + Math.max(1, needle.length)
   }
   return found
 }
 
+export function findMatches(source: string, query: string): number[] {
+  return findSelections(source, query).map((selection) => selection.start)
+}
+
 export function findFirst(source: string, query: string): FindSelection | undefined {
   if (!query) return undefined
-  const start = source.toLocaleLowerCase().indexOf(query.toLocaleLowerCase())
-  return start >= 0 ? { start, end: start + query.length } : undefined
+  const haystack = loweredText(source)
+  const needle = query.toLocaleLowerCase()
+  const at = haystack.text.indexOf(needle)
+  return at >= 0 ? haystack.map(at, at + needle.length) : undefined
 }
 
 export function initialFindSelection(
@@ -28,23 +83,18 @@ export function initialFindSelection(
 ): { selection: FindSelection; matchIndex?: number } | undefined {
   if (initialLine) {
     const lines = source.split('\n')
-    const line = lines[initialLine - 1] || ''
-    const offset =
-      lines.slice(0, Math.max(0, initialLine - 1)).join('\n').length + (initialLine > 1 ? 1 : 0)
-    const match = initialQuery
-      ? line.toLocaleLowerCase().indexOf(initialQuery.toLocaleLowerCase())
-      : -1
-    const start = offset + Math.max(0, match)
-    const selection = {
-      start,
-      end: match >= 0 ? start + initialQuery.length : offset + line.length,
-    }
-    const matchIndex =
-      match >= 0
-        ? source.slice(0, start).toLocaleLowerCase().split(initialQuery.toLocaleLowerCase())
-            .length - 1
-        : undefined
-    return { selection, matchIndex }
+    const lineIndex = Math.min(Math.max(initialLine - 1, 0), lines.length - 1)
+    const line = lines[lineIndex]
+    const offset = lines.slice(0, lineIndex).join('\n').length + (lineIndex > 0 ? 1 : 0)
+    const lineLowered = initialQuery ? loweredText(line) : null
+    const needle = initialQuery.toLocaleLowerCase()
+    const at = lineLowered ? lineLowered.text.indexOf(needle) : -1
+    const match = lineLowered && at >= 0 ? lineLowered.map(at, at + needle.length) : null
+    const selection = match
+      ? { start: offset + match.start, end: offset + match.end }
+      : { start: offset, end: offset + line.length }
+    const matchIndex = match ? findMatches(source, initialQuery).indexOf(selection.start) : -1
+    return { selection, matchIndex: matchIndex >= 0 ? matchIndex : undefined }
   }
   if (initialQuery) {
     const selection = findFirst(source, initialQuery)

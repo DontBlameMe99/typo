@@ -2,7 +2,7 @@ import type { ReactNode } from 'react'
 import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import { useColorScheme } from 'react-native'
 import type { ThemeSettings } from './theme-data'
-import { parseThemeSettings, resolveTheme } from './theme-data'
+import { mergeThemeSettings, resolveTheme } from './theme-data'
 import { readTheme, saveError, writeTheme } from './theme-storage'
 
 export * from './theme-data'
@@ -25,7 +25,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
   const [persistenceError, setPersistenceError] = useState<string | null>(initialTheme.error)
 
   const updateSettings = useCallback((patch: Partial<ThemeSettings>) => {
-    setSettings((previous) => parseThemeSettings({ ...previous, ...patch }))
+    setSettings((previous) => mergeThemeSettings(previous, patch))
   }, [])
 
   useEffect(() => {

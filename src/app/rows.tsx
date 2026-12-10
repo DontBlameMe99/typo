@@ -20,6 +20,7 @@ import { Icon } from '../icons'
 import { SWIPE_CARD_REVEAL, SWIPE_CHIP_REVEAL } from '../library-rows'
 import { onColor, useTheme } from '../theme'
 import type { Note, SearchResult } from '../types'
+import { loweredText } from './find'
 import {
   type FolderEntry,
   folderPathLabel,
@@ -63,7 +64,7 @@ function HighlightedText({
       </Text>
     )
   }
-  const haystack = text.toLocaleLowerCase()
+  const haystack = loweredText(text)
   const terms = needle.split(/\s+/u).filter(Boolean)
   let parts: { text: string; hit: boolean }[] = []
   if (terms.length > 1) {
@@ -80,18 +81,22 @@ function HighlightedText({
     if (offset < text.length) parts.push({ text: text.slice(offset), hit: false })
   } else {
     let offset = 0
+    let search = 0
     for (;;) {
-      const at = haystack.indexOf(needle, offset)
+      const at = haystack.text.indexOf(needle, search)
       if (at < 0) break
-      if (at > offset) parts.push({ text: text.slice(offset, at), hit: false })
-      parts.push({ text: text.slice(at, at + needle.length), hit: true })
-      offset = at + needle.length
+      const range = haystack.map(at, at + needle.length)
+      if (range.start > offset) parts.push({ text: text.slice(offset, range.start), hit: false })
+      parts.push({ text: text.slice(range.start, range.end), hit: true })
+      offset = range.end
+      search = at + Math.max(1, needle.length)
     }
     if (offset < text.length) parts.push({ text: text.slice(offset), hit: false })
     if (fuzzy && !parts.some((part) => part.hit)) {
       // Fuzzy matches still need a visible anchor. Highlight the shared prefix,
       // so a search like "tesg" lights up "Tes" in "Test".
-      const prefix = commonPrefixLength(haystack, needle)
+      const shared = commonPrefixLength(haystack.text, needle)
+      const prefix = shared > 0 ? haystack.map(0, shared).end : 0
       if (prefix > 0) {
         parts = [
           { text: text.slice(0, prefix), hit: true },

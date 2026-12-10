@@ -352,7 +352,9 @@ describe('hasCurrentPdf', () => {
         fc.option(fc.string({ minLength: 1 }), { nil: undefined }),
         (source, shared) => {
           const hash = sha256(source)
-          expect(pdfFingerprint(hash, shared)).toBe(shared ? sha256(`${shared}${hash}\n`) : hash)
+          expect(pdfFingerprint(hash, shared)).toBe(
+            shared ? sha256(`${shared.length}:${shared}${hash}`) : hash
+          )
           expect(pdfFingerprint(hash, '')).toBe(hash)
           const note: Note = {
             uri: 'content://v/a.typ',
@@ -404,6 +406,16 @@ describe('notePreview and noteTime', () => {
       run
     )
   })
+  test('preview does not split a surrogate pair at the cut', () => {
+    const entry: Note = {
+      uri: 'content://v/a.typ',
+      path: 'a.typ',
+      title: 'A',
+      source: '#title[Emoji]\n😀😀😀 words after this',
+      modifiedAt: null,
+    }
+    expect(notePreview(entry, 1)).toBe('…')
+  })
 
   test('noteTime buckets by elapsed time with calendar yesterday', () => {
     fc.assert(
@@ -415,6 +427,8 @@ describe('notePreview and noteTime', () => {
           expect(noteTime(null, now)).toBe('')
           expect(noteTime(now + 60_000, now)).toBe('Just now')
           expect(noteTime(now - 59_999, now)).toBe('Just now')
+          expect(noteTime(Number.NaN, now)).toBe('')
+          expect(noteTime(Number.POSITIVE_INFINITY, now)).toBe('')
           expect(noteTime(now - 60_000, now)).toBe('1m ago')
           if (age < 3_600_000) expect(noteTime(now - age, now)).toMatch(/^(Just now|\d+m ago)$/)
         }

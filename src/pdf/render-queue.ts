@@ -41,7 +41,13 @@ export class RenderQueue<T> {
         try {
           await this.render(value, controller.signal)
         } catch (cause) {
-          if (!controller.signal.aborted) this.onError(cause)
+          if (!controller.signal.aborted) {
+            try {
+              this.onError(cause)
+            } catch {
+              // A failing error handler must not strand the queued render.
+            }
+          }
         }
       }
     } finally {

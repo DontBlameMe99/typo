@@ -181,7 +181,8 @@ export async function loadCompileFiles(
         return known.file
       }
       reused = false
-      const read = () => readVaultBase64(file.uri, MAX_COMPILE_FILE) ?? new File(file.uri).base64()
+      const read = async () =>
+        (await readVaultBase64(file.uri, MAX_COMPILE_FILE)) ?? new File(file.uri).base64()
       const limited = (error: unknown) =>
         error !== null &&
         typeof error === 'object' &&

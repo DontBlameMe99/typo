@@ -10,6 +10,11 @@ const listItem = /^([ \t]*)(?:([-+])|(\d+)\.)[ \t]+/u
 // A typed character that changes the line around the caret. Offsets are
 // absolute positions in the line.
 export function autoEdit(line: string, at: number, text: string): LineEdit | null {
+  if (!Number.isSafeInteger(at) || at < 0 || at > line.length) return null
+  // The caret must not sit inside a surrogate pair.
+  const before = line.charCodeAt(at - 1)
+  const after = line.charCodeAt(at)
+  if (before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff) return null
   if (text === '\n') return listBreak(line, at)
   if (text !== '`' && text !== '"') return null
   // A second backtick turns the pair into a fence around the caret.
@@ -32,7 +37,7 @@ function listBreak(line: string, at: number): LineEdit | null {
   // An empty item ends the list instead of starting another one.
   if (line.length === match[0].length)
     return { from: indent.length, to: line.length, insert: '', cursor: indent.length }
-  const marker = bullet ?? `${Number(number) + 1}.`
+  const marker = bullet ?? `${BigInt(number) + 1n}.`
   const insert = `\n${indent}${marker} `
   return { from: at, to: at, insert, cursor: at + insert.length }
 }

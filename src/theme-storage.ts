@@ -19,10 +19,10 @@ export function readTheme(): ThemeSnapshot {
   try {
     if (!path) throw new Error('Appearance storage is unavailable.')
     const file = new File(path)
-    if (!file.exists) return { settings: defaultThemeSettings, error: null }
+    if (!file.exists) return { settings: { ...defaultThemeSettings }, error: null }
     return { settings: parseThemeSettings(JSON.parse(file.textSync())), error: null }
   } catch {
-    return { settings: defaultThemeSettings, error: restoreError }
+    return { settings: { ...defaultThemeSettings }, error: restoreError }
   }
 }
 
@@ -34,9 +34,10 @@ async function persist(settings: ThemeSettings): Promise<void> {
 let pendingWrite: Promise<void> = Promise.resolve()
 
 export function writeTheme(settings: ThemeSettings): Promise<void> {
+  const snapshot = { ...settings }
   pendingWrite = pendingWrite.then(
-    () => persist(settings),
-    () => persist(settings)
+    () => persist(snapshot),
+    () => persist(snapshot)
   )
   return pendingWrite
 }

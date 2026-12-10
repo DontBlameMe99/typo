@@ -6,12 +6,12 @@ export type Diagnostic = {
   message: string
 }
 
-const LOCATED = /^(.+):(\d+):(\d+): (error|warning|hint): (.*)$/u
+const LOCATED = /^(.+?):(\d+):(\d+): (error|warning|hint): (.*)$/u
 
 export function formatDiagnostic(diagnostic: string): string {
   return diagnostic
     .replace(/^\/vault\//gmu, '')
-    .replace(/^(.+):(\d+):(\d+): (error|warning|hint): /gmu, '$1, line $2, column $3\n$4: ')
+    .replace(/^(.+?):(\d+):(\d+): (error|warning|hint): /gmu, '$1, line $2, column $3\n$4: ')
     .replace(/, hints: /gu, '\nHint: ')
 }
 
@@ -24,6 +24,15 @@ export function parseDiagnostics(diagnostics: string[]): Diagnostic[] {
       const located = LOCATED.exec(line)
       if (!located) continue
       const [, path, row, column, severity, message] = located
+      const lineNumber = Number(row)
+      const columnNumber = Number(column)
+      if (
+        !Number.isSafeInteger(lineNumber) ||
+        !Number.isSafeInteger(columnNumber) ||
+        lineNumber < 1 ||
+        columnNumber < 1
+      )
+        continue
       issues.push({
         path: path.startsWith('/vault/') ? path.slice('/vault/'.length) : path,
         line: Number(row),

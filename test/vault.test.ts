@@ -1,7 +1,7 @@
 import { beforeEach, expect, mock, setSystemTime, test } from 'bun:test'
 import fc from 'fast-check'
 import { DEFAULT_TEMPLATE } from '../src/core'
-import { sha256 } from '../src/hash'
+import { pdfFingerprint, sha256 } from '../src/hash'
 import type { Note } from '../src/types'
 import { hasCurrentPdf } from '../src/types'
 import type { ScanStamps } from '../src/vault'
@@ -786,7 +786,7 @@ test('an interrupted cache write keeps the previous library readable', async () 
   const uri = addFile('note.typ')
   const note = noteFor(uri)
   await storeVaultIndex(vault, { notes: [note], folders: [''] })
-  writeFailure = (path) => path.endsWith('.writing')
+  writeFailure = (path) => path.includes('.writing')
   writeFailureError = new Error('Disk full')
   await expect(storeVaultIndex(vault, { notes: [], folders: [''] })).rejects.toThrow('Disk full')
   expect(loadVaultIndexSync(vault)).toEqual({ notes: [note], folders: [''] })
@@ -2029,7 +2029,7 @@ test('hash sidecars combine the note hash with the shared stamp', async () => {
   const shared = sha256('style and bibliography')
   await createPdfWriter(vault).hash(note, shared)
   expect(files.get(uriFor('out/hashes/note.sha256'))?.source).toBe(
-    `${sha256(`${shared}${sha256(source)}\n`)}\n${shared}\n`
+    `${pdfFingerprint(sha256(source), shared)}\n${shared}\n`
   )
 })
 
@@ -2042,7 +2042,7 @@ test('scan reads the shared stamp from a hash sidecar', async () => {
   const shared = sha256('style and bibliography')
   addFile(
     'out/hashes/note.sha256',
-    `${sha256(`${shared}${sha256(source)}\n`)}\n${shared}\n`,
+    `${pdfFingerprint(sha256(source), shared)}\n${shared}\n`,
     hashes
   )
   const notes = await scanVault(vault)

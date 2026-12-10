@@ -37,7 +37,7 @@ function templateProblems(source: string): TemplateProblem[] {
       from,
       to: from + match[0].length,
       line: source.slice(0, from).split('\n').length,
-      column: from - lineStart + 3 + leading,
+      column: [...source.slice(lineStart, from)].length + 3 + leading,
     })
   }
   return problems

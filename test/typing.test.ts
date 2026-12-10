@@ -23,6 +23,15 @@ describe('Typst typing', () => {
       expect(next(line)).toBe(result)
   })
 
+  test('increments an ordered marker beyond float precision', () => {
+    expect(next('999999999999999999999. item')).toBe(
+      '999999999999999999999. item\n1000000000000000000000. '
+    )
+    expect(autoEdit('\u{1D538}x', 1, '`')).toBeNull()
+    expect(autoEdit('abc', 99, '`')).toBeNull()
+    expect(autoEdit('abc', -1, '`')).toBeNull()
+    expect(autoEdit('abc', 1.5, '`')).toBeNull()
+  })
   test('ends the list on an empty item', () => {
     expect(autoEdit('  - ', 4, '\n')).toEqual({ from: 2, to: 4, insert: '', cursor: 2 })
   })

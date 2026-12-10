@@ -38,17 +38,17 @@ export function searchMessage(json: string): SearchMessage | null {
     case 'boot':
       return { type: 'boot' }
     case 'error': {
-      if (record.id != null && typeof record.id !== 'number') return null
-      const id = typeof record.id === 'number' ? record.id : undefined
+      if (record.id != null && !Number.isSafeInteger(record.id)) return null
+      const id = Number.isSafeInteger(record.id) ? (record.id as number) : undefined
       const message = typeof record.message === 'string' ? record.message : undefined
       return { type: 'error', id, message }
     }
     case 'results': {
-      if (typeof record.id !== 'number') return null
+      if (!Number.isSafeInteger(record.id)) return null
       const results = readHits(record.results)
       // The host reports a malformed reply instead of waiting for the deadline.
       if (!results) throw new Error('Invalid search results.')
-      return { type: 'results', id: record.id, results }
+      return { type: 'results', id: record.id as number, results }
     }
     default:
       return null

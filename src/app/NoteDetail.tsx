@@ -35,7 +35,7 @@ import type { Note } from '../types'
 import { useAutoPdf } from '../useAutoPdf'
 import { prepareSource, saveNote } from '../vault'
 import { preparePdf } from '../vault-pdf'
-import { findFirst, findMatches, initialFindSelection } from './find'
+import { findFirst, findSelections, initialFindSelection } from './find'
 import { Fade, IconFade, PillTabs, SLIDE_TIMING, Ticker, timing } from './motion'
 import { errorText, keyboardBehavior, useAlive } from './shared'
 import { useStyles } from './styles'
@@ -158,7 +158,7 @@ export function NoteDetail({
   // source and never blocks a keystroke while the find bar is open. The count
   // settles one frame later, which the ticker already tolerates.
   const deferredSource = useDeferredValue(source)
-  const matches = useMemo(() => findMatches(deferredSource, find), [deferredSource, find])
+  const matches = useMemo(() => findSelections(deferredSource, find), [deferredSource, find])
   const matchCount = matches.length
   const matchCurrent = matchCount ? Math.min(matchIndex + 1, matchCount) : 0
   useEffect(() => {
@@ -182,6 +182,7 @@ export function NoteDetail({
     setMatchIndex(0)
     setSelection(undefined)
     setSharing(false)
+    setOpeningPdf(false)
     setError(null)
     setPdfError(null)
     editor.current?.blur()
@@ -193,6 +194,7 @@ export function NoteDetail({
     closing.current = true
     shareEpoch.current++
     setSharing(false)
+    setOpeningPdf(false)
     editor.current?.blur()
     Keyboard.dismiss()
     const failure = await flushSave()
@@ -256,6 +258,7 @@ export function NoteDetail({
     const epoch = ++shareEpoch.current
     const current = () => alive.current && shareEpoch.current === epoch
     setSharing(true)
+    setOpeningPdf(false)
     setError(null)
     try {
       if (!(await Sharing.isAvailableAsync()))
@@ -334,13 +337,13 @@ export function NoteDetail({
   function moveMatch(direction: number) {
     // Deferred matches still describe the previous source, so navigation
     // recomputes against the current text instead of applying stale offsets.
-    const currentMatches = deferredSource === source ? matches : findMatches(source, find)
+    const currentMatches = deferredSource === source ? matches : findSelections(source, find)
     if (!currentMatches.length) return
     const next =
       (Math.min(matchIndex, currentMatches.length - 1) + direction + currentMatches.length) %
       currentMatches.length
     setMatchIndex(next)
-    setSelection({ start: currentMatches[next], end: currentMatches[next] + find.length })
+    setSelection(currentMatches[next])
   }
 
   // Back leaves Find before editing before the note, so the current step always closes first
@@ -409,6 +412,7 @@ export function NoteDetail({
       onDismissStart={() => {
         shareEpoch.current++
         setSharing(false)
+        setOpeningPdf(false)
         void flushSave()
       }}
       visible={active}

@@ -9,7 +9,7 @@ export function sharedStamp(hashes: Map<string, string>): string {
         path === 'bibliography.yml' || (path.startsWith('style/') && path.endsWith('.typ'))
     )
     .sort(([left], [right]) => left.localeCompare(right))
-    .map(([path, hash]) => `${hash}  ${path}\n`)
-    .join('')
+    .map(([path, hash]) => JSON.stringify([path, hash]))
+    .join('\n')
   return sha256(shared)
 }

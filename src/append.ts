@@ -85,7 +85,7 @@ function insertEntry(lines: string[], start: number, end: number, entry: string)
   const [first, ...rest] = entry.split(/\r?\n/u)
   const added = [
     `${indent}${marker} ${first}`,
-    ...rest.map((line) => (line ? `${indent}  ${line}` : '')),
+    ...rest.map((line) => (line ? `${indent}  ${line.replace(/^([ \t]*)(=+)/u, '$1\\$2')}` : '')),
   ]
 
   if (placeholder) lines.splice(start + lastContent, 1, ...added)
