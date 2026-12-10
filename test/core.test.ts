@@ -1,4 +1,4 @@
-import { describe, expect, test } from 'bun:test'
+import { describe, expect, spyOn, test } from 'bun:test'
 import {
   buildNoteSource,
   extractTitle,
@@ -168,6 +168,28 @@ describe('search', () => {
     expect(await obsolete).toEqual([])
     expect((await latest)[0].line).toBe(10001)
     expect(await search('lego', 'content', () => true)).toEqual([])
+  })
+  test('multi-term searches let timers run while scanning nonmatches', async () => {
+    const items = Array.from({ length: 500 }, (_, index) =>
+      note(`n${index}.typ`, 'Understanding algebra and calculus.\n'.repeat(2))
+    )
+    const search = createNoteSearch(items)
+    await search.warm()
+    // The budget reads performance.now, so advance it directly instead of
+    // relying on the scan taking long enough on a fast or warm machine.
+    let tick = 0
+    const now = spyOn(performance, 'now').mockImplementation(() => (tick += 10))
+    let timerRan = false
+    const timer = setTimeout(() => {
+      timerRan = true
+    }, 0)
+    try {
+      await search('probability zzzmissing', 'content')
+      expect(timerRan).toBe(true)
+    } finally {
+      clearTimeout(timer)
+      now.mockRestore()
+    }
   })
   test('reads the source line for notes whose folded text changes length', async () => {
     const items = [note('accent.typ', '#title[Accent]\nfirst\ne\u0301cole here\ne\u0301cole again')]

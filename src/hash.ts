@@ -20,6 +20,13 @@ let lastOutput = ''
 // SHA-256 over the UTF-8 bytes, matching `sha256sum` for Typst source files.
 export function sha256(value: string): string {
   if (value === lastInput) return lastOutput
+  const hex = computeSha256(value)
+  lastInput = value
+  lastOutput = hex
+  return hex
+}
+
+function computeSha256(value: string): string {
   const input = encoder.encode(value)
   const size = ((input.length + 9 + 63) >> 6) << 6
   const bytes = new Uint8Array(size)
@@ -81,18 +88,13 @@ export function sha256(value: string): string {
   }
   let hex = ''
   for (const word of state) hex += word.toString(16).padStart(8, '0')
-  // Short inputs are the folded fingerprint strings hashed right after a
-  // source hash on the persist path. Storing those would evict the source
-  // hash the follow-up call is about to ask for again.
-  if (value.length > 128) {
-    lastInput = value
-    lastOutput = hex
-  }
   return hex
 }
 
 // The value a PDF sidecar hash is compared against: a shared-style hash folds
 // into the note source hash, so the writer and the check must agree exactly.
 export function pdfFingerprint(sourceHash: string, sharedHash?: string): string {
-  return sharedHash ? sha256(`${sharedHash}${sourceHash}\n`) : sourceHash
+  // Bypass the memo. The persist path hashes the source, then this fingerprint
+  // string, then the source again, so storing the fingerprint would evict it.
+  return sharedHash ? computeSha256(`${sharedHash}${sourceHash}\n`) : sourceHash
 }
