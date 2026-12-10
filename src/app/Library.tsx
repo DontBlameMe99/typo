@@ -188,8 +188,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const noticeSession = useRef(0)
   const skippedReport = useRef('')
   const [creating, setCreating] = useState(false)
-  const [failedCreate, setFailedCreate] = useState<(NoteDraft & { message: string }) | null>(null)
-  const templateFailure = useRef<string | null>(null)
+  const [failedCreate, setFailedCreate] = useState<
+    (NoteDraft & { message: string; id: number }) | null
+  >(null)
+  const failedCreateId = useRef(0)
   const templateSave = useRef<{
     previous: string
     revert: (source: string) => void
@@ -295,6 +297,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     setQuery('')
     setError(null)
     setTrashError(null)
+    setActionError(null)
+    templateSave.current = null
     await forgetVaultSelection().catch(() => {})
   }, [])
 
@@ -581,6 +585,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     setError(null)
     setSaveError(null)
     setTrashError(null)
+    setActionError(null)
+    templateSave.current = null
     try {
       const next = await pickVault()
       if (!mounted.current) return
@@ -619,6 +625,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       setMoving(null)
       setNotice(null)
       setTrashError(null)
+      setActionError(null)
+      templateSave.current = null
       setPrepared(null)
       pendingNote.current = null
       openingScreen.current = null
@@ -1287,7 +1295,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     if (movePending.current === pending) movePending.current = null
   }, [])
   const moveFailed = useCallback(
-    (cause: unknown, _folders: string[], token: unknown) => {
+    (cause: unknown, folders: string[], token: unknown) => {
       const pending = token as PendingMove | null
       if (!mounted.current) return
       if (pending) {
@@ -1303,8 +1311,13 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       setNotice(null)
       setActionError(errorText(cause))
       // A newer move owns the optimistic state now. Rescanning would read
-      // the disk truth over it, so leave the resync to the next scan.
-      if (pending && movePending.current !== null) return
+      // the disk truth over it, so leave the resync to the next scan. Its
+      // predicted folders still leave the list now.
+      if (pending && movePending.current !== null) {
+        if (folders.length > 0)
+          setFolders((previous) => previous.filter((path) => !folders.includes(path)))
+        return
+      }
       const target = vaultRef.current
       if (target) void index(target, { quiet: true })
     },
@@ -1784,6 +1797,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       )}
       {creating && vault && (
         <NewNote
+          key={failedCreate ? `failed:${failedCreate.id}` : 'new'}
           vault={vault}
           folders={folders}
           directory={folder}
@@ -1816,9 +1830,11 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
             openingScreen.current = 'note'
             setSelected({ ...prepareNote({ note }), created: true })
           }}
-          onCreateFailed={(draft, message) => {
-            if (!mounted.current) return
-            setFailedCreate({ ...draft, message })
+          onCreateFailed={(draft, message, vaultUri) => {
+            if (!mounted.current || vaultRef.current?.uri !== vaultUri) return
+            // The key remounts the form with the draft, whether the sheet
+            // already left or is still closing on screen.
+            setFailedCreate({ ...draft, message, id: ++failedCreateId.current })
             setCreating(true)
           }}
           onDismissed={() => setCreating(false)}
@@ -1837,17 +1853,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
               vault: vault.uri,
             }
             setTemplateEditor(null)
-            // A failure can beat the exit animation here. It was stashed by
-            // onSaveFailed, so undo the optimistic save it just landed on.
-            if (templateFailure.current !== null) {
-              const message = templateFailure.current
-              templateFailure.current = null
-              templateSave.current = null
-              pending.onSaved(pending.source)
-              setActionError(message)
-              void index(vault, { quiet: true })
-              return
-            }
             pending.onSaved(source)
             templateVersion.current += 1
             setTemplateCache({ vault: vault.uri, source })
@@ -1859,10 +1864,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           }}
           onSaveFailed={(message) => {
             const failed = templateSave.current
-            if (!failed) {
-              templateFailure.current = message
-              return
-            }
             templateSave.current = null
             if (!failed || !mounted.current || vaultRef.current?.uri !== failed.vault) return
             failed.revert(failed.previous)

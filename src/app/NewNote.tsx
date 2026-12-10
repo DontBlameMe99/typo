@@ -56,7 +56,7 @@ export function NewNote({
   initialDestination?: string
   onClose: () => void
   onCreated: (note: Note, vaultUri: string) => void
-  onCreateFailed: (draft: NoteDraft, message: string) => void
+  onCreateFailed: (draft: NoteDraft, message: string, vaultUri: string) => void
   onDismissed: () => void
   onFolderCreated: (folder: NoteFolder) => void
   onFoldersRemoved?: (paths: string[]) => void
@@ -74,7 +74,6 @@ export function NewNote({
   const [template, setTemplate] = useState<string | null>(initialTemplate ?? null)
   const [templateLoading, setTemplateLoading] = useState(initialTemplate === undefined)
   const submitted = useRef(false)
-  const createFailed = useRef(false)
   const templateRead = useRef<Promise<string> | null>(null)
   const destinationBeforePick = useRef(directory)
   const [error, setError] = useState<string | null>(initialError)
@@ -101,9 +100,6 @@ export function NewNote({
         if (alive.current) setTemplateLoading(false)
       })
   }, [alive, vault, initialTemplate])
-  useEffect(() => {
-    if (initialError) setError(initialError)
-  }, [initialError])
   const canCreate = !!title.trim()
   const close = () => {
     if (submitted.current) return
@@ -124,7 +120,7 @@ export function NewNote({
     // opens the moment it exists. A failure reopens this form with the
     // draft intact and the error showing.
     dismiss.current(() => {
-      if (alive.current && !createFailed.current) onDismissed()
+      if (alive.current) onDismissed()
     })
     void (async () => {
       const source = draft.template ?? templateRead.current ?? readTemplate(vault)
@@ -135,9 +131,8 @@ export function NewNote({
       (cause: unknown) => {
         // A rejected template read must not poison the retry.
         templateRead.current = null
-        createFailed.current = true
         submitted.current = false
-        onCreateFailed(draft, errorText(cause))
+        onCreateFailed(draft, errorText(cause), vault.uri)
       }
     )
   }

@@ -71,6 +71,8 @@ export function TemplateEditor({
   const [cardHeight, setCardHeight] = useState(0)
   const editor = useRef<SourceEditorHandle>(null)
   const dismiss = useRef<Dismiss>(() => {})
+  const saveApplied = useRef(false)
+  const saveFailure = useRef<string | null>(null)
   const dirty = current !== saved
   const problems = useMemo(() => templateProblems(current), [current])
   const issues = useMemo(
@@ -111,12 +113,23 @@ export function TemplateEditor({
     if (saving || problems.length > 0) return
     setSaving(true)
     setError(null)
-    // Leave now. The save finishes behind the library, which has already
-    // applied the new template and undoes it loudly if the save fails.
-    dismiss.current(() => onSaved(value))
-    void saveTemplate(vault, value, saved).catch((cause) => {
-      onSaveFailed?.(errorText(cause))
+    // Leave now. The save finishes behind the library, which applies the
+    // new template when this exit lands and undoes it loudly if the save
+    // failed. A failure that beats the exit waits for that moment, so the
+    // library always reverts the save it just applied.
+    dismiss.current(() => {
+      saveApplied.current = true
+      onSaved(value)
+      if (saveFailure.current !== null) onSaveFailed?.(saveFailure.current)
     })
+    void saveTemplate(vault, value, saved).then(
+      () => {},
+      (cause: unknown) => {
+        const message = errorText(cause)
+        if (saveApplied.current) onSaveFailed?.(message)
+        else saveFailure.current = message
+      }
+    )
   }
   function applyPlaceholder(name: 'title' | 'body') {
     if (!card) return
