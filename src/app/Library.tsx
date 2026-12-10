@@ -264,6 +264,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     settledTrash.current = []
     starsReady.current = false
     vaultRef.current = null
+    scanStamps.current = null
     pendingNote.current = null
     openingScreen.current = null
     setVault(null)

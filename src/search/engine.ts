@@ -466,6 +466,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
       let scanned = 0
       for (const entry of currentEntries) {
         if (current !== request || cancelled()) return []
+        if ((++scanned & 63) === 0 && budget.over()) await budget.yieldFrame()
         const note = entry.note
         const name = foldedName(note)
         const title = name.foldedTitle
@@ -502,7 +503,6 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
           }
         }
         hits.push({ result, matched, titleHits, score })
-        if ((++scanned & 63) === 0 && budget.over()) await budget.yieldFrame()
       }
       return hits
         .sort((a, b) => b.matched - a.matched || b.titleHits - a.titleHits || b.score - a.score)

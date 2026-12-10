@@ -81,8 +81,13 @@ export function sha256(value: string): string {
   }
   let hex = ''
   for (const word of state) hex += word.toString(16).padStart(8, '0')
-  lastInput = value
-  lastOutput = hex
+  // Short inputs are the folded fingerprint strings hashed right after a
+  // source hash on the persist path. Storing those would evict the source
+  // hash the follow-up call is about to ask for again.
+  if (value.length > 128) {
+    lastInput = value
+    lastOutput = hex
+  }
   return hex
 }
 
