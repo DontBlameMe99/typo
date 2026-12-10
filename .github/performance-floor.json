@@ -186,12 +186,12 @@
       "updatedAt": "2026-12-10T09:51:30.865Z"
     },
     "syntax/10000/scroll": {
-      "sha": "5350df8280f923395e25e94fd499b514fc740add",
+      "sha": "10db723aa641e425de37538a67d3f1f9bfdb3ba7",
       "method": 2,
-      "medianMs": 0.08411299999988842,
-      "worstMedianMs": 0.08675899999980174,
+      "medianMs": 0.08680800000001909,
+      "worstMedianMs": 0.08864600000015344,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-04T18:20:17.095Z"
+      "updatedAt": "2026-12-10T11:06:09.136Z"
     },
     "syntax/10000/type-at-end": {
       "sha": "c86347a08a551a4abc3708b578a5984f43f6ca85",
@@ -298,12 +298,12 @@
       "updatedAt": "2026-12-10T01:07:57.964Z"
     },
     "library/1000/first-previews": {
-      "sha": "7e20b49d59d8b839af8c17e88ade5c93157c296d",
+      "sha": "10db723aa641e425de37538a67d3f1f9bfdb3ba7",
       "method": 2,
-      "medianMs": 0.8827870000000075,
-      "worstMedianMs": 0.9315870000000359,
+      "medianMs": 1.2067429999999604,
+      "worstMedianMs": 1.241749000000027,
       "budgetMs": 100,
-      "updatedAt": "2026-12-09T21:24:59.045Z"
+      "updatedAt": "2026-12-10T11:06:09.136Z"
     },
     "library/1000/card-dates": {
       "sha": "3184006f76c7abd1fd47b4ddef67af390f52250e",
