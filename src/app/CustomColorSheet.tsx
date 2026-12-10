@@ -6,19 +6,9 @@ import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
 import { contrastRatio, hexToHsl, hslToHex, parseHex } from '../color'
 import { Icon } from '../icons'
 import { onColor, useTheme } from '../theme'
-import { SLIDER_KNOB_SIZE } from './shared'
+import { knobPosition, SLIDER_KNOB_SIZE } from './shared'
 import { useStyles } from './styles'
 import { BottomSheet } from './ui'
-
-// The knob stays inside the track instead of overhanging it, where the sheet's
-// scroll view clips it flat at the ends.
-function knobPosition(x: number, width: number) {
-  'worklet'
-  return Math.min(
-    1,
-    Math.max(0, (x - SLIDER_KNOB_SIZE / 2) / Math.max(width - SLIDER_KNOB_SIZE, 1))
-  )
-}
 
 function ColorSlider({
   value,
