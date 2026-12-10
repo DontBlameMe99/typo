@@ -180,10 +180,12 @@ function sourceLine(entry: ContentEntry, line: number): { left: number; right: n
 // a combining mark vanishes), so a folded offset addresses the source only
 // after mapping it through the characters before it.
 function foldedOffset(source: string, offset: number): number {
+  // ASCII folds one-to-one, so offsets already address the source.
+  if (isAsciiText(source)) return offset
   let foldedAt = 0
   let sourceAt = 0
   for (const character of source) {
-    const folded = foldSearchText(character).length
+    const folded = character.charCodeAt(0) < 128 ? 1 : foldSearchText(character).length
     if (folded && foldedAt + folded > offset) return sourceAt
     foldedAt += folded
     sourceAt += character.length
