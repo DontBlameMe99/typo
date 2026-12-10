@@ -32,6 +32,7 @@ import Share2 from 'lucide-react-native/icons/share-2'
 import Star from 'lucide-react-native/icons/star'
 import Trash2 from 'lucide-react-native/icons/trash-2'
 import X from 'lucide-react-native/icons/x'
+import { memo } from 'react'
 import { View } from 'react-native'
 import { useTheme } from './theme'
 
@@ -120,7 +121,7 @@ const icons = {
 
 export type IconName = keyof typeof icons
 
-export function Icon({
+function IconGlyph({
   name,
   size = 22,
   color,
@@ -145,3 +146,7 @@ export function Icon({
     />
   )
 }
+
+// Memoized because rows re-render for reasons unrelated to their icons, and
+// each icon is an SVG tree. Theme changes still reach it through context.
+export const Icon = memo(IconGlyph)

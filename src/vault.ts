@@ -180,19 +180,57 @@ export async function scanVault(
   return (await scanVaultLibrary(vault, onProgress, cancelled, onBatch)).notes
 }
 
-type NoteEntry = { uri: string; path: string; modifiedAt: number | null }
+// A scan stamp remembers what one read returned for a file whose listing
+// size and modification time are known. A later scan with the same stamp
+// reuses the remembered text instead of opening the file again. The 60
+// second bound matches the compiler file cache: a provider can rewrite a
+// file without changing size or modification time, so a stamp is trusted
+// only briefly, and never without both values.
+export type ScanStamp = {
+  size: number
+  modifiedAt: number
+  readAt: number
+  source: string
+  title: string
+}
+export type ScanStamps = Map<string, ScanStamp>
+const SCAN_STAMP_MAX_AGE = 60_000
+
+function stampSize(entry: { size?: number } | undefined): number | null {
+  return typeof entry?.size === 'number' && Number.isFinite(entry.size) ? entry.size : null
+}
+
+function freshStamp(
+  stamps: ScanStamps | undefined,
+  uri: string,
+  size: number | null,
+  modified: number | null
+): ScanStamp | undefined {
+  if (!stamps || size === null || modified === null) return undefined
+  const stamp = stamps.get(uri)
+  if (!stamp || stamp.size !== size || stamp.modifiedAt !== modified) return undefined
+  const age = Date.now() - stamp.readAt
+  return age >= 0 && age < SCAN_STAMP_MAX_AGE ? stamp : undefined
+}
+type NoteEntry = { uri: string; path: string; modifiedAt: number | null; size: number | null }
 
 export async function scanVaultLibrary(
   vault: Vault,
   onProgress?: (progress: VaultScanProgress) => void,
   cancelled: () => boolean = () => false,
-  onBatch?: (notes: Note[], folders: string[]) => void
+  onBatch?: (notes: Note[], folders: string[]) => void,
+  stamps?: ScanStamps
 ): Promise<VaultLibrary> {
   const folders = new Set<string>([''])
   const skipped: string[] = []
   const found: NoteEntry[] = []
   const pdfs = new Map<string, string>()
-  const hashUris: { uri: string; stem: string }[] = []
+  const hashUris: {
+    uri: string
+    stem: string
+    modifiedAt: number | null
+    size: number | null
+  }[] = []
   const seen = new Set<string>()
   const notes: Note[] = []
   const hashes = new Map<string, string>()
@@ -265,7 +303,12 @@ export async function scanVaultLibrary(
               // Without provider metadata a note and a folder can share the
               // extension. Reading tells them apart; statting every note first
               // would block the JS thread for a long time on the fallback.
-              found.push({ uri, path, modifiedAt: modifiedAt(metadata.get(uri) ?? {}) })
+              found.push({
+                uri,
+                path,
+                modifiedAt: modifiedAt(metadata.get(uri) ?? {}),
+                size: stampSize(metadata.get(uri)),
+              })
               return
             }
             // Output files have known extensions and are never directories.
@@ -281,7 +324,12 @@ export async function scanVaultLibrary(
             } else if (directory.output && /\.pdf$/iu.test(name)) {
               pdfs.set(path.replace(/\.pdf$/iu, '.pdf'), uri)
             } else if (directory.output && /\.sha256$/iu.test(name) && path.startsWith('hashes/')) {
-              hashUris.push({ uri, stem: path.slice('hashes/'.length, -'.sha256'.length) })
+              hashUris.push({
+                uri,
+                stem: path.slice('hashes/'.length, -'.sha256'.length),
+                modifiedAt: modifiedAt(metadata.get(uri) ?? {}),
+                size: stampSize(metadata.get(uri)),
+              })
             }
           },
           entries ? IO_CONCURRENCY : 8
@@ -301,16 +349,27 @@ export async function scanVaultLibrary(
   const read = async (entries: NoteEntry[]) => {
     await boundedMap(
       entries,
-      async ({ uri, path, modifiedAt: modified }) => {
+      async ({ uri, path, modifiedAt: modified, size }) => {
         if (cancelled()) throw new Error('Indexing cancelled.')
         try {
-          const source = await readNoteSource(uri, cancelled)
-          if (cancelled()) throw new Error('Indexing cancelled.')
+          const stamp = freshStamp(stamps, uri, size, modified)
+          let source: string
+          let title: string
+          if (stamp) {
+            source = stamp.source
+            title = stamp.title
+          } else {
+            source = await readNoteSource(uri, cancelled)
+            if (cancelled()) throw new Error('Indexing cancelled.')
+            title = extractTitle(source, documentName(uri))
+            if (stamps && size !== null && modified !== null)
+              stamps.set(uri, { size, modifiedAt: modified, readAt: Date.now(), source, title })
+          }
           notes.push({
             uri,
             path,
             source,
-            title: extractTitle(source, documentName(uri)),
+            title,
             modifiedAt: modified,
           })
           report('notes', notes.length, path)
@@ -347,10 +406,25 @@ export async function scanVaultLibrary(
   publish()
   await boundedMap(
     hashUris,
-    async ({ uri, stem }) => {
+    async ({ uri, stem, modifiedAt: modified, size }) => {
       if (cancelled()) throw new Error('Indexing cancelled.')
       try {
-        const lines = (await readNoteSource(uri, cancelled)).trim().toLowerCase().split(/\s+/u)
+        const stamp = freshStamp(stamps, uri, size, modified)
+        let text: string
+        if (stamp) {
+          text = stamp.source
+        } else {
+          text = await readNoteSource(uri, cancelled)
+          if (stamps && size !== null && modified !== null)
+            stamps.set(uri, {
+              size,
+              modifiedAt: modified,
+              readAt: Date.now(),
+              source: text,
+              title: '',
+            })
+        }
+        const lines = text.trim().toLowerCase().split(/\s+/u)
         if (!/^[0-9a-f]{64}$/u.test(lines[0] ?? '')) return
         hashes.set(stem, lines[0])
         if (/^[0-9a-f]{64}$/u.test(lines[1] ?? '')) sharedHashes.set(stem, lines[1])
@@ -361,6 +435,13 @@ export async function scanVaultLibrary(
     },
     fallback ? 8 : IO_CONCURRENCY
   )
+  if (stamps) {
+    // Deleted notes leave their sources behind in the stamp map otherwise.
+    const live = new Set<string>()
+    for (const entry of found) live.add(entry.uri)
+    for (const entry of hashUris) live.add(entry.uri)
+    for (const uri of stamps.keys()) if (!live.has(uri)) stamps.delete(uri)
+  }
   return {
     notes: notes
       .map((note) => {

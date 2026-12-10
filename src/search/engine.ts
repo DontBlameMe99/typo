@@ -22,6 +22,11 @@ type ContentEntry = {
   folded: string | undefined
   // Line starts of the folded text, indexed once and dropped with the fold.
   starts: Int32Array | undefined
+  // ASCII code units proven absent from the folded text. A run of queries
+  // starting with a missing character (typing z, zz, zzq) would otherwise
+  // rescan the whole note on every keystroke just to prove absence again.
+  // Cleared with the fold on edit.
+  absent?: Set<number>
 }
 
 type RankedResult = {
@@ -376,6 +381,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
       entry.text = note.source
       entry.folded = undefined
       entry.starts = undefined
+      entry.absent = undefined
     }
     entry.note = note
     return entry
@@ -457,8 +463,10 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
       const namesOnly = mode === 'names'
       const contentOnly = mode === 'content'
       const hits: { result: SearchResult; matched: number; titleHits: number; score: number }[] = []
+      let scanned = 0
       for (const entry of currentEntries) {
         if (current !== request || cancelled()) return []
+        if ((++scanned & 63) === 0 && budget.over()) await budget.yieldFrame()
         const note = entry.note
         const name = foldedName(note)
         const title = name.foldedTitle
@@ -495,7 +503,6 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
           }
         }
         hits.push({ result, matched, titleHits, score })
-        if (budget.over()) await budget.yieldFrame()
       }
       return hits
         .sort((a, b) => b.matched - a.matched || b.titleHits - a.titleHits || b.score - a.score)
@@ -532,6 +539,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     }
 
     const first = folded[0]
+    const firstCode = folded.charCodeAt(0)
     const literalKey = JSON.stringify(['literal', folded, lower])
     const fuzzyKey = JSON.stringify(['fuzzy', folded, lower])
     if (mode !== 'content') {
@@ -541,13 +549,15 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     if (mode !== 'names') {
       if (!content) content = indexContent(notes, version)
       const currentEntries = await content
+      let scanned = 0
       for (const entry of currentEntries) {
         if (current !== request || cancelled()) return []
         // Nothing in the content can outrank a name hit for the same note.
         if (found.get(entry.note.path)?.rank !== 0) {
           const foldedText = foldedOf(entry)
           // A note without the query's first character can match neither way.
-          if (foldedText.indexOf(first) >= 0) {
+          const absent = firstCode < 128 && entry.absent?.has(firstCode)
+          if (!absent && foldedText.indexOf(first) >= 0) {
             const literal = cachedHit(literalKey, entry, foldedText, folded, lower, 'literal')
             if (literal)
               add(entry.note, literal.text, literal.line, 1, literal.score, literal.offset)
@@ -555,9 +565,12 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
               const fuzzy = cachedHit(fuzzyKey, entry, foldedText, folded, lower, 'fuzzy')
               if (fuzzy) add(entry.note, fuzzy.text, fuzzy.line, 3, fuzzy.score, fuzzy.offset)
             }
+          } else if (!absent && firstCode < 128) {
+            if (!entry.absent) entry.absent = new Set()
+            entry.absent.add(firstCode)
           }
         }
-        if (budget.over()) await budget.yieldFrame()
+        if ((++scanned & 63) === 0 && budget.over()) await budget.yieldFrame()
       }
     }
     return [...found.values()]
