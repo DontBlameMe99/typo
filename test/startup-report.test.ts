@@ -51,6 +51,21 @@ describe('compareStartup', () => {
     expect(compareStartup(report(value), floor).status).toBe('fail')
   })
 
+  test('tolerates the spread between runner instances for an unchanged app', () => {
+    // PR 197 measured 1218 ms against a 957 ms floor on a slower instance,
+    // with every phase up by at least 42%. PR 194 measured 1529 ms against
+    // an 1147 ms floor. Neither diff touched the launch path.
+    const pr197Floor: Floor = { ...floor, bestMs: 957, medianMs: 1005 }
+    expect(compareStartup(report(1218), pr197Floor).status).toBe('ok')
+
+    const pr194Floor: Floor = { ...floor, bestMs: 1147, medianMs: 1200 }
+    expect(compareStartup(report(1529), pr194Floor).status).toBe('warn')
+  })
+
+  test('still fails a cold start that doubles', () => {
+    expect(compareStartup(report(1000), floor).status).toBe('fail')
+  })
+
   test('treats an improvement as a pass', () => {
     expect(compareStartup(report(300), floor).status).toBe('ok')
     expect(compareStartup(report(300), floor).rows[0]?.delta).toBe('-40%')

@@ -81,7 +81,7 @@ test('a slowdown just above the ceiling worst run warns', () => {
   assert.match(body, /but 1 of 1 has a warning above the ceiling's worst run/)
 })
 
-test('a slowdown beyond the ceiling spread fails at the median, p95, and p99 operation', () => {
+test('a slowdown beyond the ceiling spread fails at the median and warns on the tail', () => {
   const compared = report.compare({
     reference: reference([
       metric('slow-median', { medianMs: 4 }),
@@ -103,17 +103,95 @@ test('a slowdown beyond the ceiling spread fails at the median, p95, and p99 ope
   assert.equal(compared.failed, true)
   assert.deepEqual(statuses(compared), [
     ['fast', 'ok'],
-    ['slow-block', 'fail'],
+    ['slow-block', 'warn'],
     ['slow-median', 'fail'],
-    ['slow-tail', 'fail'],
+    ['slow-tail', 'warn'],
   ])
   const body = report.markdown({ rows: compared.rows, failed: true })
   assert.match(body, /median 5\.000 ms > ceiling's worst 4\.000 ms by more than 0\.800/)
   assert.match(body, /p95 6\.500 ms > ceiling's worst 5\.000 ms by more than 1\.000/)
   assert.match(body, /p99 operation 8\.500 ms > ceiling's worst 6\.000 ms by more than 1\.200/)
-  assert.match(body, /3 workloads are slower than the ceiling/)
+  assert.match(body, /1 workload is slower than the ceiling/)
 })
 
+test('a tail beyond the ceiling margin warns when the median and budget hold', () => {
+  // PR 197: search/1000/reindex held its median and ceiling, and only the
+  // p95/p99 tail of a handful of operations drifted past the margin.
+  const compared = report.compare({
+    reference: reference([
+      metric('search/1000/reindex', {
+        medianMs: 0.83,
+        worstMedianMs: 0.95,
+        p95Ms: 1.0,
+        worstP95Ms: 1.135,
+        maxTimerGapMs: 1.0,
+        worstTimerGapMs: 1.135,
+        budgetMs: 33.4,
+      }),
+    ]),
+    current: artifact([
+      metric('search/1000/reindex', {
+        medianMs: 0.83,
+        worstMedianMs: 0.9,
+        p95Ms: 1.519,
+        worstP95Ms: 1.6,
+        maxTimerGapMs: 1.519,
+        worstTimerGapMs: 1.6,
+        budgetMs: 33.4,
+      }),
+    ]),
+  })
+  assert.equal(compared.failed, false)
+  assert.deepEqual(statuses(compared), [['search/1000/reindex', 'warn']])
+})
+
+test('a tail over budget fails when the ceiling tail meets the budget', () => {
+  const compared = report.compare({
+    reference: reference([
+      metric('search/1000/literal', {
+        medianMs: 4,
+        maxTimerGapMs: 6,
+        worstTimerGapMs: 6,
+        budgetMs: 16.7,
+      }),
+    ]),
+    current: artifact([
+      metric('search/1000/literal', {
+        medianMs: 4.2,
+        maxTimerGapMs: 20,
+        worstTimerGapMs: 20,
+        budgetMs: 16.7,
+      }),
+    ]),
+  })
+  assert.equal(compared.failed, true)
+  assert.deepEqual(statuses(compared), [['search/1000/literal', 'fail']])
+  const body = report.markdown({ rows: compared.rows, failed: true })
+  assert.match(body, /p99 operation 20\.0 ms > budget 16\.7 ms/)
+})
+
+test('a tail over budget warns when the ceiling tail is over budget on this runner', () => {
+  const compared = report.compare({
+    reference: reference([
+      metric('search/1000/literal', {
+        medianMs: 4,
+        maxTimerGapMs: 20,
+        worstTimerGapMs: 20,
+        budgetMs: 16.7,
+      }),
+    ]),
+    current: artifact([
+      metric('search/1000/literal', {
+        medianMs: 4.2,
+        maxTimerGapMs: 21,
+        worstTimerGapMs: 21,
+        budgetMs: 16.7,
+      }),
+    ]),
+  })
+  assert.equal(compared.failed, false)
+  assert.deepEqual(statuses(compared), [['search/1000/literal', 'warn']])
+})
 test('the PR 127 measurements pass with the wider ceiling margin', () => {
   const compared = report.compare({
     reference: reference([

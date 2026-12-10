@@ -12,10 +12,13 @@ import type { StartupReport } from './startup'
 // The emulator configuration is part of the measurement: 2 cores instead of 4
 // so the guest keeps up with the host and stops throwing launcher ANRs.
 export const METHOD = 2
-export const FAIL_MARGIN = 0.25
-export const WARN_MARGIN = 0.15
-// The emulator cannot resolve better than this, and an unchanged app still
-// moves by tens of milliseconds between runner instances.
+export const FAIL_MARGIN = 0.5
+export const WARN_MARGIN = 0.25
+// The floor is one best-of-seven draw from a different runner instance than
+// the run under test. Unchanged apps measured best-of-seven cold starts from
+// 35% under their floor to 33% over it across instances, and one instance
+// spread 1218 to 1907 ms within itself, so the gate cannot resolve tighter
+// than that spread. A fail needs a regression larger than the spread.
 export const FLOOR_MS = 50
 
 export type Floor = {
