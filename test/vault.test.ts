@@ -4,7 +4,7 @@ import { DEFAULT_TEMPLATE } from '../src/core'
 import { sha256 } from '../src/hash'
 import type { Note } from '../src/types'
 import { hasCurrentPdf } from '../src/types'
-import type { ScanStamps, VaultScanProgress } from '../src/vault'
+import type { ScanStamps } from '../src/vault'
 import type { CompileFileCache } from '../src/vault-pdf'
 
 type File = {
