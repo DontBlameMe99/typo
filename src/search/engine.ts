@@ -28,6 +28,9 @@ type ContentEntry = {
   // Cleared with the fold on edit.
   absent?: Set<number>
   sourceStarts: Int32Array | undefined
+  // Bumped on every source change, so cache validation never has to compare
+  // full source strings to tell an edit apart.
+  rev: number
   // ASCII folds one-to-one, so folded bounds address the source directly and
   // no source line scan is needed to build a hit.
   plain: boolean
@@ -356,7 +359,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
   // search after launch.
   const hitCache = new Map<
     string,
-    Map<string, { text: string; source: string; hit: ContentHit | null }>
+    Map<string, { text: string; entry: ContentEntry; rev: number; hit: ContentHit | null }>
   >()
   const cachedHit = (
     key: string,
@@ -374,10 +377,11 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     }
     const path = entry.note.path
     const cached = byNote.get(path)
-    if (cached?.text === text && cached.source === entry.text) return cached.hit
+    if (cached && cached.entry === entry && cached.rev === entry.rev && cached.text === text)
+      return cached.hit
     const hit =
       kind === 'literal' ? literalHit(entry, text, term, lower) : fuzzyHit(entry, text, term, lower)
-    byNote.set(path, { text, source: entry.text, hit })
+    byNote.set(path, { text, entry, rev: entry.rev, hit })
     return hit
   }
 
@@ -391,6 +395,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
       starts: undefined,
       sourceStarts: undefined,
       plain,
+      rev: 0,
     }
   }
 
@@ -402,6 +407,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     if (entry.text !== note.source) {
       entry.text = note.source
       entry.plain = isAsciiText(note.source)
+      entry.rev++
       entry.folded = undefined
       entry.starts = undefined
       entry.absent = undefined
