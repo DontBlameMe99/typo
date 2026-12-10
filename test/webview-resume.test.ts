@@ -15,7 +15,6 @@ test('a tile reload waits for the tile to close before returning to the app', ()
 
   const app = nextWebViewResumeState(state, 'active', 1)
   expect(app.reload).toBe(true)
-  state = app.state
 })
 
 test('a second tile cannot reuse the first tile background event', () => {
