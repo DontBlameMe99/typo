@@ -58,6 +58,7 @@ import {
   vaultReachable,
 } from '../vault'
 import {
+  emptyTrash,
   moveFolderToFolder,
   restoreFolder,
   restoreNote,
@@ -932,10 +933,21 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     [index, stopIndex]
   )
   // An undone trash move needs the copy that emptying removed, so the notice
-  // goes away with the trash.
-  const emptiedTrash = useCallback(() => {
+  // goes away with the trash. The delete waits behind any move already queued,
+  // so a note trashed as the trash empties cannot land in the folder being
+  // deleted. The sheet closes on the confirmation, so a failure surfaces in the
+  // library once the user is back from settings.
+  const emptyTrashNow = useCallback(() => {
+    const target = vaultRef.current
     setTrashUndo(null)
     setTrashNotice(null)
+    if (!target) return Promise.resolve()
+    const emptied = trashQueue.current.then(() => emptyTrash(target))
+    trashQueue.current = emptied.catch((cause) => {
+      if (!mounted.current || vaultRef.current?.uri !== target.uri) return
+      setError(errorText(cause))
+    })
+    return emptied
   }, [])
   const settleBack = useCallback(
     (exit: boolean, drain = true) => {
@@ -1698,7 +1710,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           quickTarget={quickTarget}
           picking={picking}
           onRestoreTrashed={restoreTrashed}
-          onEmptiedTrash={emptiedTrash}
+          onEmptyTrash={emptyTrashNow}
           onChangeFolder={() => {
             closeSettings()
             // The picker and the vault setup have to be visible, and neither

@@ -6,11 +6,11 @@ import { Icon } from '../icons'
 import { SearchBox } from '../SearchBox'
 import { useTheme } from '../theme'
 import type { Vault } from '../types'
-import { cachedTrashedItems, emptyTrash, listTrashedItems, type TrashedItem } from '../vault-trash'
+import { cachedTrashedItems, listTrashedItems, type TrashedItem } from '../vault-trash'
 import { timing } from './motion'
 import { errorText, useAlive } from './shared'
 import { useStyles } from './styles'
-import { BottomSheet, ConfirmDialog } from './ui'
+import { BottomSheet, ConfirmDialog, type Dismiss } from './ui'
 
 // Rows rise into place instead of appearing between frames, so a listing that
 // arrives after the sheet opened still reads as part of the same motion.
@@ -26,12 +26,12 @@ function sameItems(a: readonly TrashedItem[], b: readonly TrashedItem[]): boolea
 export function TrashSheet({
   vault,
   onRestore,
-  onEmptied,
+  onEmpty,
   onClose,
 }: {
   vault: Vault
   onRestore: (item: TrashedItem) => Promise<void>
-  onEmptied: () => void
+  onEmpty: () => Promise<void>
   onClose: () => void
 }) {
   const s = useStyles()
@@ -43,6 +43,7 @@ export function TrashSheet({
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const alive = useAlive()
+  const dismiss = useRef<Dismiss>(() => {})
 
   // A read that started before a mutation describes the trash as it was then,
   // so only the newest read may paint.
@@ -99,28 +100,19 @@ export function TrashSheet({
     }
   }
 
-  const empty = async () => {
+  const empty = () => {
+    // The sheet is closing, so an in-flight read must not repaint its rows.
     reads.current++
-    setBusy(true)
-    setError(null)
-    try {
-      await emptyTrash(vault)
-      // The delete succeeded, so the rows cannot come back even if the read
-      // that follows fails.
-      setItems([])
-      onEmptied()
-      setQuery('')
-      await reload()
-    } catch (cause) {
-      const failure = errorText(cause)
-      // A provider can remove part of the trash before it reports the failure,
-      // so show what actually remains next to the original error. When it
-      // cannot be read either, drop rows that may no longer exist.
-      if (!(await reload())) setItems([])
-      setError(failure)
-    } finally {
-      setBusy(false)
-    }
+    dismiss.current()
+    void onEmpty()
+      .then(() => reload())
+      .catch(async (cause) => {
+        const failure = errorText(cause)
+        // A provider can remove part of the trash before it reports the
+        // failure, so leave what actually remains in the listing.
+        await reload()
+        if (alive.current) setError(failure)
+      })
   }
 
   return (
@@ -129,6 +121,7 @@ export function TrashSheet({
         title="Trash"
         onClose={onClose}
         busy={busy}
+        dismissRef={dismiss}
         trailing={
           items && items.length > 0 ? (
             <Pressable
@@ -212,7 +205,7 @@ export function TrashSheet({
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false)
-          void empty()
+          empty()
         }}
       />
     </>
