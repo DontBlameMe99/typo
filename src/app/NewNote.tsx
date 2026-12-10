@@ -42,6 +42,7 @@ export function NewNote({
   onCreateFailed,
   onDismissed,
   onFolderCreated,
+  onFoldersRemoved,
   onEditTemplate,
   obscured = false,
 }: {
@@ -58,6 +59,7 @@ export function NewNote({
   onCreateFailed: (draft: NoteDraft, message: string) => void
   onDismissed: () => void
   onFolderCreated: (folder: NoteFolder) => void
+  onFoldersRemoved?: (paths: string[]) => void
   onEditTemplate: (source: string, onSaved: (source: string) => void) => void
   obscured?: boolean
 }) {
@@ -131,6 +133,8 @@ export function NewNote({
     })().then(
       (note) => onCreated(note, vault.uri),
       (cause: unknown) => {
+        // A rejected template read must not poison the retry.
+        templateRead.current = null
         createFailed.current = true
         submitted.current = false
         onCreateFailed(draft, errorText(cause))
@@ -255,8 +259,9 @@ export function NewNote({
             setDestination(path)
           }}
           onRun={() => Promise.resolve()}
-          onFailed={(cause) => {
+          onFailed={(cause, folders) => {
             setDestination(destinationBeforePick.current)
+            onFoldersRemoved?.(folders)
             setError(errorText(cause))
           }}
           onFolderCreated={onFolderCreated}

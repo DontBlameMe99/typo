@@ -169,6 +169,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const [error, setError] = useState<string | null>(launch.error)
   const [saveError, setSaveError] = useState<{ uri: string; message: string } | null>(null)
   const [trashError, setTrashError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const queryRef = useRef(query)
   queryRef.current = query
@@ -948,8 +949,15 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       if (!target) throw new Error('No folder is open.')
       stopIndex()
       const trashed = { uri: item.uri, path: item.path }
-      if (item.directory) await restoreFolder(target, trashed, item.originalPath)
-      else await restoreNote(target, trashed, item.originalPath)
+      try {
+        if (item.directory) await restoreFolder(target, trashed, item.originalPath)
+        else await restoreNote(target, trashed, item.originalPath)
+      } catch (cause) {
+        // The trash sheet may already be gone when this lands, so the
+        // library carries the failure where the user can still see it.
+        if (mounted.current && vaultRef.current?.uri === target.uri) setTrashError(errorText(cause))
+        throw cause
+      }
       void index(target, { quiet: true })
     },
     [index, stopIndex]
@@ -1293,7 +1301,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         }
       }
       setNotice(null)
-      setError(errorText(cause))
+      setActionError(errorText(cause))
+      // A newer move owns the optimistic state now. Rescanning would read
+      // the disk truth over it, so leave the resync to the next scan.
+      if (pending && movePending.current !== null) return
       const target = vaultRef.current
       if (target) void index(target, { quiet: true })
     },
@@ -1515,11 +1526,12 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           </>
         ) : !setup || setupDone ? (
           <>
-            {(error || saveError || trashError) && (
+            {(error || saveError || trashError || actionError) && (
               <View style={s.errorInset}>
                 <ErrorSlot message={error} onDismiss={() => setError(null)} />
                 <ErrorSlot message={saveError?.message} onDismiss={() => setSaveError(null)} />
                 <ErrorSlot message={trashError} onDismiss={() => setTrashError(null)} />
+                <ErrorSlot message={actionError} onDismiss={() => setActionError(null)} />
               </View>
             )}
             <View style={s.flex}>
@@ -1784,6 +1796,9 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           initialError={failedCreate?.message ?? null}
           initialDestination={failedCreate?.destination}
           onFolderCreated={folderCreated}
+          onFoldersRemoved={(paths) =>
+            setFolders((previous) => previous.filter((path) => !paths.includes(path)))
+          }
           onEditTemplate={(source, onSaved) => setTemplateEditor({ source, onSaved })}
           obscured={!!templateEditor}
           onClose={() => {
@@ -1829,7 +1844,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
               templateFailure.current = null
               templateSave.current = null
               pending.onSaved(pending.source)
-              setError(message)
+              setActionError(message)
               void index(vault, { quiet: true })
               return
             }
@@ -1852,7 +1867,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
             if (!failed || !mounted.current || vaultRef.current?.uri !== failed.vault) return
             failed.revert(failed.previous)
             setTemplateCache({ vault: failed.vault, source: failed.previous })
-            setError(message)
+            setActionError(message)
             void index(vaultRef.current, { quiet: true })
           }}
         />
