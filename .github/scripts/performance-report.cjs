@@ -115,15 +115,27 @@ const JITTER_MS = 0.001
 // ceiling's best run instead would warn on about half of all unchanged
 // workloads, because both sides are several noisy rounds: three for the commit
 // under test, two for the ceiling it is measured against.
-function regression(label, value, best, worst, ownBest = value, ownWorst = value) {
+function regression(
+  label,
+  value,
+  best,
+  worst,
+  ownBest = value,
+  ownWorst = value,
+  ceilingFails = true
+) {
   const bound = worst ?? best
   const ceilingSpan = worst === undefined ? 0 : worst - best
   const ownSpan = ownWorst - ownBest
   const margin = Math.max(bound * CEILING_MARGIN, ceilingSpan, ownSpan, JITTER_MS)
+  // A tail is the slowest of a handful of operations, so one scheduler stall
+  // moves it by more than the margin while the median stays put. Tails warn
+  // against the ceiling and only fail over budget, where a stall is a dropped
+  // frame a user can feel. The median is stable across rounds, so it fails.
   if (value > bound + margin)
     return {
       kind: 'ceiling',
-      status: 'fail',
+      status: ceilingFails ? 'fail' : 'warn',
       note: `${label} ${precise(value)} > ceiling's worst ${precise(bound)} by more than ${precise(margin)}`,
     }
   if (value > bound + margin / 2)
@@ -152,6 +164,16 @@ function assess({ after, reference, budget }) {
         : `median ${precise(after.medianMs)} > budget ${precise(budget)}, and so is the ceiling on this runner`,
     })
   }
+  if (budget > 0 && after.maxTimerGapMs > budget * (1 + BUDGET_MARGIN)) {
+    const judgeable = reference ? reference.maxTimerGapMs <= budget : false
+    findings.push({
+      kind: 'budget',
+      status: judgeable ? 'fail' : 'warn',
+      note: judgeable
+        ? `p99 operation ${precise(after.maxTimerGapMs)} > budget ${precise(budget)}`
+        : `p99 operation ${precise(after.maxTimerGapMs)} > budget ${precise(budget)}, and so is the ceiling on this runner`,
+    })
+  }
   if (reference)
     findings.push(
       ...[
@@ -169,7 +191,8 @@ function assess({ after, reference, budget }) {
           reference.p95Ms,
           reference.worstP95Ms,
           after.p95Ms,
-          after.worstP95Ms
+          after.worstP95Ms,
+          false
         ),
         regression(
           'p99 operation',
@@ -177,7 +200,8 @@ function assess({ after, reference, budget }) {
           reference.maxTimerGapMs,
           reference.worstTimerGapMs,
           after.maxTimerGapMs,
-          after.worstTimerGapMs
+          after.worstTimerGapMs,
+          false
         ),
       ].filter(Boolean)
     )
@@ -405,7 +429,7 @@ ${table.join('\n')}
 
 ${ceilingLine}
 
-Every workload has a criterion and a budget: the time it may take on this runner, at the median and for every single operation. A workload fails when its best of three runs exceeds the ceiling's worst run at the median, the p95, or the p99 operation by more than ${JITTER_MS} ms, ${(CEILING_MARGIN * 100).toFixed(0)}% of that worst run, or either side's spread between rounds, whichever is largest. It warns at half that allowance. It also fails when it is over budget while the ceiling is not. Budgets can only be tightened. Ceilings are the best merged measurement of each workload, re-measured on this runner in the same session, so runner speed cancels out. Native vault timings are not part of this report.${methodLine}${missingLine}
+Every workload has a criterion and a budget: the time it may take on this runner, at the median and for every single operation. A workload fails when its best of three runs exceeds the ceiling's worst run at the median by more than ${JITTER_MS} ms, ${(CEILING_MARGIN * 100).toFixed(0)}% of that worst run, or either side's spread between rounds, whichever is largest, or when its median or slowest operation is over budget while the ceiling is not. The p95 and p99 operation only warn against the ceiling, because one scheduler stall moves the slowest of a handful of operations past the margin while the median holds. Budgets can only be tightened. Ceilings are the best merged measurement of each workload, re-measured on this runner in the same session, so runner speed cancels out. Native vault timings are not part of this report.${methodLine}${missingLine}
 `
 }
 
