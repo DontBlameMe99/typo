@@ -1,4 +1,5 @@
 import { beforeAll, expect, test } from 'bun:test'
+import { formatDiagnostic, parseDiagnostics } from '../src/compiler/diagnostics'
 import { compilePdf, createCompiler, initializeCompiler } from '../src/compiler/engine'
 import { packageKey, vaultPath } from '../src/compiler/protocol'
 import { buildNoteSource, DEFAULT_TEMPLATE } from '../src/core'
@@ -201,11 +202,45 @@ test('a warm compiler retries missing packages after their archives arrive', asy
 
 test('compiler paths and package names cannot escape their roots', () => {
   expect(vaultPath('uni/note.typ')).toBe('/vault/uni/note.typ')
-  for (const path of ['../private.txt']) expect(() => vaultPath(path)).toThrow()
+  for (const path of ['../private.txt', '/abs.typ', 'a//b.typ', 'a/./b.typ', 'a\\b.typ', ''])
+    expect(() => vaultPath(path)).toThrow('unsafe path')
   expect(packageKey({ namespace: 'preview', name: 'catppuccin', version: '1.1.0' })).toBe(
     'preview/catppuccin/1.1.0'
   )
-  expect(() =>
-    packageKey({ namespace: 'preview', name: '../../secret', version: '1.0.0' })
-  ).toThrow()
+  for (const spec of [
+    { namespace: 'other', name: 'catppuccin', version: '1.1.0' },
+    { namespace: 'preview', name: '../../secret', version: '1.0.0' },
+    { namespace: 'preview', name: 'Catppuccin', version: '1.1.0' },
+    { namespace: 'preview', name: 'catppuccin', version: '1.1' },
+  ])
+    expect(() => packageKey(spec)).toThrow('unsupported package')
+})
+
+test('diagnostics format and parse back to the same issue', () => {
+  const raw = '/vault/uni/note.typ:3:7: warning: too wide, hints: shrink it'
+  expect(formatDiagnostic(raw)).toBe(
+    'uni/note.typ, line 3, column 7\nwarning: too wide\nHint: shrink it'
+  )
+  expect(parseDiagnostics([raw])).toEqual([
+    {
+      path: 'uni/note.typ',
+      line: 3,
+      column: 7,
+      severity: 'warning',
+      message: 'too wide\nHint: shrink it',
+    },
+  ])
+  expect(
+    parseDiagnostics(['/vault/a.typ:1:2: error: bad thing at b.typ:3:4: error: worse'])
+  ).toEqual([
+    {
+      path: 'a.typ',
+      line: 1,
+      column: 2,
+      severity: 'error',
+      message: 'bad thing at b.typ:3:4: error: worse',
+    },
+  ])
+  expect(parseDiagnostics([`/vault/a.typ:${'9'.repeat(400)}:2: error: huge`])).toEqual([])
+  expect(parseDiagnostics(['no location here', ''])).toEqual([])
 })

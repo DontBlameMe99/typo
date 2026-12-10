@@ -47,11 +47,11 @@ describe('symbols in the note', () => {
 })
 
 describe('literal positions', () => {
-  test('suppresses suggestions inside comments, strings, and raw spans', () => {
+  test('counts a caret inside a comment or string as a literal position', () => {
     expect(isLiteralPosition([{ from: 4, to: 20, style: 'comment' }], 5)).toBe(true)
     expect(isLiteralPosition([{ from: 0, to: 20, style: 'string' }], 12)).toBe(true)
+    expect(isLiteralPosition([{ from: 0, to: 20, style: 'string' }], 20)).toBe(false)
   })
-
   test('preserves literal boundaries across inserts and deletions', () => {
     const source = 'a'.repeat(100)
     const ranges = [

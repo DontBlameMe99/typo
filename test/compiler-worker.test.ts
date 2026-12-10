@@ -1,4 +1,5 @@
 import { beforeAll, expect, test } from 'bun:test'
+import { compilerMessage } from '../src/compiler/message'
 import type { CompileRequest } from '../src/compiler/protocol'
 import { fromBase64, toBase64 } from '../src/web-page'
 
@@ -47,9 +48,54 @@ test('the worker reports Typst diagnostics apart from runtime failures', async (
   expect(diagnostics.message).toContain('unknown variable')
 })
 
-test('base64 decoding preserves bytes across lengths', () => {
-  for (const length of [10000]) {
+test('base64 decoding preserves bytes across chunk boundaries', () => {
+  for (const length of [0, 8191, 8192, 8193, 20000]) {
     const bytes = Uint8Array.from({ length }, (_, index) => index % 251)
     expect(fromBase64(toBase64(bytes))).toEqual(bytes)
   }
+})
+
+test('worker messages validate their ids and payloads', () => {
+  expect(compilerMessage('{"type":"boot","id":"x"}')).toEqual({ type: 'boot' })
+  expect(compilerMessage('{"type":"crash","message":"boom"}')).toEqual({
+    type: 'crash',
+    message: 'boom',
+  })
+  expect(compilerMessage('{"type":"crash","message":3}')).toEqual({
+    type: 'crash',
+    message: undefined,
+  })
+  expect(compilerMessage('{"type":"error","id":"1","message":"boom"}')).toBeNull()
+  expect(compilerMessage('{"type":"error","id":null,"message":"boom"}')).toEqual({
+    type: 'error',
+    id: undefined,
+    message: 'boom',
+  })
+  expect(
+    compilerMessage('{"type":"pdf","id":1,"base64":"JVBERi0x","dependencies":["a.typ"]}')
+  ).toEqual({ type: 'pdf', id: 1, base64: 'JVBERi0x', dependencies: ['a.typ'] })
+  expect(compilerMessage('{"type":"pdf","id":1,"base64":"nope","dependencies":[]}')).toBeNull()
+  expect(compilerMessage('{"type":"pdf","id":1,"base64":"JVBERi0x","dependencies":[3]}')).toBeNull()
+  expect(
+    compilerMessage(
+      JSON.stringify({
+        type: 'diagnostics',
+        id: 7,
+        issues: [
+          { path: 'a.typ', line: 1, column: 2, severity: 'error', message: 'bad' },
+          { path: 'b.typ', line: '1', column: 2, severity: 'error', message: 'bad line' },
+          { path: 'c.typ', line: 1, column: 2, severity: 'fatal', message: 'bad severity' },
+        ],
+      })
+    )
+  ).toEqual({
+    type: 'diagnostics',
+    id: 7,
+    message: undefined,
+    issues: [{ path: 'a.typ', line: 1, column: 2, severity: 'error', message: 'bad' }],
+  })
+  expect(compilerMessage('{"type":"diagnostics","id":"7","issues":[]}')).toBeNull()
+  expect(compilerMessage('{"type":"packages","id":3,"packages":{}}')).toBeNull()
+  expect(compilerMessage('{"type":"nope"}')).toBeNull()
+  expect(() => compilerMessage('not json')).toThrow()
 })

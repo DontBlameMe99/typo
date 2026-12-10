@@ -335,44 +335,7 @@ test('a new PDF stays hidden until its first page is rendered', async () => {
   expect(viewer.webOpacity()).toBe(1)
 })
 
-test('a transient viewer load failure remounts instead of failing the note', async () => {
-  const viewer = await host()
-  expect(viewer.mounts()).toBe(1)
-  viewer.webError()
-  expect(viewer.errors).toHaveLength(0)
-  expect(viewer.mounts()).toBe(2)
-  viewer.message({ type: 'boot' })
-  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
-  expect(viewer.spinner()).toBe(false)
-  expect(viewer.errors).toHaveLength(0)
-})
-
-test('a loaded viewer that is recycled remounts once more', async () => {
-  const viewer = await host()
-  viewer.message({ type: 'boot' })
-  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
-  viewer.webGone()
-  expect(viewer.errors).toHaveLength(0)
-  expect(viewer.mounts()).toBe(2)
-  viewer.message({ type: 'boot' })
-  viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
-  // The reload budget is per boot, so the next failure gets its own remount.
-  viewer.webGone()
-  expect(viewer.errors).toHaveLength(0)
-  expect(viewer.mounts()).toBe(3)
-})
-
-test('a viewer that cannot load twice reports the failure', async () => {
-  const viewer = await host()
-  viewer.webError()
-  viewer.webError()
-  expect(viewer.errors.map((error) => error.message)).toEqual([
-    'The offline PDF viewer could not load.',
-  ])
-})
-
-// Property generalizations of the examples above. The recover budget is
-// shared across failure kinds and resets only on boot (#175), the headline
+// The recover budget is shared across failure kinds and resets only on boot (#175), the headline
 // rotation clamps at the last message instead of wrapping (#183), and an
 // inactive viewer shows no loading UI at all (#181).
 test('failure sequences remount once per boot, then report every failure', async () => {

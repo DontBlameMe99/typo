@@ -33,11 +33,12 @@ describe('layoutRows', () => {
   const card: LibraryRow = { kind: 'note', key: 'note:a', result: { note: note('a.typ', 'A') } }
 
   test('keeps the length of each row kind in getItemLayout', () => {
-    const layout = layoutRows([chip, card, card])
-    expect(rowLayout(layout, 0).length).toBe(CHIP_HEIGHT + ROW_GAP)
-    expect(rowLayout(layout, 1).length).toBe(CARD_HEIGHT + ROW_GAP)
+    const space: LibraryRow = { kind: 'space', key: 'space:', height: 12 }
+    const layout = layoutRows([space, chip, card])
+    expect(rowLayout(layout, 0)).toEqual({ length: 12, offset: 0, index: 0 })
+    expect(rowLayout(layout, 1).length).toBe(CHIP_HEIGHT + ROW_GAP)
+    expect(rowLayout(layout, 1).offset).toBe(12)
     expect(rowLayout(layout, 2).length).toBe(CARD_HEIGHT + ROW_GAP)
-    expect(rowLayout(layout, 2).offset).toBe(CHIP_HEIGHT + ROW_GAP + CARD_HEIGHT + ROW_GAP)
-    expect(rowLayout(layout, 2).index).toBe(2)
+    expect(rowLayout(layout, 2).offset).toBe(12 + CHIP_HEIGHT + ROW_GAP)
   })
 })

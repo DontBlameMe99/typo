@@ -37,6 +37,9 @@ describe('PDF layout', () => {
       expect(() => pageLayout(value, 800, 384, 1)).toThrow('invalid dimensions')
     expect(() => pageLayout(1, 1e308, 384, 1)).toThrow('invalid dimensions')
     expect(clampZoom(Number.NaN)).toBe(1)
+    expect(clampZoom(0)).toBe(0.5)
+    expect(clampZoom(2)).toBe(2)
+    expect(clampZoom(99)).toBe(4)
   })
 })
 
@@ -58,8 +61,12 @@ describe('PDF page retention', () => {
     })
   })
 
-  test('drops pages that are stale or older than the cache size', () => {
-    expect(retainPages([0, 1], 5, 6, () => 1, 0)).toEqual({ keep: [], drop: [0, 1] })
+  test('never retains zero pixel pages outside the visible range, and visible pages survive any budget', () => {
+    expect(retainPages([0, 1, 2], 1, 1, (index) => (index === 0 ? 0 : 100), 4, 150)).toEqual({
+      keep: [1, 2],
+      drop: [0],
+    })
+    expect(retainPages([5], 5, 5, () => 9_999_999, 4, 10)).toEqual({ keep: [5], drop: [] })
   })
 
   test('keeps one page even when it alone exceeds the pixel budget', () => {
@@ -102,9 +109,15 @@ describe('PDF selection bands', () => {
     ])
   })
 
-  test('measures boxes from the corner of the selection surface', () => {
-    const bands = selectionBands(range([[10, 20, 30, 10]]), bounds(10, 5))
-    expect(bands).toEqual([{ left: 0, top: 15, right: 30, bottom: 25 }])
+  test('merges neighbouring boxes on the same line, measured from the selection surface', () => {
+    const bands = selectionBands(
+      range([
+        [10, 20, 20, 10],
+        [35, 20, 20, 10],
+      ]),
+      bounds(10, 5)
+    )
+    expect(bands).toEqual([{ left: 0, top: 15, right: 45, bottom: 25 }])
   })
 })
 
