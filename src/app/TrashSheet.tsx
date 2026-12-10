@@ -6,11 +6,11 @@ import { Icon } from '../icons'
 import { SearchBox } from '../SearchBox'
 import { useTheme } from '../theme'
 import type { Vault } from '../types'
-import { cachedTrashedItems, emptyTrash, listTrashedItems, type TrashedItem } from '../vault-trash'
+import { cachedTrashedItems, listTrashedItems, type TrashedItem } from '../vault-trash'
 import { timing } from './motion'
 import { errorText, useAlive } from './shared'
 import { useStyles } from './styles'
-import { BottomSheet, ConfirmDialog } from './ui'
+import { BottomSheet, ConfirmDialog, type Dismiss } from './ui'
 
 // Rows rise into place instead of appearing between frames, so a listing that
 // arrives after the sheet opened still reads as part of the same motion.
@@ -26,12 +26,12 @@ function sameItems(a: readonly TrashedItem[], b: readonly TrashedItem[]): boolea
 export function TrashSheet({
   vault,
   onRestore,
-  onEmptied,
+  onEmpty,
   onClose,
 }: {
   vault: Vault
   onRestore: (item: TrashedItem) => Promise<void>
-  onEmptied: () => void
+  onEmpty: () => Promise<void>
   onClose: () => void
 }) {
   const s = useStyles()
@@ -43,6 +43,10 @@ export function TrashSheet({
   const [confirming, setConfirming] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const alive = useAlive()
+  const dismiss = useRef<Dismiss>(() => {})
+  // Once the confirmation lands, a late read or delete result must not repaint
+  // the sheet that is already leaving.
+  const leaving = useRef(false)
 
   // A read that started before a mutation describes the trash as it was then,
   // so only the newest read may paint.
@@ -52,10 +56,12 @@ export function TrashSheet({
     try {
       const next = await listTrashedItems(vault)
       if (!alive.current || read !== reads.current) return false
+      if (leaving.current) return true
       setItems((current) => (current && sameItems(current, next) ? current : next))
       return true
     } catch (cause) {
       if (!alive.current || read !== reads.current) return false
+      if (leaving.current) return false
       setError(errorText(cause))
       // The read is over, so the sheet cannot keep saying it is still looking.
       setItems((current) => current ?? [])
@@ -99,28 +105,22 @@ export function TrashSheet({
     }
   }
 
-  const empty = async () => {
+  const empty = () => {
+    // The sheet is closing, so nothing in flight may repaint its rows.
+    leaving.current = true
     reads.current++
+    dismiss.current()
+    // The close animation keeps the rows on screen, so ignore taps on them
+    // while the delete runs. After the dismiss, since busy blocks it.
     setBusy(true)
-    setError(null)
-    try {
-      await emptyTrash(vault)
-      // The delete succeeded, so the rows cannot come back even if the read
-      // that follows fails.
-      setItems([])
-      onEmptied()
-      setQuery('')
-      await reload()
-    } catch (cause) {
-      const failure = errorText(cause)
-      // A provider can remove part of the trash before it reports the failure,
-      // so show what actually remains next to the original error. When it
-      // cannot be read either, drop rows that may no longer exist.
-      if (!(await reload())) setItems([])
-      setError(failure)
-    } finally {
-      setBusy(false)
-    }
+    void onEmpty()
+      .then(() => reload())
+      .catch(async () => {
+        // A provider can remove part of the trash before it reports the
+        // failure, so leave what actually remains for the next listing. The
+        // library carries the failure once settings closes.
+        await reload()
+      })
   }
 
   return (
@@ -129,6 +129,7 @@ export function TrashSheet({
         title="Trash"
         onClose={onClose}
         busy={busy}
+        dismissRef={dismiss}
         trailing={
           items && items.length > 0 ? (
             <Pressable
@@ -212,7 +213,7 @@ export function TrashSheet({
         onCancel={() => setConfirming(false)}
         onConfirm={() => {
           setConfirming(false)
-          void empty()
+          empty()
         }}
       />
     </>

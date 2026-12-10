@@ -58,6 +58,7 @@ import {
   vaultReachable,
 } from '../vault'
 import {
+  emptyTrash,
   moveFolderToFolder,
   restoreFolder,
   restoreNote,
@@ -168,6 +169,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const [picking, setPicking] = useState(false)
   const [error, setError] = useState<string | null>(launch.error)
   const [saveError, setSaveError] = useState<{ uri: string; message: string } | null>(null)
+  const [trashError, setTrashError] = useState<string | null>(null)
   const [query, setQuery] = useState('')
   const queryRef = useRef(query)
   queryRef.current = query
@@ -280,6 +282,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     setStartupReady(true)
     setQuery('')
     setError(null)
+    setTrashError(null)
     await forgetVaultSelection().catch(() => {})
   }, [])
 
@@ -561,6 +564,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     setPicking(true)
     setError(null)
     setSaveError(null)
+    setTrashError(null)
     try {
       const next = await pickVault()
       if (!mounted.current) return
@@ -595,6 +599,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       setTemplateCache(null)
       setMoving(null)
       setNotice(null)
+      setTrashError(null)
       setPrepared(null)
       pendingNote.current = null
       openingScreen.current = null
@@ -932,10 +937,22 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     [index, stopIndex]
   )
   // An undone trash move needs the copy that emptying removed, so the notice
-  // goes away with the trash.
-  const emptiedTrash = useCallback(() => {
+  // goes away with the trash. The delete waits behind any move already queued,
+  // so a note trashed as the trash empties cannot land in the folder being
+  // deleted. The sheet closes on the confirmation, so a failure surfaces in the
+  // library once the user is back from settings.
+  const emptyTrashNow = useCallback(() => {
+    const target = vaultRef.current
     setTrashUndo(null)
     setTrashNotice(null)
+    setTrashError(null)
+    if (!target) return Promise.resolve()
+    const emptied = trashQueue.current.then(() => emptyTrash(target))
+    trashQueue.current = emptied.catch((cause) => {
+      if (!mounted.current || vaultRef.current?.uri !== target.uri) return
+      setTrashError(errorText(cause))
+    })
+    return emptied
   }, [])
   const settleBack = useCallback(
     (exit: boolean, drain = true) => {
@@ -1368,11 +1385,14 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           </>
         ) : !setup || setupDone ? (
           <>
-            {(error || saveError) && (
+            {(error || saveError || trashError) && (
               <View style={s.errorInset}>
                 {error && <ErrorBanner message={error} onDismiss={() => setError(null)} />}
                 {saveError && (
                   <ErrorBanner message={saveError.message} onDismiss={() => setSaveError(null)} />
+                )}
+                {trashError && (
+                  <ErrorBanner message={trashError} onDismiss={() => setTrashError(null)} />
                 )}
               </View>
             )}
@@ -1698,7 +1718,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           quickTarget={quickTarget}
           picking={picking}
           onRestoreTrashed={restoreTrashed}
-          onEmptiedTrash={emptiedTrash}
+          onEmptyTrash={emptyTrashNow}
           onChangeFolder={() => {
             closeSettings()
             // The picker and the vault setup have to be visible, and neither
