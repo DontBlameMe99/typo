@@ -154,12 +154,12 @@
       "updatedAt": "2026-12-10T08:19:35.520Z"
     },
     "syntax/1000/open": {
-      "sha": "3cd8b3cc64e38dc5292ba755c7f52626fa9419e9",
+      "sha": "5e3d81311afdbdc73afbace84c6590abcf6202fb",
       "method": 2,
-      "medianMs": 4.094857999999931,
-      "worstMedianMs": 4.341819000000214,
+      "medianMs": 2.2020849999998973,
+      "worstMedianMs": 2.476360999999997,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-10T11:12:38.919Z"
+      "updatedAt": "2026-12-10T11:22:44.288Z"
     },
     "syntax/1000/scroll": {
       "sha": "3cd8b3cc64e38dc5292ba755c7f52626fa9419e9",
@@ -234,12 +234,12 @@
       "updatedAt": "2026-12-10T09:36:40.087Z"
     },
     "library/1000/sort-modified-desc": {
-      "sha": "3cd8b3cc64e38dc5292ba755c7f52626fa9419e9",
+      "sha": "5e3d81311afdbdc73afbace84c6590abcf6202fb",
       "method": 2,
-      "medianMs": 0.15922699999987344,
-      "worstMedianMs": 0.16912600000000566,
+      "medianMs": 0.11188100000003942,
+      "worstMedianMs": 0.11923799999999574,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-10T11:12:38.919Z"
+      "updatedAt": "2026-12-10T11:22:44.288Z"
     },
     "library/1000/sort-name-asc": {
       "sha": "0c465cf9ac38373b76e33a20257ea80dae73bfd0",
@@ -322,12 +322,12 @@
       "updatedAt": "2026-12-10T08:19:35.520Z"
     },
     "editor/20000-ranges/map": {
-      "sha": "7e20b49d59d8b839af8c17e88ade5c93157c296d",
+      "sha": "5e3d81311afdbdc73afbace84c6590abcf6202fb",
       "method": 2,
-      "medianMs": 0.9434229999999388,
-      "worstMedianMs": 1.2638150000000223,
+      "medianMs": 1.2108650000000125,
+      "worstMedianMs": 1.264248999999836,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-09T21:24:59.045Z"
+      "updatedAt": "2026-12-10T11:22:44.288Z"
     },
     "editor/20000-ranges/map-stalled": {
       "sha": "3184006f76c7abd1fd47b4ddef67af390f52250e",
@@ -346,12 +346,12 @@
       "updatedAt": "2026-12-10T10:33:33.725Z"
     },
     "workspace/510kb/render": {
-      "sha": "31bc4e0dd14d3149d0af172caa37660658c3e9cf",
+      "sha": "5e3d81311afdbdc73afbace84c6590abcf6202fb",
       "method": 2,
-      "medianMs": 0.17904900000030466,
-      "worstMedianMs": 0.18805199999997058,
+      "medianMs": 0.27547299999969255,
+      "worstMedianMs": 0.28107400000044436,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-10T08:19:35.520Z"
+      "updatedAt": "2026-12-10T11:22:44.288Z"
     }
   },
   "budgets": {
