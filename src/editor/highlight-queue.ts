@@ -63,6 +63,21 @@ export class HighlightQueue {
     const active = this.active
     this.active = null
     if (id === this.sequence) active.apply(ranges)
+    // A superseded result still carries usable ranges. The pending request
+    // holds the edits since this one was sent, so map the ranges through
+    // them and apply instead of dropping the snapshot while typing runs on.
+    // Without that chain the pending document is sent in full, and the
+    // result stays stale in the old sense.
+    else if (this.pending?.changes) {
+      const changes = this.pending.changes
+      active.apply(
+        ranges.flatMap(({ from, to, style }) => {
+          const mappedFrom = changes.mapPos(from, 1)
+          const mappedTo = changes.mapPos(to, -1)
+          return mappedFrom < mappedTo ? [{ from: mappedFrom, to: mappedTo, style }] : []
+        })
+      )
+    }
     this.pump()
   }
 
