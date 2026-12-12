@@ -8,6 +8,12 @@ export function loweredText(source: string): {
   map(at: number, end: number): FindSelection
 } {
   const text = source.toLocaleLowerCase()
+  if (text.length === source.length) {
+    // Folding preserved every code unit, so lowered offsets are source offsets.
+    // Building the boundary arrays below costs a per-code-point pass over the
+    // whole note, which dwarfed the search itself on large notes.
+    return { text, map: (at, end) => ({ start: at, end }) }
+  }
   const sourceBounds = [0]
   const loweredBounds = [0]
   let sourceOffset = 0

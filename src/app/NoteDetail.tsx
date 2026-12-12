@@ -35,7 +35,7 @@ import type { Note } from '../types'
 import { useAutoPdf } from '../useAutoPdf'
 import { prepareSource, saveNote } from '../vault'
 import { preparePdf } from '../vault-pdf'
-import { findFirst, findSelections, initialFindSelection } from './find'
+import { findSelections, initialFindSelection } from './find'
 import { Fade, IconFade, PillTabs, SLIDE_TIMING, Ticker, timing } from './motion'
 import { errorText, keyboardBehavior, useAlive } from './shared'
 import { useStyles } from './styles'
@@ -161,6 +161,16 @@ export function NoteDetail({
   const matches = useMemo(() => findSelections(deferredSource, find), [deferredSource, find])
   const matchCount = matches.length
   const matchCurrent = matchCount ? Math.min(matchIndex + 1, matchCount) : 0
+  // changeFind asks for the first match without scanning in the handler.
+  // The deferred memo above already scans for the count, so this applies
+  // matches[0] once that scan describes the current source. Navigation and
+  // edits clear the flag so a late settle cannot override their selection.
+  const findSelectionPending = useRef(false)
+  useLayoutEffect(() => {
+    if (!findSelectionPending.current || deferredSource !== source) return
+    findSelectionPending.current = false
+    setSelection(matches[0])
+  }, [matches, deferredSource, source])
   useEffect(() => {
     const current = editState.current
     if (current.documentId !== documentId || current.source !== current.savedNote.source) return
@@ -181,6 +191,7 @@ export function NoteDetail({
     setFocusFind(false)
     setMatchIndex(0)
     setSelection(undefined)
+    findSelectionPending.current = false
     setSharing(false)
     setOpeningPdf(false)
     setError(null)
@@ -324,6 +335,7 @@ export function NoteDetail({
     }
   }
   function closeFind() {
+    findSelectionPending.current = false
     setSelection(undefined)
     setFindOpen(false)
     setFocusFind(false)
@@ -333,12 +345,12 @@ export function NoteDetail({
   function changeFind(value: string) {
     setFind(value)
     setMatchIndex(0)
-    const selection = findFirst(source, value)
-    setSelection(selection)
+    findSelectionPending.current = true
   }
   function moveMatch(direction: number) {
     // Deferred matches still describe the previous source, so navigation
     // recomputes against the current text instead of applying stale offsets.
+    findSelectionPending.current = false
     const currentMatches = deferredSource === source ? matches : findSelections(source, find)
     if (!currentMatches.length) return
     const next =
@@ -503,6 +515,7 @@ export function NoteDetail({
                 onChangeText={(text) => {
                   setSource(text)
                   setSelection(undefined)
+                  findSelectionPending.current = false
                   scheduleSave()
                 }}
                 selection={selection}
