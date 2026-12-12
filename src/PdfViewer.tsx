@@ -35,6 +35,9 @@ function openLink(url: string) {
 
 type Props = {
   source: { uri: string } | null
+  // The document the place belongs to. A recompile rotates the pdf uri, so
+  // the uri cannot key the saved place.
+  placeKey: string
   style?: StyleProp<ViewStyle>
   // The loading overlay may animate and show. A viewer that is still behind the
   // source must not, since every frame it asks for redraws the whole screen.
@@ -56,6 +59,17 @@ function PdfViewer(props: Props) {
   const [trouble, setTrouble] = useState(false)
   const spin = useRef(new Animated.Value(0)).current
   const fade = useRef(new Animated.Value(0)).current
+  // The reader's place last reported by the page, kept so a recreated viewer
+  // (a tile session reloads it) resumes on the same page.
+  const place = useRef<{ key: string; scrollTop: number; scrollLeft: number; zoom: number } | null>(
+    null
+  )
+  const placeFor = (key: string) => {
+    const saved = place.current
+    return saved && saved.key === key
+      ? { scrollTop: saved.scrollTop, scrollLeft: saved.scrollLeft, zoom: saved.zoom }
+      : null
+  }
   const shade = useRef(new Animated.Value(1)).current
   const requested = useRef<string | null>(null)
   const reloads = useRef(0)
@@ -190,8 +204,18 @@ function PdfViewer(props: Props) {
     if (!ready || !source || requested.current === source) return
     requested.current = source
     setDisplayed(null)
-    web.current?.injectJavaScript(`window.typoPdf?.load(${inlineJson(source)});true;`)
-  }, [ready, source])
+    // A recompile rotates the uri (its cache key includes the source hash),
+    // so the place is keyed by document, not uri. Another note never
+    // inherits this place.
+    const saved = place.current
+    const restore =
+      saved && saved.key === props.placeKey
+        ? { scrollTop: saved.scrollTop, scrollLeft: saved.scrollLeft, zoom: saved.zoom }
+        : null
+    web.current?.injectJavaScript(
+      `window.typoPdf?.load(${inlineJson(source)},${inlineJson(restore)});true;`
+    )
+  }, [ready, source, props.placeKey])
 
   // A WebView is recycled now and then, and the load after that works. One
   // remount covers a failed viewer before it becomes a message, the same way
@@ -237,7 +261,7 @@ function PdfViewer(props: Props) {
                 setDisplayed(null)
                 if (target)
                   web.current?.injectJavaScript(
-                    `window.typoPdf.theme(${theme});window.typoPdf.load(${inlineJson(target)});true;`
+                    `window.typoPdf.theme(${theme});window.typoPdf.load(${inlineJson(target)},${inlineJson(placeFor(latest.current.placeKey))});true;`
                   )
                 setReady(true)
               } else if (
@@ -245,6 +269,26 @@ function PdfViewer(props: Props) {
                 message.uri === (latest.current.source?.uri ?? requested.current)
               )
                 setDisplayed(message.uri)
+              else if (
+                message.type === 'place' &&
+                message.uri === (latest.current.source?.uri ?? requested.current) &&
+                typeof message.uri === 'string' &&
+                typeof message.scrollTop === 'number' &&
+                Number.isFinite(message.scrollTop) &&
+                message.scrollTop >= 0 &&
+                typeof message.scrollLeft === 'number' &&
+                Number.isFinite(message.scrollLeft) &&
+                message.scrollLeft >= 0 &&
+                typeof message.zoom === 'number' &&
+                Number.isFinite(message.zoom) &&
+                message.zoom > 0
+              )
+                place.current = {
+                  key: latest.current.placeKey,
+                  scrollTop: message.scrollTop,
+                  scrollLeft: message.scrollLeft,
+                  zoom: message.zoom,
+                }
               else if (message.type === 'link' && typeof message.url === 'string')
                 openLink(message.url)
               else if (message.type === 'error' && typeof message.message === 'string')

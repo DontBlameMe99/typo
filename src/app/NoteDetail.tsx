@@ -12,6 +12,7 @@ import {
 } from 'react'
 import {
   AccessibilityInfo,
+  AppState,
   Keyboard,
   KeyboardAvoidingView,
   Platform,
@@ -27,13 +28,14 @@ import type { PdfWorkspace } from '../compiler/workspace'
 import { isRootTemplate } from '../core'
 import { ErrorBanner, ErrorSlot } from '../ErrorBanner'
 import { Icon } from '../icons'
+import { noteReload } from '../note-reload'
 import Pdf from '../PdfViewer'
 import { SearchBox } from '../SearchBox'
 import { SourceEditor, type SourceEditorHandle } from '../SourceEditor'
 import { useTheme } from '../theme'
 import type { Note } from '../types'
 import { useAutoPdf } from '../useAutoPdf'
-import { prepareSource, saveNote } from '../vault'
+import { prepareSource, readNote, saveNote } from '../vault'
 import { preparePdf } from '../vault-pdf'
 import { findSelections, initialFindSelection } from './find'
 import { Fade, IconFade, PillTabs, SLIDE_TIMING, Ticker, timing } from './motion'
@@ -140,6 +142,54 @@ export function NoteDetail({
     }
   }, [note])
   const autoPdf = useAutoPdf({ note: savedNote, source, workspace, enabled: active })
+  // Returning from another activity (a quick tile appends behind the open
+  // note) can leave disk ahead of savedNote. Re-reading the one open note
+  // here lands before the editor can be typed in again, instead of waiting
+  // for the whole-vault scan, whose clean-reload loses the race to the next
+  // keystroke. A diverged editor keeps its edits and the save guard keeps
+  // refusing to overwrite disk.
+  async function checkDiskOnReturn() {
+    const before = editState.current
+    if (!alive.current || closing.current || !before.active || before.opening) return
+    const documentIdAtRead = before.documentId
+    let fresh: Note
+    try {
+      fresh = await readNote(before.savedNote)
+    } catch {
+      return
+    }
+    const current = editState.current
+    if (!alive.current || closing.current || current.documentId !== documentIdAtRead) return
+    // A save landed during the read, so this fresh copy is measured against
+    // an older base. The next save or return re-decides against current disk.
+    if (current.savedNote.source !== before.savedNote.source) return
+    const decision = noteReload(fresh.source, current.savedNote.source, current.source)
+    if (decision === 'adopt') adoptDisk(fresh)
+    else if (decision === 'conflict')
+      setError(
+        'The file changed on disk while you were away. Your edits have been kept. Reopen the note to load the file.'
+      )
+  }
+  function adoptDisk(fresh: Note) {
+    editState.current.savedNote = fresh
+    if (editState.current.source !== fresh.source) {
+      editState.current.source = fresh.source
+      setSource(fresh.source)
+    }
+    setSavedNote(fresh)
+    setError(null)
+    onSave(fresh)
+  }
+  const diskCheck = useRef(checkDiskOnReturn)
+  diskCheck.current = checkDiskOnReturn
+  useEffect(() => {
+    const subscription = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return
+      if (writing.current) void writing.current.then(() => void diskCheck.current())
+      else void diskCheck.current()
+    })
+    return () => subscription.remove()
+  }, [])
   useEffect(() => {
     if (!active) {
       announced.current = null
@@ -246,6 +296,29 @@ export function NoteDetail({
         onSave(updated)
       } catch (cause) {
         const message = errorText(cause)
+        // The disk copy moved since savedNote (a tile append, an external
+        // edit). A clean editor, or one already matching disk, adopts disk
+        // and finishes. A diverged editor keeps the guard's error and its
+        // edits; saving stays refused until the note is reopened.
+        let fresh: Note | null = null
+        try {
+          fresh = await readNote(current.savedNote)
+        } catch {
+          fresh = null
+        }
+        if (fresh && alive.current) {
+          const now = editState.current
+          if (
+            now.documentId === current.documentId &&
+            now.savedNote.uri === current.savedNote.uri &&
+            now.savedNote.source === current.savedNote.source
+          ) {
+            if (noteReload(fresh.source, now.savedNote.source, now.source) === 'adopt') {
+              adoptDisk(fresh)
+              continue
+            }
+          }
+        }
         if (alive.current) setError(message)
         return message
       }
@@ -471,6 +544,7 @@ export function NoteDetail({
               {showPdf ? (
                 <Pdf
                   source={pdfSource}
+                  placeKey={documentId}
                   style={s.pdf}
                   active={active && mode === 'pdf' && !compileError}
                   onError={onPdfError}

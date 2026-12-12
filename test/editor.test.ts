@@ -194,6 +194,28 @@ test('a reused editor ignores changes, saves, paints, and focus from another not
   }
 })
 
+test('editor place reports carry caret, scroll, and focus for the matching note only', () => {
+  const place = {
+    type: 'place',
+    documentId: 'note-a:3',
+    session: 1,
+    place: { selection: { from: 4, to: 9 }, scrollTop: 260, focused: true },
+  } as const
+  expect(editorMessage(JSON.stringify(place), 'note-a:3')).toEqual(place)
+  expect(editorMessage(JSON.stringify(place), 'note-b:2')).toBeNull()
+  const invalid = [
+    { ...place, place: { selection: { from: 9, to: 4 }, scrollTop: 260, focused: true } },
+    { ...place, place: { selection: { from: -1, to: 4 }, scrollTop: 260, focused: true } },
+    { ...place, place: { selection: { from: 4, to: 9 }, scrollTop: -1, focused: true } },
+    { ...place, place: { selection: { from: 4, to: 9 }, scrollTop: 260, focused: 'yes' } },
+    { ...place, place: { selection: { from: 4.5, to: 9 }, scrollTop: 260, focused: true } },
+  ]
+  for (const message of invalid)
+    expect(() => editorMessage(JSON.stringify(message), 'note-a:3')).toThrow(
+      'Invalid editor message.'
+    )
+})
+
 test('normalizes line endings before applying editor offsets', () => {
   const mirror = normalizeSource('one\r\ntwo')
   expect(applyEditorChange(mirror, { from: 4, to: 4, insert: 'X' })).toBe('one\nXtwo')
