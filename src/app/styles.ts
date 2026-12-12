@@ -1,6 +1,6 @@
 import { useMemo } from 'react'
 import { StyleSheet } from 'react-native'
-import { CARD_HEIGHT, CHIP_HEIGHT, ROW_GAP } from '../library-rows'
+import { CARD_HEIGHT, CHIP_HEIGHT, COMPACT_CARD_HEIGHT, ROW_GAP } from '../library-rows'
 import type { ThemeColors } from '../theme'
 import { useTheme } from '../theme'
 import {
@@ -11,7 +11,7 @@ import {
   SLIDER_KNOB_SIZE,
 } from './shared'
 
-const NOTE_DOCK_TOP = 12
+const NOTE_DOCK_TOP = 8
 // Close controls match the library settings button so navigation never changes size.
 const BAR_HEIGHT = MARK_SIZE
 
@@ -53,9 +53,9 @@ function makeStyles(colors: ThemeColors) {
       flexDirection: 'row',
       alignItems: 'center',
       gap: 8,
-      paddingTop: 12,
+      paddingTop: 8,
       paddingHorizontal: 16,
-      paddingBottom: 28,
+      paddingBottom: 12,
       backgroundColor: colors.paper,
     },
     barButton: {
@@ -147,7 +147,7 @@ function makeStyles(colors: ThemeColors) {
       alignItems: 'center',
       justifyContent: 'center',
     },
-    list: { paddingTop: LIBRARY_LIST_TOP, paddingBottom: 140 },
+    list: { paddingTop: LIBRARY_LIST_TOP, paddingBottom: 112 },
     emptyList: { flexGrow: 1 },
     listLayer: { backgroundColor: colors.paper },
     hiddenList: {
@@ -204,13 +204,15 @@ function makeStyles(colors: ThemeColors) {
     },
     cardRow: {
       flex: 1,
-      paddingVertical: 14,
+      paddingVertical: 10,
       paddingHorizontal: 20,
       borderRadius: 18,
       backgroundColor: colors.soft,
       borderWidth: 1,
       borderColor: colors.line,
     },
+    cardShellCompact: { height: COMPACT_CARD_HEIGHT },
+    cardRowCompact: { paddingVertical: 16 },
     cardHead: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -267,9 +269,9 @@ function makeStyles(colors: ThemeColors) {
     swipeForeground: { flex: 1, zIndex: 2 },
     rowPressed: { backgroundColor: colors.soft },
     fab: {
-      width: 60,
-      height: 60,
-      borderRadius: 30,
+      width: MARK_SIZE,
+      height: MARK_SIZE,
+      borderRadius: MARK_SIZE / 2,
       backgroundColor: colors.accent,
       alignItems: 'center',
       justifyContent: 'center',
@@ -280,8 +282,8 @@ function makeStyles(colors: ThemeColors) {
       width: MARK_SIZE,
       height: MARK_SIZE,
       borderRadius: MARK_SIZE / 2,
-      marginTop: 12,
-      marginBottom: 28,
+      marginTop: 8,
+      marginBottom: 12,
       marginLeft: 16,
       marginRight: 5,
       backgroundColor: colors.surface,
@@ -293,7 +295,7 @@ function makeStyles(colors: ThemeColors) {
       position: 'absolute',
       left: 16,
       right: 16,
-      bottom: 116,
+      bottom: 88,
       minHeight: 68,
       borderRadius: 22,
       paddingVertical: 12,
@@ -536,7 +538,7 @@ function makeStyles(colors: ThemeColors) {
       fontSize: 15,
       color: colors.accent,
     },
-    searchList: { paddingTop: 12, paddingBottom: 140 },
+    searchList: { paddingTop: 12, paddingBottom: 112 },
     highlight: {
       borderRadius: 4,
       paddingHorizontal: 2,
@@ -594,16 +596,16 @@ function makeStyles(colors: ThemeColors) {
     searchHit: {
       flex: 1,
       minWidth: 0,
-      paddingTop: 12,
+      paddingTop: 8,
       paddingLeft: 5,
       paddingRight: 5,
-      paddingBottom: 28,
+      paddingBottom: 12,
     },
     dockButton: {
-      paddingTop: 12,
+      paddingTop: 8,
       paddingLeft: 5,
       paddingRight: 16,
-      paddingBottom: 28,
+      paddingBottom: 12,
     },
     searchAction: {
       width: 44,
@@ -905,7 +907,7 @@ function makeStyles(colors: ThemeColors) {
       gap: 8,
       paddingHorizontal: DOCK_INSET,
       paddingTop: NOTE_DOCK_TOP,
-      paddingBottom: 28,
+      paddingBottom: 12,
     },
     noteBarArea: {
       flex: 1,

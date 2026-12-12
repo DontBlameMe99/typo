@@ -10,6 +10,7 @@ import {
   View,
   type ViewStyle,
 } from 'react-native'
+import { MARK_SIZE } from './app/shared'
 import { FLOATING_SHADOW } from './app/styles'
 import { Icon } from './icons'
 import { useTheme } from './theme'
@@ -72,13 +73,13 @@ function useSearchBoxStyles(colors: ReturnType<typeof useTheme>['colors']) {
     () =>
       StyleSheet.create({
         box: {
-          height: 60,
+          height: MARK_SIZE,
           flexDirection: 'row',
           alignItems: 'center',
           gap: 12,
           paddingLeft: 18,
           paddingRight: 14,
-          borderRadius: 30,
+          borderRadius: MARK_SIZE / 2,
           backgroundColor: colors.surface,
           borderWidth: 1.5,
           borderColor: colors.accent,

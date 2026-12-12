@@ -13,7 +13,12 @@ export type RowLayout = { length: number; offset: number }
 export const SWIPE_CHIP_REVEAL = 96
 export const SWIPE_CARD_REVEAL = 120
 export const CHIP_HEIGHT = 54
-export const CARD_HEIGHT = 96
+// Two preview lines fill the card: 10dp top and bottom padding, the 24dp
+// head, and two 20dp lines in cardRow (styles.ts), less the 1dp borders
+// taken out of the bottom padding. One preview line leaves 20dp spare.
+export const CARD_HEIGHT = 86
+// Title-only search rows: 16dp padding around the 24dp head, same border note.
+export const COMPACT_CARD_HEIGHT = 56
 export const ROW_GAP = 8
 
 function rowLength(row: LibraryRow): number {
