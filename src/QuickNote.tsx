@@ -7,10 +7,12 @@ import {
   QuickToolbar,
   quickErrorText,
   toastQuickError,
+  useQuickCapture,
   useQuickClose,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
+  useQuickVaultReady,
 } from './quick-sheet'
 import { SyntaxTextInput } from './SyntaxTextInput'
 import { useTheme } from './theme'
@@ -42,6 +44,7 @@ function QuickNote() {
   const { colors } = useTheme()
   const s = useQuickStyles()
   const f = useQuickFormStyles(180)
+  const capture = useQuickCapture()
   const [state, setState] = useState<VaultState>({ kind: 'loading' })
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
@@ -75,6 +78,7 @@ function QuickNote() {
   }, [])
 
   const close = useQuickClose()
+  useQuickVaultReady(state.kind === 'ready')
   useQuickSheet(close)
   function create() {
     if (state.kind !== 'ready' || !title.trim() || submitted.current) return
@@ -130,7 +134,11 @@ function QuickNote() {
                 placeholder="Give it a title"
                 placeholderTextColor={colors.muted}
                 value={title}
-                onChangeText={setTitle}
+                onChangeText={(text) => {
+                  capture.firstKeystroke()
+                  setTitle(text)
+                }}
+                onFocus={capture.firstFocus}
                 autoFocus
                 maxLength={180}
                 cursorColor={colors.accent}
@@ -146,7 +154,11 @@ function QuickNote() {
                 editable
                 placeholder="Start anywhere. A sentence, a thought, a possibility…"
                 value={body}
-                onChangeText={setBody}
+                onChangeText={(text) => {
+                  capture.firstKeystroke()
+                  setBody(text)
+                }}
+                onFocus={capture.firstFocus}
                 style={f.body}
               />
             </ScrollView>

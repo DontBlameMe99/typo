@@ -13,6 +13,7 @@ import {
 import { MARK_SIZE } from './app/shared'
 import { FLOATING_SHADOW } from './app/styles'
 import { Icon } from './icons'
+import { useQuickFonts } from './quick-sheet'
 import { useTheme } from './theme'
 
 export function SearchBox({
@@ -69,6 +70,7 @@ export function SearchBox({
 }
 
 function useSearchBoxStyles(colors: ReturnType<typeof useTheme>['colors']) {
+  const fonts = useQuickFonts()
   return useMemo(
     () =>
       StyleSheet.create({
@@ -90,12 +92,12 @@ function useSearchBoxStyles(colors: ReturnType<typeof useTheme>['colors']) {
           flex: 1,
           minWidth: 0,
           color: colors.ink,
-          fontFamily: 'DMSans_400Regular',
+          fontFamily: fonts.regular,
           fontSize: 17,
           paddingVertical: 0,
           paddingHorizontal: 0,
         },
       }),
-    [colors]
+    [colors, fonts]
   )
 }

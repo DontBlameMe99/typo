@@ -1,11 +1,12 @@
 import { DMSans_400Regular, DMSans_600SemiBold, useFonts } from '@expo-google-fonts/dm-sans'
 import * as SplashScreen from 'expo-splash-screen'
 import type * as React from 'react'
-import { useCallback, useEffect, useMemo } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef } from 'react'
 import {
   ActivityIndicator,
   AppState,
   Keyboard,
+  Platform,
   Pressable,
   StyleSheet,
   Text,
@@ -18,20 +19,103 @@ import {
 } from 'react-native-safe-area-context'
 import { finishQuickTile, toastQuickFailure } from './quick-tile-native'
 import { markQuickTileOpened } from './quick-tile-session'
+import { markStartup, reportStartup } from './startup'
 import { ThemeProvider, useTheme } from './theme'
 
 const fonts = { DMSans_400Regular, DMSans_600SemiBold }
 
+// The sheet paints in the system font on the first frame, then DM Sans swaps
+// in place once it loads. A cold tile launch never waits on font files behind
+// the splash. App.tsx keeps its own gate for the library.
+const fallbackFonts = {
+  regular: Platform.select({ android: 'sans-serif', default: undefined }),
+  semiBold: Platform.select({ android: 'sans-serif-medium', default: undefined }),
+}
+const loadedFonts = {
+  regular: 'DMSans_400Regular',
+  semiBold: 'DMSans_600SemiBold',
+}
+
+type QuickFonts = { regular: string | undefined; semiBold: string | undefined }
+
+type QuickSheetContextValue = {
+  fonts: QuickFonts
+  reveal: () => void
+  firstFocus: () => void
+  firstKeystroke: () => void
+}
+
+const QuickSheetContext = createContext<QuickSheetContextValue | null>(null)
+
+export function useQuickFonts(): QuickFonts {
+  return useContext(QuickSheetContext)?.fonts ?? loadedFonts
+}
+
+export function useQuickCapture(): QuickSheetContextValue {
+  const value = useContext(QuickSheetContext)
+  if (!value) throw new Error('useQuickCapture must be used inside QuickSheetRoot.')
+  return value
+}
+
+export function useQuickVaultReady(ready: boolean, reportOnReady = false): void {
+  const reveal = useQuickCapture().reveal
+  useEffect(() => {
+    if (!ready) return
+    markStartup('quick-vault')
+    reveal()
+    // Sheets with no keystroke of their own (the import picker) report here.
+    if (reportOnReady) reportStartup()
+  }, [ready, reveal, reportOnReady])
+}
+
 export function QuickSheetRoot({ children }: { children: React.ReactNode }) {
-  const [loaded, fontError] = useFonts(fonts)
+  const [loaded] = useFonts(fonts)
+  const revealed = useRef(false)
+  const focused = useRef(false)
+  const keystroked = useRef(false)
+  const fontsReady = loaded
   useEffect(() => {
     markQuickTileOpened()
+    markStartup('quick-sheet')
+  }, [])
+  useEffect(() => {
+    if (fontsReady) markStartup('quick-fonts')
+  }, [fontsReady])
+  // The splash hides only when sheet content signals it is usable: a mounted
+  // form, a first focus, or a settled error. Mounting this root is not enough
+  // on its own, because the vault read lands in a later commit.
+  const reveal = useCallback(() => {
+    if (revealed.current) return
+    revealed.current = true
+    markStartup('quick-reveal')
     void SplashScreen.hideAsync().catch(() => {})
   }, [])
-  if (!loaded && !fontError) return null
+  const firstFocus = useCallback(() => {
+    if (focused.current) return
+    focused.current = true
+    markStartup('quick-focus')
+    reveal()
+  }, [reveal])
+  const firstKeystroke = useCallback(() => {
+    if (keystroked.current) return
+    keystroked.current = true
+    markStartup('quick-keystroke')
+    reportStartup()
+  }, [])
+  const value = useMemo<QuickSheetContextValue>(
+    () => ({
+      fonts: fontsReady ? loadedFonts : fallbackFonts,
+      reveal,
+      firstFocus,
+      firstKeystroke,
+    }),
+    [fontsReady, reveal, firstFocus, firstKeystroke]
+  )
   return (
     <SafeAreaProvider initialMetrics={initialWindowMetrics}>
-      <ThemeProvider>{children}</ThemeProvider>
+      <QuickSheetContext.Provider value={value}>
+        <ThemeProvider>{children}</ThemeProvider>
+      </QuickSheetContext.Provider>
     </SafeAreaProvider>
   )
 }
@@ -75,6 +159,13 @@ export function QuickStatus({
 }) {
   const { colors } = useTheme()
   const s = useQuickStyles()
+  const reveal = useContext(QuickSheetContext)?.reveal
+  const isLoading = status === 'loading'
+  useEffect(() => {
+    // A missing vault or an error is settled sheet content, so the splash can
+    // leave for it. Loading keeps the splash until the form or this status.
+    if (!isLoading) reveal?.()
+  }, [reveal, isLoading])
   return (
     <View style={s.center}>
       {status === 'loading' ? (
@@ -145,10 +236,15 @@ export function QuickToolbar({
 export function useQuickStyles() {
   const { colors } = useTheme()
   const { bottom } = useSafeAreaInsets()
-  return useMemo(() => quickStyles(colors, bottom), [colors, bottom])
+  const fonts = useQuickFonts()
+  return useMemo(() => quickStyles(colors, bottom, fonts), [colors, bottom, fonts])
 }
 
-function quickStyles(colors: ReturnType<typeof useTheme>['colors'], bottom: number) {
+function quickStyles(
+  colors: ReturnType<typeof useTheme>['colors'],
+  bottom: number,
+  fonts: QuickFonts
+) {
   return StyleSheet.create({
     root: { flex: 1 },
     backdrop: { flex: 1, justifyContent: 'flex-end', backgroundColor: 'rgba(0, 0, 0, 0.45)' },
@@ -173,14 +269,14 @@ function quickStyles(colors: ReturnType<typeof useTheme>['colors'], bottom: numb
     },
     heading: {
       flex: 1,
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 22,
       letterSpacing: -0.4,
       color: colors.ink,
       textAlign: 'center',
     },
     close: { minWidth: 64, height: 44, justifyContent: 'center' },
-    closeText: { fontFamily: 'DMSans_600SemiBold', fontSize: 15, color: colors.muted },
+    closeText: { fontFamily: fonts.semiBold, fontSize: 15, color: colors.muted },
     action: {
       minWidth: 96,
       height: 44,
@@ -192,12 +288,12 @@ function quickStyles(colors: ReturnType<typeof useTheme>['colors'], bottom: numb
     },
     actionOff: { backgroundColor: colors.surface },
     actionContent: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    actionText: { fontFamily: 'DMSans_600SemiBold', fontSize: 16, color: colors.onAccent },
+    actionText: { fontFamily: fonts.semiBold, fontSize: 16, color: colors.onAccent },
     actionTextOff: { color: colors.muted },
     pressed: { opacity: 0.6 },
     center: { flex: 1, alignItems: 'center', justifyContent: 'center', padding: 32, gap: 20 },
     notice: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 16,
       lineHeight: 24,
       color: colors.muted,
@@ -212,7 +308,7 @@ function quickStyles(colors: ReturnType<typeof useTheme>['colors'], bottom: numb
       justifyContent: 'center',
     },
     noticeButtonText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 16,
       color: colors.ink,
     },
@@ -222,18 +318,23 @@ function quickStyles(colors: ReturnType<typeof useTheme>['colors'], bottom: numb
 
 export function useQuickFormStyles(bodyMinHeight: number) {
   const { colors } = useTheme()
-  return useMemo(() => formStyles(colors, bodyMinHeight), [colors, bodyMinHeight])
+  const fonts = useQuickFonts()
+  return useMemo(() => formStyles(colors, bodyMinHeight, fonts), [colors, bodyMinHeight, fonts])
 }
 
 export function quickErrorText(error: unknown, fallback: string): string {
   return error instanceof Error ? error.message : fallback
 }
 
-function formStyles(colors: ReturnType<typeof useTheme>['colors'], bodyMinHeight: number) {
+function formStyles(
+  colors: ReturnType<typeof useTheme>['colors'],
+  bodyMinHeight: number,
+  fonts: QuickFonts
+) {
   return StyleSheet.create({
     form: { paddingTop: 24, paddingHorizontal: 20, paddingBottom: 40, flexGrow: 1 },
     title: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 32,
       lineHeight: 38,
       letterSpacing: -0.8,
@@ -248,7 +349,7 @@ function formStyles(colors: ReturnType<typeof useTheme>['colors'], bodyMinHeight
       borderBottomColor: colors.line,
     },
     targetText: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 14,
       color: colors.muted,
     },
@@ -256,7 +357,7 @@ function formStyles(colors: ReturnType<typeof useTheme>['colors'], bodyMinHeight
       flex: 1,
       minHeight: bodyMinHeight,
       padding: 0,
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 18,
       lineHeight: 27,
       color: colors.ink,
