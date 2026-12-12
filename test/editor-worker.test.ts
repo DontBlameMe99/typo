@@ -1,5 +1,5 @@
 import { expect, test } from 'bun:test'
-import { Text } from '@codemirror/state'
+import { EditorState, Text } from '@codemirror/state'
 import {
   HighlightQueue,
   type HighlightRequest,
@@ -35,6 +35,25 @@ test('highlighting allows one active request, coalesces edits, and ignores stale
   expect(sent).toHaveLength(2)
   queue.complete(3, [])
   expect(applied).toEqual([[]])
+})
+
+test('highlighting applies a superseded result mapped through pending edits', () => {
+  const sent: HighlightRequest[] = []
+  const applied: Highlight[][] = []
+  const queue = new HighlightQueue((request) => sent.push(request))
+  queue.ready()
+  const first = EditorState.create({ doc: 'first' })
+  queue.request(first.doc, range, (ranges) => applied.push(ranges))
+  const edited = first.update({ changes: { from: 0, to: 0, insert: '>> ' } })
+  queue.request(edited.state.doc, range, (ranges) => applied.push(ranges), edited.changes)
+  expect(sent).toHaveLength(1)
+  // The first result is superseded, but its ranges map cleanly onto the
+  // pending document, so applying them keeps completions alive while typing.
+  queue.complete(1, [{ from: 0, to: 5, style: 'number' }])
+  expect(applied).toEqual([[{ from: 3, to: 8, style: 'number' }]])
+  expect(sent.map((request) => request.id)).toEqual([1, 2])
+  queue.complete(2, [])
+  expect(applied).toEqual([[{ from: 3, to: 8, style: 'number' }], []])
 })
 
 test('the real editor worker parses edits and reuses source for viewport-only requests', async () => {

@@ -187,4 +187,74 @@ describe('autoEdit', () => {
       run
     )
   })
+
+  test('task, alpha, and term items continue with the right marker', () => {
+    const nextMarkerFor = (marker: string) =>
+      marker === 'a.'
+        ? 'b.'
+        : marker === 'y.'
+          ? 'z.'
+          : marker === 'A.'
+            ? 'B.'
+            : marker === '9.'
+              ? '10.'
+              : marker === '/ Term:'
+                ? '/'
+                : marker
+    fc.assert(
+      fc.property(
+        fc.record({
+          indent: listLineShape.indent,
+          marker: fc.constantFrom('-', '+', '9.', 'a.', 'y.', 'A.', '/ Term:'),
+          box: fc.constantFrom('', ' [ ]', ' [x]'),
+          body: fc.constantFrom('task', 'a b', 'done ', 'x'),
+        }),
+        ({ indent, marker, box, body }) => {
+          // A box after a term marker is body text, not a task box.
+          const taskBox = marker === '/ Term:' ? '' : box ? ' [ ]' : ''
+          const line = `${indent}${marker === '/ Term:' ? '/ Term:' : marker}${marker === '/ Term:' ? '' : box} ${body}`
+          const got = autoEdit(line, line.length, '\n')
+          expect(got).not.toBeNull()
+          if (!got) return
+          const insert = `\n${indent}${nextMarkerFor(marker)}${taskBox} `
+          expect(got).toEqual({
+            from: line.length,
+            to: line.length,
+            insert,
+            cursor: line.length + insert.length,
+          })
+        }
+      ),
+      run
+    )
+  })
+
+  test('every pair opener pairs at the caret and types over its closer', () => {
+    const closers = { '"': '"', '*': '*', _: '_', $: '$', '(': ')', '[': ']' } as const
+    fc.assert(
+      fc.property(
+        word,
+        fc.constantFrom(...(Object.keys(closers) as (keyof typeof closers)[])),
+        (prefix, opener) => {
+          const closer = closers[opener]
+          const paired = autoEdit(prefix, prefix.length, opener)
+          expect(paired).toEqual({
+            from: prefix.length,
+            to: prefix.length,
+            insert: opener + closer,
+            cursor: prefix.length + 1,
+          })
+          const line = prefix + opener + closer
+          const over = autoEdit(line, prefix.length + 1, opener)
+          expect(over).toEqual({
+            from: prefix.length + 1,
+            to: prefix.length + 2,
+            insert: closer,
+            cursor: prefix.length + 2,
+          })
+        }
+      ),
+      run
+    )
+  })
 })

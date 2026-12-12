@@ -33,6 +33,9 @@ export function trackTouchGestures(
       if (backTouch) return
       const touch = event.touches[0]
       if (!touch || !inBackZone(touch.clientX)) return
+      // A drag that starts with text selected is adjusting that selection,
+      // not an Android back swipe, so the editor keeps the touch.
+      if (!view.state.selection.main.empty) return
       backTouch = {
         id: touch.identifier,
         x: touch.clientX,
