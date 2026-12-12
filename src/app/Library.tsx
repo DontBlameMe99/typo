@@ -15,6 +15,7 @@ import {
   FlatList,
   Keyboard,
   KeyboardAvoidingView,
+  Linking,
   Pressable,
   Text,
   type TextInput,
@@ -39,6 +40,7 @@ import {
   storeQuickAppendTarget,
 } from '../quick-append-config'
 import { SearchBox } from '../SearchBox'
+import { parseSetupRoute } from '../setup-route'
 import { loadSortSync, storeSort } from '../sort'
 import { loadStarsSync, storeStars } from '../stars'
 import { markStartup, reportStartup } from '../startup'
@@ -206,6 +208,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const [moving, setMoving] = useState<MovingItem | null>(null)
   const [notice, setNotice] = useState<NoticeData | null>(null)
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [settingsInitialTab, setSettingsInitialTab] = useState<
+    'interface' | 'library' | 'about' | undefined
+  >(undefined)
+  const [settingsRouteNonce, setSettingsRouteNonce] = useState(0)
   const [stars, setStars] = useState<string[]>(launch.stars)
   const starsRef = useRef(stars)
   starsRef.current = stars
@@ -1502,7 +1508,38 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     settleBack(false, false)
     openingScreen.current = null
     setSettingsOpen(false)
+    setSettingsInitialTab(undefined)
   }
+  // A dead tile sends the app here once. The vault route needs no action
+  // beyond landing on the library, which already shows onboarding with no
+  // vault. The append route opens Settings on its Library tab.
+  useEffect(() => {
+    let cancelled = false
+    const apply = (url: string | null | undefined) => {
+      const route = parseSetupRoute(url)
+      if (!route || cancelled) return
+      if (route === 'settings-library') {
+        if (backGate.blockOpening()) return
+        Keyboard.dismiss()
+        openingScreen.current = 'settings'
+        setSettingsInitialTab('library')
+        setSettingsRouteNonce((nonce) => nonce + 1)
+        setSettingsOpen(true)
+      } else {
+        openingScreen.current = null
+        setSettingsInitialTab(undefined)
+        setSettingsOpen(false)
+      }
+    }
+    void Linking.getInitialURL()
+      .then(apply)
+      .catch(() => {})
+    const subscription = Linking.addEventListener('url', ({ url }) => apply(url))
+    return () => {
+      cancelled = true
+      subscription.remove()
+    }
+  }, [backGate])
   const openCreate = () => {
     if (backGate.blockOpening()) return
     Keyboard.dismiss()
@@ -1685,6 +1722,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
                     if (backGate.blockOpening()) return
                     Keyboard.dismiss()
                     openingScreen.current = 'settings'
+                    setSettingsInitialTab(undefined)
                     setSettingsOpen(true)
                   }}
                   style={({ pressed }) => [s.markButton, pressed && s.pressed]}
@@ -1902,6 +1940,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       )}
       {settingsOpen && vault && (
         <Settings
+          key={settingsRouteNonce}
           vault={vault}
           vaultName={vault.name}
           notes={notes}
@@ -1932,6 +1971,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
             })
           }}
           onClose={closeSettings}
+          initialTab={settingsInitialTab}
         />
       )}
       {sortOpen && (

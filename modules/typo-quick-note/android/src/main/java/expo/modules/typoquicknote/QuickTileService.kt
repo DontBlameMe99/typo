@@ -3,6 +3,7 @@ package expo.modules.typoquicknote
 import android.app.ActivityOptions
 import android.app.PendingIntent
 import android.content.Intent
+import android.net.Uri
 import android.os.Build
 import android.service.quicksettings.Tile
 import android.service.quicksettings.TileService
@@ -27,7 +28,11 @@ abstract class QuickTileService : TileService() {
 
   override fun onClick() {
     super.onClick()
-    if (!available()) return
+    val route = setupRoute()
+    if (route != null) {
+      launchSetup(route)
+      return
+    }
     val activity =
       if (component == "quickAppend") QuickAppendActivity::class.java else QuickNoteActivity::class.java
     launch(Intent(this, activity))
@@ -35,10 +40,33 @@ abstract class QuickTileService : TileService() {
 
   protected open fun available(): Boolean = hasVault()
 
+  // Null when the tile can do its job. Otherwise the setup place a tap on a
+  // dead tile should land on, as a path on the typo:// scheme. JS reads it
+  // back with Linking in src/setup-route.ts.
+  protected open fun setupRoute(): String? =
+    if (hasVault()) null else routeVaultSetup
+
+  protected val routeVaultSetup = "setup/vault"
+  protected val routeSettingsLibrary = "settings/library"
+
+  private fun launchSetup(route: String) {
+    val intent = packageManager.getLaunchIntentForPackage(packageName) ?: return
+    intent.action = Intent.ACTION_VIEW
+    intent.data = Uri.parse("typo://$route")
+    launch(intent)
+  }
+
   private fun syncState() {
     val tile = qsTile ?: return
     val enabled = available()
-    tile.state = if (enabled) Tile.STATE_INACTIVE else Tile.STATE_UNAVAILABLE
+    // A dead tile stays STATE_INACTIVE, not STATE_UNAVAILABLE. SystemUI
+    // gives unavailable tiles no click action, so a tap could never reach
+    // onClick to open setup. The Unavailable subtitle and the reason in
+    // contentDescription keep the unavailable rendering.
+    tile.state = Tile.STATE_INACTIVE
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+      tile.subtitle = if (enabled) null else getString(R.string.typo_tile_unavailable)
+    }
     tile.contentDescription = getString(
       if (enabled) availableLabel else unavailableLabel
     )

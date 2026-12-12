@@ -6,4 +6,11 @@ class QuickAppendTileService : QuickTileService() {
   override val component = "quickAppend"
 
   override fun available(): Boolean = hasVault() && hasQuickAppendTarget()
+
+  override fun setupRoute(): String? =
+    when {
+      !hasVault() -> routeVaultSetup
+      !hasQuickAppendTarget() -> routeSettingsLibrary
+      else -> null
+    }
 }
