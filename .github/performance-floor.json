@@ -34,12 +34,12 @@
       "updatedAt": "2026-12-10T08:19:35.520Z"
     },
     "compiler/initialize": {
-      "sha": "47e1a4cf3111a2c65b2646d62464312de729703d",
+      "sha": "cf59f089eb622dc3dccb25d37751906be6987070",
       "method": 2,
-      "medianMs": 142.05042200000025,
-      "worstMedianMs": 143.70877400000018,
+      "medianMs": 147.43220999999994,
+      "worstMedianMs": 147.75099499999988,
       "budgetMs": 400,
-      "updatedAt": "2026-12-08T01:58:36.249Z"
+      "updatedAt": "2026-12-12T09:56:43.923Z"
     },
     "editor/10000/change": {
       "sha": "936cb116336d985abcd13dc0981f87e5c55d739c",
