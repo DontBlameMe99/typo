@@ -138,12 +138,12 @@
       "updatedAt": "2026-11-24T18:19:02.740Z"
     },
     "search/1000/reindex": {
-      "sha": "60ab840487e962d89f756e45ecbd1acdf725025b",
+      "sha": "aaca326f7d71ddc8beab8c34437480bd3b87a57f",
       "method": 2,
-      "medianMs": 0.8178290000000743,
-      "worstMedianMs": 0.8569239999999354,
+      "medianMs": 1.2978049999999257,
+      "worstMedianMs": 1.3947039999998196,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-12T09:04:26.497Z"
+      "updatedAt": "2026-12-12T09:34:27.023Z"
     },
     "search/1000/update-content": {
       "sha": "31bc4e0dd14d3149d0af172caa37660658c3e9cf",
@@ -178,28 +178,28 @@
       "updatedAt": "2026-12-10T08:19:35.520Z"
     },
     "syntax/10000/open": {
-      "sha": "ce7d0a8c751e9fdd650bb776295b9566d224d436",
+      "sha": "aaca326f7d71ddc8beab8c34437480bd3b87a57f",
       "method": 2,
-      "medianMs": 1.3576150000003508,
-      "worstMedianMs": 1.3632860000002438,
+      "medianMs": 1.2563940000000002,
+      "worstMedianMs": 1.2660430000000815,
       "budgetMs": 100,
-      "updatedAt": "2026-12-12T08:35:56.157Z"
+      "updatedAt": "2026-12-12T09:34:27.023Z"
     },
     "syntax/10000/scroll": {
-      "sha": "10db723aa641e425de37538a67d3f1f9bfdb3ba7",
+      "sha": "aaca326f7d71ddc8beab8c34437480bd3b87a57f",
       "method": 2,
-      "medianMs": 0.08680800000001909,
-      "worstMedianMs": 0.08864600000015344,
+      "medianMs": 0.13138400000025285,
+      "worstMedianMs": 0.13348000000041793,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-10T11:06:09.136Z"
+      "updatedAt": "2026-12-12T09:34:27.023Z"
     },
     "syntax/10000/type-at-end": {
-      "sha": "c86347a08a551a4abc3708b578a5984f43f6ca85",
+      "sha": "aaca326f7d71ddc8beab8c34437480bd3b87a57f",
       "method": 2,
-      "medianMs": 0.5884129999999459,
-      "worstMedianMs": 0.6110730000000331,
+      "medianMs": 0.80112999999983,
+      "worstMedianMs": 0.8139960000003157,
       "budgetMs": 50,
-      "updatedAt": "2026-12-10T10:33:33.725Z"
+      "updatedAt": "2026-12-12T09:34:27.023Z"
     },
     "workspace/1000-files/changed-refresh": {
       "sha": "936cb116336d985abcd13dc0981f87e5c55d739c",
@@ -250,12 +250,12 @@
       "updatedAt": "2026-12-07T14:47:34.951Z"
     },
     "library/1000/sort-name-desc": {
-      "sha": "ce7d0a8c751e9fdd650bb776295b9566d224d436",
+      "sha": "aaca326f7d71ddc8beab8c34437480bd3b87a57f",
       "method": 2,
-      "medianMs": 0.1118420000000242,
-      "worstMedianMs": 0.11591700000008132,
+      "medianMs": 0.1010230000001684,
+      "worstMedianMs": 0.10353699999996024,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-12T08:35:56.157Z"
+      "updatedAt": "2026-12-12T09:34:27.023Z"
     },
     "library/5000/sort-modified-desc": {
       "sha": "ce7d0a8c751e9fdd650bb776295b9566d224d436",
@@ -298,12 +298,12 @@
       "updatedAt": "2026-12-10T01:07:57.964Z"
     },
     "library/1000/first-previews": {
-      "sha": "3cd8b3cc64e38dc5292ba755c7f52626fa9419e9",
+      "sha": "aaca326f7d71ddc8beab8c34437480bd3b87a57f",
       "method": 2,
-      "medianMs": 1.4030069999998886,
-      "worstMedianMs": 1.4790399999999408,
+      "medianMs": 0.9907659999998941,
+      "worstMedianMs": 1.049250999999913,
       "budgetMs": 100,
-      "updatedAt": "2026-12-10T11:12:38.919Z"
+      "updatedAt": "2026-12-12T09:34:27.023Z"
     },
     "library/1000/card-dates": {
       "sha": "3184006f76c7abd1fd47b4ddef67af390f52250e",
@@ -330,12 +330,12 @@
       "updatedAt": "2026-12-12T08:45:16.992Z"
     },
     "editor/20000-ranges/map-stalled": {
-      "sha": "3184006f76c7abd1fd47b4ddef67af390f52250e",
+      "sha": "aaca326f7d71ddc8beab8c34437480bd3b87a57f",
       "method": 2,
-      "medianMs": 1.0643310000000383,
-      "worstMedianMs": 1.4031549999999697,
+      "medianMs": 1.2842889999999443,
+      "worstMedianMs": 1.4210930000001554,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-10T09:36:40.087Z"
+      "updatedAt": "2026-12-12T09:34:27.023Z"
     },
     "search/1000/transport-queries": {
       "sha": "c86347a08a551a4abc3708b578a5984f43f6ca85",
