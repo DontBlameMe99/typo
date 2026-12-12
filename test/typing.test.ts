@@ -94,6 +94,8 @@ describe('Typst typing', () => {
     expect(autoEdit('- -', 3, ' ')).toEqual({ from: 0, to: 3, insert: '- ', cursor: 2 })
     expect(autoEdit('1. 1', 4, '.')).toEqual({ from: 0, to: 4, insert: '1.', cursor: 2 })
     expect(autoEdit('- b.', 4, ' ')).toEqual({ from: 0, to: 4, insert: 'b. ', cursor: 3 })
+    expect(applyEdit('- ', autoEdit('- ', 2, 'aa. item'))).toBe('aa. item')
+    expect(autoEdit('- aa', 4, '.')).toEqual({ from: 0, to: 4, insert: 'aa.', cursor: 3 })
     expect(applyEdit('- -', autoEdit('- -', 3, ' '))).toBe('- ')
   })
 
@@ -144,5 +146,9 @@ describe('Typst typing', () => {
     expect(autoEdit('()', 1, '(')).toEqual({ from: 1, to: 2, insert: ')', cursor: 2 })
     expect(autoEdit('[]', 1, '[')).toEqual({ from: 1, to: 2, insert: ']', cursor: 2 })
     expect(applyEdit('()', autoEdit('()', 1, '('))).toBe('()')
+    // Typing the closer itself steps over it instead of duplicating it.
+    expect(autoEdit('(foo)', 4, ')')).toEqual({ from: 4, to: 5, insert: ')', cursor: 5 })
+    expect(autoEdit('[foo]', 4, ']')).toEqual({ from: 4, to: 5, insert: ']', cursor: 5 })
+    expect(applyEdit('(foo)', autoEdit('(foo)', 4, ')'))).toBe('(foo)')
   })
 })

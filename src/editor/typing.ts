@@ -33,6 +33,9 @@ export function autoEdit(line: string, at: number, text: string): LineEdit | nul
   if (text === '\n') return listBreak(line, at)
   const marker = markerEdit(line, at, text)
   if (marker) return marker
+  // Typing the closer itself also steps over an auto-inserted one.
+  if ((text === ')' || text === ']') && line[at] === text)
+    return { from: at, to: at + 1, insert: text, cursor: at + 1 }
   const closing = pairClosers.get(text)
   if (!closing) return null
   // A second backtick turns the pair into a fence around the caret.
@@ -51,7 +54,7 @@ const isPair = (line: string, at: number) =>
 // The marker Enter auto-inserts, with its single trailing space and task box.
 const autoMarker =
   /^([ \t]*)((?:[-+]|\d+\.|(?:[a-zA-Z]|[a-z]{2}|[A-Z]{2})\.|\/))((?: \[[ xX]\])?) /u
-const typedMarker = /^((?:[-+])|(?:\d+\.)|(?:[a-zA-Z]\.)|\/)[ \t]+/u
+const typedMarker = /^((?:[-+])|(?:\d+\.)|(?:[a-zA-Z]|[a-z]{2}|[A-Z]{2})\.|\/)[ \t]+/u
 
 // Typing a marker right after an auto-inserted one replaces it instead of
 // stacking a second marker behind the first. Typed one character at a time,
@@ -68,8 +71,8 @@ function markerEdit(line: string, at: number, text: string): LineEdit | null {
   if (text.length !== 1) return null
   const typed = line.slice(auto[0].length, at)
   if (
-    (text === ' ' && /^([-+]|\d+\.|[a-zA-Z]\.|\/)$/u.test(typed)) ||
-    (text === '.' && /^(\d+|[a-zA-Z])$/u.test(typed))
+    (text === ' ' && /^([-+]|\d+\.|(?:[a-zA-Z]|[a-z]{2}|[A-Z]{2})\.|\/)$/u.test(typed)) ||
+    (text === '.' && /^(\d+|[a-zA-Z]|[a-z]{2}|[A-Z]{2})$/u.test(typed))
   )
     return {
       from: indentLength,
