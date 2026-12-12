@@ -26,12 +26,12 @@
       "updatedAt": "2026-11-29T14:24:49.127Z"
     },
     "compiler/20-pages/warm": {
-      "sha": "31bc4e0dd14d3149d0af172caa37660658c3e9cf",
+      "sha": "51341865b37be2e6e0529a904b347df9b7fa4de7",
       "method": 2,
-      "medianMs": 4.151122000000214,
-      "worstMedianMs": 4.19100299999991,
+      "medianMs": 4.871876000000157,
+      "worstMedianMs": 4.9600500000001375,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-10T08:19:35.520Z"
+      "updatedAt": "2026-12-12T10:20:01.929Z"
     },
     "compiler/initialize": {
       "sha": "cf59f089eb622dc3dccb25d37751906be6987070",
@@ -42,12 +42,12 @@
       "updatedAt": "2026-12-12T09:56:43.923Z"
     },
     "editor/10000/change": {
-      "sha": "936cb116336d985abcd13dc0981f87e5c55d739c",
+      "sha": "51341865b37be2e6e0529a904b347df9b7fa4de7",
       "method": 2,
-      "medianMs": 9.446528999999828,
-      "worstMedianMs": 9.828021999999692,
+      "medianMs": 6.737087999999858,
+      "worstMedianMs": 7.013592000000017,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-10T12:51:24.423Z"
+      "updatedAt": "2026-12-12T10:20:01.929Z"
     },
     "fingerprint/12mb": {
       "sha": "22e9bc85091afc56313615e78e3a33bad79ac575",
@@ -210,12 +210,12 @@
       "updatedAt": "2026-12-10T12:51:24.423Z"
     },
     "workspace/1000-files/unchanged-refresh": {
-      "sha": "3184006f76c7abd1fd47b4ddef67af390f52250e",
+      "sha": "51341865b37be2e6e0529a904b347df9b7fa4de7",
       "method": 2,
-      "medianMs": 0.05728500000032,
-      "worstMedianMs": 0.06511799999998402,
+      "medianMs": 0.10121900000012829,
+      "worstMedianMs": 0.11705799999981537,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-10T09:36:40.087Z"
+      "updatedAt": "2026-12-12T10:20:01.929Z"
     },
     "startup/100/first-rows": {
       "sha": "cf00444628058eee84d0694b829ffb0255219db3",
