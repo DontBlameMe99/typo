@@ -57,6 +57,7 @@ export function Settings({
   onRestoreTrashed,
   onEmptyTrash,
   onClose,
+  initialTab,
 }: {
   vault: Vault
   vaultName: string
@@ -69,13 +70,17 @@ export function Settings({
   onRestoreTrashed: (item: TrashedItem) => Promise<void>
   onEmptyTrash: () => Promise<void>
   onClose: () => void
+  initialTab?: SettingsTab
 }) {
   const s = useStyles()
   const { settings, updateSettings, palette, colors, persistenceError } = useTheme()
   const [customOpen, setCustomOpen] = useState(false)
   const [quickOpen, setQuickOpen] = useState(false)
   const [trashOpen, setTrashOpen] = useState(false)
-  const [tab, setTab] = useState<SettingsTab>('interface')
+  const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'interface')
+  useEffect(() => {
+    if (initialTab) setTab(initialTab)
+  }, [initialTab])
   const scroll = useRef<ScrollViewInstance>(null)
   const dismiss = useRef<Dismiss>(() => {})
   const custom = settings.customAccent
