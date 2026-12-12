@@ -1,6 +1,6 @@
-import type * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { KeyboardAvoidingView, ScrollView, TextInput, View } from 'react-native'
+import { deriveNoteTitle, timestampedDerivedTitle } from './core'
 import {
   QuickSheetRoot,
   QuickStatus,
@@ -46,7 +46,6 @@ function QuickNote() {
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
   const submitted = useRef(false)
-  const bodyRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const template = useRef<Promise<TemplateResult> | null>(null)
   const alive = useRef(true)
 
@@ -77,10 +76,11 @@ function QuickNote() {
   const close = useQuickClose()
   useQuickSheet(close)
   function create() {
-    if (state.kind !== 'ready' || !title.trim() || submitted.current) return
+    if (state.kind !== 'ready' || !(title.trim() || body.trim()) || submitted.current) return
     submitted.current = true
     const vault = state.vault
-    const name = title.trim()
+    const derived = !title.trim()
+    const baseName = derived ? deriveNoteTitle(body) : title.trim()
     const text = body
     // Close first. The template read and the file write finish behind the
     // sheet, and a failure reports through a toast.
@@ -94,11 +94,21 @@ function QuickNote() {
         template.current = loadTemplate(vault)
         throw result.error
       }
-      await createNote(vault, name, text, '', result.source)
+      try {
+        await createNote(vault, baseName, text, '', result.source)
+      } catch (cause) {
+        // A derived title can collide with a note the user already captured.
+        // The sheet is already closed, so retry once behind a timestamp
+        // suffix instead of surfacing a duplicate-name toast. An explicit
+        // title keeps the error, so the user chooses a different one.
+        const duplicate = cause instanceof Error && cause.message.includes('already exists')
+        if (!derived || !duplicate) throw cause
+        await createNote(vault, timestampedDerivedTitle(baseName), text, '', result.source)
+      }
     })().catch((cause) => toastQuickError(cause, 'Could not create the note.'))
   }
 
-  const canCreate = state.kind === 'ready' && !!title.trim()
+  const canCreate = state.kind === 'ready' && !!(title.trim() || body.trim())
 
   return (
     <KeyboardAvoidingView style={s.root} behavior="padding">
@@ -125,29 +135,28 @@ function QuickNote() {
               contentContainerStyle={f.form}
               keyboardShouldPersistTaps="handled"
             >
-              <TextInput
-                accessibilityLabel="Note title"
-                placeholder="Give it a title"
-                placeholderTextColor={colors.muted}
-                value={title}
-                onChangeText={setTitle}
-                autoFocus
-                maxLength={180}
-                cursorColor={colors.accent}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => bodyRef.current?.focus()}
-                style={f.title}
-              />
-              <View style={f.divider} />
               <SyntaxTextInput
-                ref={bodyRef}
                 accessibilityLabel="Note body"
                 editable
+                autoFocus
                 placeholder="Start anywhere. A sentence, a thought, a possibility…"
                 value={body}
                 onChangeText={setBody}
                 style={f.body}
+              />
+              <View style={f.divider} />
+              <TextInput
+                accessibilityLabel="Note title"
+                placeholder="Title (optional)"
+                placeholderTextColor={colors.muted}
+                value={title}
+                onChangeText={setTitle}
+                maxLength={180}
+                cursorColor={colors.accent}
+                returnKeyType="done"
+                submitBehavior="submit"
+                onSubmitEditing={create}
+                style={f.title}
               />
             </ScrollView>
           )}

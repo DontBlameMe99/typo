@@ -1,12 +1,14 @@
 import { describe, expect, spyOn, test } from 'bun:test'
 import {
   buildNoteSource,
+  deriveNoteTitle,
   extractTitle,
   isRootTemplate,
   noteFilename,
   notePreview,
   reconcileNotes,
   sortNotes,
+  timestampedDerivedTitle,
   validateNoteTemplate,
 } from '../src/core'
 import { createNoteSearch } from '../src/search/engine'
@@ -32,6 +34,53 @@ describe('vault naming and templates', () => {
   })
   test('rejects a lone-surrogate title with the friendly error', () => {
     expect(() => noteFilename('\uD800abc')).toThrow('Use a shorter title')
+  })
+  const stamp = new Date(2026, 0, 2, 3, 4, 5)
+  test('derives a title from the first usable line of the body', () => {
+    expect(deriveNoteTitle('Buy oat milk and basil\nSecond line brings more', stamp)).toBe(
+      'Buy oat milk and basil'
+    )
+    expect(deriveNoteTitle('= Groceries for the week ahead now please', stamp)).toBe(
+      'Groceries for the week ahead now'
+    )
+    expect(deriveNoteTitle('## - [ ] Call mom tomorrow morning about Sunday', stamp)).toBe(
+      'Call mom tomorrow morning about Sunday'
+    )
+  })
+  test('truncates a long first line to six words and a sensible length', () => {
+    expect(deriveNoteTitle('one two three four five six seven eight', stamp)).toBe(
+      'one two three four five six'
+    )
+    const long = deriveNoteTitle(
+      'supercalifragilistic expialidocious antidisestablishmentarianism',
+      stamp
+    )
+    expect(long.length).toBeLessThanOrEqual(60)
+    expect(() => noteFilename(long)).not.toThrow()
+  })
+  test('falls back past a markup-only line and to a timestamp when nothing is usable', () => {
+    expect(deriveNoteTitle('===\nReal thought here\nmore', stamp)).toBe('Real thought here')
+    expect(deriveNoteTitle('***\n---', stamp)).toBe('Quick note 2026-01-02 030405')
+    expect(deriveNoteTitle('', stamp)).toBe('Quick note 2026-01-02 030405')
+    expect(deriveNoteTitle('  \n\t ', stamp)).toBe('Quick note 2026-01-02 030405')
+  })
+  test('strips characters a filename rejects and stays filename-safe', () => {
+    const derived = deriveNoteTitle('a/b:c*d?e"f<g>h|i\\j k', stamp)
+    expect(derived).toBe('a b c d e f')
+    expect(noteFilename(derived)).toBe('a_b_c_d_e_f.typ')
+    expect(deriveNoteTitle('...hidden title words here now', stamp)).toBe(
+      'hidden title words here now'
+    )
+    expect(deriveNoteTitle('Hello world.', stamp)).toBe('Hello world')
+    expect(deriveNoteTitle('template\nmore thought here', stamp)).toBe(
+      'Quick note 2026-01-02 030405'
+    )
+  })
+  test('adds a timestamp suffix so a colliding derived title can retry', () => {
+    const suffixed = timestampedDerivedTitle('Buy oat milk', stamp)
+    expect(suffixed).toBe('Buy oat milk 030405')
+    expect(noteFilename(suffixed)).toBe('buy_oat_milk_030405.typ')
+    expect(noteFilename(suffixed)).not.toBe(noteFilename('Buy oat milk'))
   })
 
   test('applies portable templates with an escaped title, raw body, and one substitution pass', () => {

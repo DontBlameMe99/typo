@@ -41,6 +41,79 @@ export function noteFilename(title: string): string {
   return `${stem}.typ`
 }
 
+const DERIVED_TITLE_WORDS = 6
+const DERIVED_TITLE_LENGTH = 60
+// Typst (=) and markdown (#) headings, list and checkbox markers, and blockquotes.
+const LEADING_MARKUP = /^(?:=+|#{1,6}|[-+*•]|\d{1,9}[.)]|\[[ xX]\]|>)(?:\s+|$)/u
+const FILENAME_FORBIDDEN = /[/\\:*?"<>|\p{Cc}]/gu
+const WORD_CHARACTER = /[\p{L}\p{N}]/u
+
+function pad2(value: number): string {
+  return String(value).padStart(2, '0')
+}
+
+function clockStamp(now: Date): string {
+  return `${pad2(now.getHours())}${pad2(now.getMinutes())}${pad2(now.getSeconds())}`
+}
+
+function timestampTitle(now: Date): string {
+  const day = `${now.getFullYear()}-${pad2(now.getMonth() + 1)}-${pad2(now.getDate())}`
+  return `Quick note ${day} ${clockStamp(now)}`
+}
+
+export function timestampedDerivedTitle(title: string, now = new Date()): string {
+  return `${title.trim()} ${clockStamp(now)}`
+}
+
+function derivedFromLine(line: string): string {
+  let text = line.trim()
+  let previous = text
+  do {
+    previous = text
+    text = text.replace(LEADING_MARKUP, '').trim()
+  } while (text !== previous)
+  text = text
+    .replace(FILENAME_FORBIDDEN, ' ')
+    .replace(/\s+/gu, ' ')
+    .trim()
+    .replace(/^\.+/u, '')
+    .replace(/\.+$/u, '')
+    .trim()
+  const words = text.split(' ').filter((word) => WORD_CHARACTER.test(word))
+  let candidate = words.slice(0, DERIVED_TITLE_WORDS).join(' ')
+  if (candidate.length > DERIVED_TITLE_LENGTH) {
+    let cut = candidate.slice(0, DERIVED_TITLE_LENGTH)
+    const lastSpace = cut.lastIndexOf(' ')
+    if (lastSpace > 0) cut = cut.slice(0, lastSpace)
+    else if (
+      cut.length > 0 &&
+      cut.charCodeAt(cut.length - 1) >= 0xd800 &&
+      cut.charCodeAt(cut.length - 1) <= 0xdbff
+    )
+      cut = cut.slice(0, -1)
+    candidate = cut
+  }
+  return candidate.replace(/\.+$/u, '').trim()
+}
+
+// A title for a note whose author typed a body but no title. Uses the first
+// line that yields usable words, capped at six words and 60 characters, and
+// falls back to a timestamp when nothing usable remains. The result always
+// passes noteFilename and is never the reserved template name.
+export function deriveNoteTitle(body: string, now = new Date()): string {
+  for (const line of body.split(/\r\n|\r|\n/gu)) {
+    const candidate = derivedFromLine(line)
+    if (!candidate) continue
+    try {
+      if (!isRootTemplate(noteFilename(candidate))) return candidate
+    } catch {
+      return timestampTitle(now)
+    }
+    return timestampTitle(now)
+  }
+  return timestampTitle(now)
+}
+
 export function buildNoteSource(title: string, body: string, template = DEFAULT_TEMPLATE): string {
   noteFilename(title)
   const escaped = title.trim().replace(/[\\#[\]*_$@<>`~]/gu, '\\$&')
