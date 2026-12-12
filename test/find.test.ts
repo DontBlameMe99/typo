@@ -31,3 +31,8 @@ test('selection spans cover the matched source characters', () => {
   expect(findSelections('i̇x', 'İ')).toEqual([{ start: 0, end: 2 }])
   expect(findSelections('İx', 'i̇')).toEqual([{ start: 0, end: 1 }])
 })
+
+test('returns source offsets for length-preserving non-ASCII text', () => {
+  expect(findSelections('😀 Café ABC', 'abc')).toEqual([{ start: 8, end: 11 }])
+  expect(findFirst('ΟΣ abc', 'ABC')).toEqual({ start: 3, end: 6 })
+})
