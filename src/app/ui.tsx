@@ -637,7 +637,7 @@ export function BottomSheet({
     <Reanimated.View
       style={[
         s.sheetCard,
-        { paddingBottom: Math.max(bottom, 24) },
+        { paddingBottom: Math.max(bottom, 12) },
         cardHeight !== undefined && { height: cardHeight },
         keyboardMaxHeight !== undefined && { maxHeight: keyboardMaxHeight },
         cardStyle,

@@ -179,8 +179,8 @@ export const SearchResultRow = memo(
         noun="note"
         label={`${result.note.title}, ${result.note.path}`}
         reveal={SWIPE_CARD_REVEAL}
-        shellStyle={s.cardShell}
-        rowStyle={s.cardRow}
+        shellStyle={snippet ? s.cardShell : [s.cardShell, s.cardShellCompact]}
+        rowStyle={snippet ? s.cardRow : [s.cardRow, s.cardRowCompact]}
         onPress={() => onPress(result)}
         onLongPress={() => onLongPress(result)}
         onToggleStar={() => onToggleStar(result)}
