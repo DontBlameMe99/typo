@@ -82,11 +82,11 @@ export function timestampedDerivedTitle(title: string, now = new Date()): string
 
 function derivedFromLine(line: string): string {
   let text = line.trim()
-  let previous = text
-  do {
-    previous = text
-    text = text.replace(LEADING_MARKUP, '').trim()
-  } while (text !== previous)
+  for (;;) {
+    const stripped = text.replace(LEADING_MARKUP, '').trim()
+    if (stripped === text) break
+    text = stripped
+  }
   text = text
     .replace(FILENAME_FORBIDDEN, ' ')
     .replace(/\s+/gu, ' ')
