@@ -98,12 +98,12 @@
       "updatedAt": "2026-11-27T18:17:45.628Z"
     },
     "search/1000/first-content": {
-      "sha": "c86347a08a551a4abc3708b578a5984f43f6ca85",
+      "sha": "ce7d0a8c751e9fdd650bb776295b9566d224d436",
       "method": 2,
-      "medianMs": 12.656166000000098,
-      "worstMedianMs": 12.772507000000019,
+      "medianMs": 10.938372999999956,
+      "worstMedianMs": 11.590911000000006,
       "budgetMs": 100,
-      "updatedAt": "2026-12-10T10:33:33.725Z"
+      "updatedAt": "2026-12-12T08:35:56.157Z"
     },
     "search/1000/fuzzy": {
       "sha": "20dad62240bdae66363821e2efe7d8027d9d6f9b",
@@ -178,12 +178,12 @@
       "updatedAt": "2026-12-10T08:19:35.520Z"
     },
     "syntax/10000/open": {
-      "sha": "20dad62240bdae66363821e2efe7d8027d9d6f9b",
+      "sha": "ce7d0a8c751e9fdd650bb776295b9566d224d436",
       "method": 2,
-      "medianMs": 1.3774590000002718,
-      "worstMedianMs": 1.390704999999798,
+      "medianMs": 1.3576150000003508,
+      "worstMedianMs": 1.3632860000002438,
       "budgetMs": 100,
-      "updatedAt": "2026-12-10T09:51:30.865Z"
+      "updatedAt": "2026-12-12T08:35:56.157Z"
     },
     "syntax/10000/scroll": {
       "sha": "10db723aa641e425de37538a67d3f1f9bfdb3ba7",
@@ -250,20 +250,20 @@
       "updatedAt": "2026-12-07T14:47:34.951Z"
     },
     "library/1000/sort-name-desc": {
-      "sha": "35741a6c44f8a4f38c1502463ae860936e925898",
+      "sha": "ce7d0a8c751e9fdd650bb776295b9566d224d436",
       "method": 2,
-      "medianMs": 0.11519799999996394,
-      "worstMedianMs": 0.12773500000002969,
+      "medianMs": 0.1118420000000242,
+      "worstMedianMs": 0.11591700000008132,
       "budgetMs": 16.7,
-      "updatedAt": "2026-11-28T23:10:15.009Z"
+      "updatedAt": "2026-12-12T08:35:56.157Z"
     },
     "library/5000/sort-modified-desc": {
-      "sha": "936cb116336d985abcd13dc0981f87e5c55d739c",
+      "sha": "ce7d0a8c751e9fdd650bb776295b9566d224d436",
       "method": 2,
-      "medianMs": 0.5765369999999166,
-      "worstMedianMs": 0.5887639999998555,
+      "medianMs": 0.5271390000000338,
+      "worstMedianMs": 0.568033000000014,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-10T12:51:24.423Z"
+      "updatedAt": "2026-12-12T08:35:56.157Z"
     },
     "library/5000/sort-name-asc": {
       "sha": "3184006f76c7abd1fd47b4ddef67af390f52250e",
