@@ -82,12 +82,12 @@ function makeStyles(colors: ThemeColors) {
     barPill: {
       flexShrink: 1,
       minWidth: 0,
-      height: 40,
+      height: 44,
       flexDirection: 'row',
       alignItems: 'center',
       gap: 6,
       paddingHorizontal: 12,
-      borderRadius: 20,
+      borderRadius: 22,
       backgroundColor: colors.soft,
     },
     barPillFixed: { flexShrink: 0 },
@@ -385,7 +385,7 @@ function makeStyles(colors: ThemeColors) {
     placeholderRow: { flexDirection: 'row', alignItems: 'center', gap: 10 },
     placeholderChip: {
       minWidth: 86,
-      minHeight: 36,
+      minHeight: 44,
       alignItems: 'center',
       justifyContent: 'center',
       paddingHorizontal: 12,
@@ -1114,8 +1114,9 @@ function makeStyles(colors: ThemeColors) {
     },
     accentPressable: {
       width: '14.2857%',
-      height: 40,
+      height: 44,
       alignItems: 'center',
+      justifyContent: 'center',
     },
     accentSwatch: {
       width: 40,
