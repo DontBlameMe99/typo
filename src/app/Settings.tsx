@@ -39,7 +39,7 @@ const APPEARANCE_MODE_OPTIONS: readonly { value: AppearanceMode; label: string }
 
 const SETTINGS_TABS = [
   { value: 'interface', label: 'Interface' },
-  { value: 'library', label: 'Library' },
+  { value: 'library', label: 'Notes' },
   { value: 'about', label: 'About' },
 ] as const
 
@@ -111,6 +111,9 @@ export function Settings({
             </View>
           ) : null}
           <ScrollView ref={scroll} contentContainerStyle={s.settingsBody}>
+            <Text accessibilityRole="header" style={s.settingsTitle}>
+              Settings
+            </Text>
             {tab === 'library' ? (
               <View style={s.settingsGroup}>
                 <SheetRow

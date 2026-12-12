@@ -1030,6 +1030,14 @@ function makeStyles(colors: ThemeColors) {
     },
     moveButtonDisabled: { backgroundColor: colors.surface },
     moveButtonTextDisabled: { color: colors.muted },
+    settingsTitle: {
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 24,
+      lineHeight: 30,
+      letterSpacing: -0.4,
+      color: colors.ink,
+      marginTop: 16,
+    },
     settingsBody: {
       paddingHorizontal: 16,
       paddingBottom: 24,
