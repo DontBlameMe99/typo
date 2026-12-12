@@ -61,8 +61,8 @@ describe('vault naming and templates', () => {
   test('falls back past a markup-only line and to a timestamp when nothing is usable', () => {
     expect(deriveNoteTitle('===\nReal thought here\nmore', stamp)).toBe('Real thought here')
     expect(deriveNoteTitle('***\n---', stamp)).toBe('Quick note 2026-01-02 030405')
-    expect(deriveNoteTitle('', stamp)).toBe('Quick note 2026-01-02 030405')
-    expect(deriveNoteTitle('  \n\t ', stamp)).toBe('Quick note 2026-01-02 030405')
+    for (const blank of ['', '  \n\t '])
+      expect(deriveNoteTitle(blank, stamp)).toBe('Quick note 2026-01-02 030405')
   })
   test('strips characters a filename rejects and stays filename-safe', () => {
     const derived = deriveNoteTitle('a/b:c*d?e"f<g>h|i\\j k', stamp)
@@ -72,15 +72,15 @@ describe('vault naming and templates', () => {
       'hidden title words here now'
     )
     expect(deriveNoteTitle('Hello world.', stamp)).toBe('Hello world')
-    expect(deriveNoteTitle('template\nmore thought here', stamp)).toBe(
-      'Quick note 2026-01-02 030405'
-    )
+    expect(deriveNoteTitle('template\nmore thought here', stamp)).toBe('more thought here')
   })
   test('adds a timestamp suffix so a colliding derived title can retry', () => {
     const suffixed = timestampedDerivedTitle('Buy oat milk', stamp)
     expect(suffixed).toBe('Buy oat milk 030405')
     expect(noteFilename(suffixed)).toBe('buy_oat_milk_030405.typ')
-    expect(noteFilename(suffixed)).not.toBe(noteFilename('Buy oat milk'))
+    const cjk = timestampedDerivedTitle(deriveNoteTitle('你'.repeat(70), stamp), stamp)
+    expect(cjk).toBe(`${'你'.repeat(57)} 030405`)
+    expect(() => noteFilename(cjk)).not.toThrow()
   })
 
   test('applies portable templates with an escaped title, raw body, and one substitution pass', () => {

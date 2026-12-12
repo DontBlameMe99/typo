@@ -62,7 +62,22 @@ function timestampTitle(now: Date): string {
 }
 
 export function timestampedDerivedTitle(title: string, now = new Date()): string {
-  return `${title.trim()} ${clockStamp(now)}`
+  const suffix = clockStamp(now)
+  let base = title.trim()
+  // The suffix must fit within the same encoded-byte limit noteFilename
+  // enforces, so trim the base at word boundaries (then code points) until
+  // the suffixed title passes.
+  while (base) {
+    const candidate = `${base} ${suffix}`
+    try {
+      noteFilename(candidate)
+      return candidate
+    } catch {
+      const space = base.lastIndexOf(' ')
+      base = space > 0 ? base.slice(0, space) : Array.from(base).slice(0, -1).join('')
+    }
+  }
+  return suffix
 }
 
 function derivedFromLine(line: string): string {
@@ -106,10 +121,7 @@ export function deriveNoteTitle(body: string, now = new Date()): string {
     if (!candidate) continue
     try {
       if (!isRootTemplate(noteFilename(candidate))) return candidate
-    } catch {
-      return timestampTitle(now)
-    }
-    return timestampTitle(now)
+    } catch {}
   }
   return timestampTitle(now)
 }
