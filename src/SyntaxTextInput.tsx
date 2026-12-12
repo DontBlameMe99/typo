@@ -61,6 +61,8 @@ export const SyntaxTextInput = forwardRef<ComponentRef<typeof TextInput>, Props>
           editable={props.editable}
           autoFocus={props.autoFocus}
           multiline
+          autoCorrect={false}
+          autoCapitalize="none"
           textAlignVertical="top"
           cursorColor={colors.accent}
           selectionColor={colors.accent}
