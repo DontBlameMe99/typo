@@ -67,7 +67,7 @@ export const palettes: Record<Flavor, Palette> = {
     lavender: '#7287fd',
     text: '#4c4f69',
     subtext1: '#5c5f77',
-    subtext0: '#6c6f85',
+    subtext0: '#65687e',
     overlay2: '#7c7f93',
     overlay1: '#8c8fa1',
     overlay0: '#9ca0b0',
