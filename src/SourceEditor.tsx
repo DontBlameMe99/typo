@@ -15,6 +15,7 @@ import type { EditorIssue } from './editor/issues'
 import {
   applyEditorChange,
   type EditorConfig,
+  type EditorPlace,
   editorMessage,
   normalizeSource,
 } from './editor/protocol'
@@ -61,6 +62,9 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
     const synced = useRef(false)
     const documentId = useRef(props.documentId)
     const failure = useRef<string | null>(null)
+    // The caret, scroll, and focus last reported by the page, kept so a
+    // recreated WebView (a tile session reloads it) boots where the user was.
+    const place = useRef<{ documentId: string; place: EditorPlace } | null>(null)
     const warning = useRef<string | null>(null)
     const fail = useCallback((message: string) => {
       failure.current = message
@@ -116,6 +120,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
       if (switched) {
         documentId.current = props.documentId
         if (warning.current) latest.current.onError(warning.current, false)
+        place.current = null
       }
       if (failure.current) {
         latest.current.onError(failure.current)
@@ -211,6 +216,10 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
                   if (message.type === 'boot') {
                     bootValue.current = normalizeSource(latest.current.value)
                     bootDocument.current = latest.current.documentId
+                    const saved =
+                      place.current?.documentId === latest.current.documentId
+                        ? place.current.place
+                        : null
                     const config: EditorConfig = {
                       documentId: latest.current.documentId,
                       source: normalizeSource(latest.current.value),
@@ -219,6 +228,11 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
                       template: latest.current.template,
                       theme,
                       issues: latest.current.issues,
+                      selection: saved
+                        ? { start: saved.selection.from, end: saved.selection.to }
+                        : latest.current.selection,
+                      scrollTop: saved?.scrollTop,
+                      focused: saved?.focused,
                     }
                     inject(`window.typoStart(${inlineJson(config)})`)
                   } else if (message.type === 'ready') {
@@ -250,6 +264,9 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
                     latest.current.onBack(message.editing)
                   } else if (message.type === 'focus') {
                     if (fromCurrentSession(message)) latest.current.onFocusChange(message.focused)
+                  } else if (message.type === 'place') {
+                    if (fromCurrentSession(message))
+                      place.current = { documentId: message.documentId, place: message.place }
                   } else if (message.type === 'issue') {
                     if (fromCurrentSession(message)) latest.current.onIssuePress?.(message.index)
                   } else if (message.type === 'warning') {

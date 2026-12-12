@@ -283,10 +283,26 @@ async function main(config: EditorConfig) {
     { decorations: (plugin) => plugin.decorations }
   )
   let settingSource = false
+  const placeOf = (target: EditorView) => {
+    const main = target.state.selection.main
+    return {
+      selection: { from: main.from, to: main.to },
+      scrollTop: Math.round(target.scrollDOM.scrollTop),
+      focused: target.hasFocus,
+    }
+  }
   const editing = () => [EditorState.readOnly.of(!enabled), EditorView.editable.of(enabled)]
-  const state = (source: string) =>
+  const state = (source: string, selection?: EditorConfig['selection']) =>
     EditorState.create({
       doc: source,
+      ...(selection
+        ? {
+            selection: {
+              anchor: Math.max(0, Math.min(selection.start, source.length)),
+              head: Math.max(0, Math.min(selection.end, source.length)),
+            },
+          }
+        : {}),
       extensions: [
         appearance.of(editorTheme(theme)),
         highlighting,
@@ -340,7 +356,10 @@ async function main(config: EditorConfig) {
         EditorView.updateListener.of((update) => {
           if (update.focusChanged)
             send({ type: 'focus', documentId, session, focused: update.view.hasFocus })
-          if (!update.docChanged || settingSource) return
+          if (settingSource) return
+          if (update.docChanged || update.selectionSet || update.focusChanged)
+            send({ type: 'place', documentId, session, place: placeOf(update.view) })
+          if (!update.docChanged) return
           // Send one contiguous replacement. Multi-cursor edits keep their
           // unchanged middle, but the common single edit stays a few bytes.
           let from = -1
@@ -367,11 +386,20 @@ async function main(config: EditorConfig) {
     })
   const view = new EditorView({
     parent: document.getElementById('editor') ?? undefined,
-    state: state(config.source),
+    state: state(config.source, config.selection),
   })
+  // Applied in the first painted measure below, not here: before the first
+  // measure the spacer is too short, the value clamps, and scroll anchoring
+  // then walks it further on every boot.
+  let restoreScrollTop = config.scrollTop
+  if (config.focused && config.editable) view.focus()
   // The app shrinks this view when the software keyboard opens. Keep the
   // cursor in view when that hides the line it was on.
   let visibleHeight = view.scrollDOM.clientHeight
+  // A restored scrollTop wins over the first keyboard shrink: the user had
+  // scrolled away from the caret, and jumping back to it on boot would lose
+  // the very place being restored.
+  let bootScroll = config.scrollTop !== undefined && !!config.focused
   const resized = new ResizeObserver(() => {
     const height = view.scrollDOM.clientHeight
     if (height >= visibleHeight) {
@@ -379,11 +407,40 @@ async function main(config: EditorConfig) {
       return
     }
     visibleHeight = height
+    if (bootScroll) {
+      bootScroll = false
+      // Opening the keyboard for the restored focus resizes the viewport,
+      // and the resize moves the scroll. Put the restored place back.
+      if (config.scrollTop !== undefined) view.scrollDOM.scrollTop = config.scrollTop
+      return
+    }
     if (view.hasFocus)
       view.dispatch({ effects: EditorView.scrollIntoView(view.state.selection.main.head) })
   })
   resized.observe(view.scrollDOM)
   window.addEventListener('pagehide', () => resized.disconnect(), { once: true })
+  // Scrolling alone moves no caret, so report the settled scroll position
+  // instead of streaming every scroll frame across the bridge.
+  let placeTimer: ReturnType<typeof setTimeout> | undefined
+  view.scrollDOM.addEventListener(
+    'scroll',
+    () => {
+      clearTimeout(placeTimer)
+      placeTimer = setTimeout(
+        () => send({ type: 'place', documentId, session, place: placeOf(view) }),
+        120
+      )
+    },
+    { passive: true }
+  )
+  window.addEventListener(
+    'pagehide',
+    () => {
+      send({ type: 'place', documentId, session, place: placeOf(view) })
+      clearTimeout(placeTimer)
+    },
+    { once: true }
+  )
 
   trackTouchGestures(view, {
     enabled: () => enabled,
@@ -399,11 +456,16 @@ async function main(config: EditorConfig) {
     const paintSession = session
     view.requestMeasure({
       read: () => view.contentDOM.getBoundingClientRect(),
-      write: () =>
+      write: () => {
+        if (restoreScrollTop !== undefined) {
+          view.scrollDOM.scrollTop = restoreScrollTop
+          restoreScrollTop = undefined
+        }
         requestAnimationFrame(() => {
           if (id === documentId && paintSession === session)
             send({ type: 'painted', documentId: id, session })
-        }),
+        })
+      },
     })
   }
   window.typoEditor = {
@@ -416,6 +478,8 @@ async function main(config: EditorConfig) {
       session = nextSession
       if (nextId !== documentId) {
         documentId = nextId
+        restoreScrollTop = undefined
+        bootScroll = false
         hideIssuePopup()
         view.setState(state(source))
         view.scrollDOM.scrollTop = 0

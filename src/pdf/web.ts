@@ -28,9 +28,15 @@ import { RenderQueue } from './render-queue'
 import { type SelectionBox, selectionBands } from './selection'
 
 type Theme = { background: string; foreground: string; accent: string; surface: string }
+// Where the reader was (scroll offsets in scroller pixels, plus zoom), kept
+// by the app so a recreated page resumes on the same page after a tile session.
+type PdfPlace = { scrollTop: number; scrollLeft: number; zoom: number }
 declare global {
   interface Window {
-    typoPdf: { load: (uri: string) => void; theme: (theme: Theme) => void }
+    typoPdf: {
+      load: (uri: string, place?: PdfPlace | null) => void
+      theme: (theme: Theme) => void
+    }
   }
 }
 type Page = {
@@ -433,12 +439,33 @@ function anchorAt(point: Point): Anchor | null {
   }
 }
 
+let lastPlace = ''
+function reportPlace() {
+  if (!session) return
+  const place: PdfPlace = {
+    scrollTop: Math.round(scroll.scrollTop),
+    scrollLeft: Math.round(scroll.scrollLeft),
+    zoom,
+  }
+  const key = `${session.uri}:${place.scrollTop}:${place.scrollLeft}:${place.zoom}`
+  if (key === lastPlace) return
+  lastPlace = key
+  send({ type: 'place', uri: session.uri, ...place })
+}
+
+let placeTimer: ReturnType<typeof setTimeout> | undefined
+function reportPlaceSoon() {
+  clearTimeout(placeTimer)
+  placeTimer = setTimeout(reportPlace, 120)
+}
+
 // A wheel step or a double tap zooms around the point it holds, which is the same
 // state a pinch paints when the fingers lift.
 function setZoom(value: number, point: Point, anchor = anchorAt(point)) {
   zoom = clampZoom(value)
   applyZoom(zoom, anchor, point)
   queueSelectionPaint(true)
+  reportPlaceSoon()
 }
 
 async function goTo(current: Session, pdf: PDFDocumentProxy, destination: unknown) {
@@ -555,8 +582,9 @@ async function destroy(current: Session) {
   await current.task?.destroy()
 }
 
-async function load(uri: string) {
+async function load(uri: string, place?: PdfPlace | null) {
   if (session?.uri === uri) return
+  if (place) zoom = clampZoom(place.zoom)
   const old = session
   const current: Session = {
     uri,
@@ -716,6 +744,10 @@ async function load(uri: string) {
       if (start === 1) requestRender()
     }
     loading = false
+    if (session === current && place) {
+      scroll.scrollLeft = place.scrollLeft
+      scroll.scrollTop = place.scrollTop
+    }
     clearSelection()
     requestRender()
     // The last batch arms the watchdog, and a pass that already finished will not
@@ -773,6 +805,7 @@ function endPinch() {
   hintPinch(false)
   if (!current) return
   zoom = clampZoom(current.zoom * current.scale)
+  reportPlaceSoon()
   queueSelectionPaint(true)
   requestRender()
 }
@@ -896,6 +929,7 @@ scroll.addEventListener(
   { passive: false }
 )
 scroll.addEventListener('scroll', () => {
+  reportPlaceSoon()
   if (scrollFrame) return
   scrollFrame = requestAnimationFrame(() => {
     scrollFrame = 0
@@ -912,6 +946,7 @@ window.addEventListener('resize', () => {
 document.addEventListener('selectionchange', () => queueSelectionPaint(true))
 document.addEventListener('touchend', () => queueSelectionPaint(true), { passive: true })
 window.addEventListener('pagehide', () => {
+  reportPlace()
   cancelPinch()
   const stop = session ? destroy(session) : Promise.resolve()
   void stop
@@ -928,7 +963,7 @@ window.addEventListener('pagehide', () => {
   void rendererUrl?.then((url) => URL.revokeObjectURL(url))
 })
 window.typoPdf = {
-  load: (uri: string) => void load(uri),
+  load: (uri: string, place?: PdfPlace | null) => void load(uri, place),
   theme: (theme: Theme) => {
     for (const [key, value] of Object.entries(theme))
       document.documentElement.style.setProperty(`--${key}`, value)

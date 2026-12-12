@@ -9,6 +9,17 @@ export type EditorConfig = {
   editable: boolean
   issues: EditorIssue[]
   template?: boolean
+  // Where the caret and scroll were when the page went away, so a recreated
+  // page (a quick tile session reloads every WebView) resumes mid-sentence.
+  selection?: { start: number; end: number }
+  scrollTop?: number
+  focused?: boolean
+}
+
+export type EditorPlace = {
+  selection: { from: number; to: number }
+  scrollTop: number
+  focused: boolean
 }
 
 export type EditorChange = {
@@ -24,6 +35,7 @@ export type EditorMessage =
   | { type: 'save'; documentId: string; session: number }
   | { type: 'painted'; documentId: string; session: number }
   | { type: 'focus'; documentId: string; session: number; focused: boolean }
+  | { type: 'place'; documentId: string; session: number; place: EditorPlace }
   | { type: 'issue'; documentId: string; session: number; index: number }
   | { type: 'error' | 'warning'; message: string }
 
@@ -40,6 +52,23 @@ function change(value: unknown): value is EditorChange {
     Number.isSafeInteger(to) &&
     (from as number) >= 0 &&
     (to as number) >= (from as number)
+  )
+}
+
+function place(value: unknown): value is EditorPlace {
+  if (!value || typeof value !== 'object') return false
+  const { selection, scrollTop, focused } = value as Record<string, unknown>
+  if (!selection || typeof selection !== 'object') return false
+  const { from, to } = selection as Record<string, unknown>
+  return (
+    Number.isSafeInteger(from) &&
+    Number.isSafeInteger(to) &&
+    (from as number) >= 0 &&
+    (to as number) >= (from as number) &&
+    typeof scrollTop === 'number' &&
+    Number.isFinite(scrollTop) &&
+    scrollTop >= 0 &&
+    typeof focused === 'boolean'
   )
 }
 
@@ -171,7 +200,8 @@ export function editorMessage(json: string, documentId: string): EditorMessage |
     (value.type === 'change' ||
       value.type === 'save' ||
       value.type === 'painted' ||
-      value.type === 'focus') &&
+      value.type === 'focus' ||
+      value.type === 'place') &&
     'documentId' in value &&
     typeof value.documentId === 'string' &&
     'session' in value &&
@@ -190,6 +220,15 @@ export function editorMessage(json: string, documentId: string): EditorMessage |
         documentId,
         session: value.session,
         focused: value.focused,
+      }
+    }
+    if (value.type === 'place') {
+      if (!('place' in value) || !place(value.place)) throw new Error('Invalid editor message.')
+      return {
+        type: 'place',
+        documentId,
+        session: value.session,
+        place: value.place,
       }
     }
     return { type: value.type, documentId, session: value.session }
