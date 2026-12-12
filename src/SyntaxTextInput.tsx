@@ -9,6 +9,7 @@ type Props = {
   placeholder?: string
   editable: boolean
   autoFocus?: boolean
+  onFocus?: () => void
   accessibilityLabel: string
   style: StyleProp<TextStyle>
 }
@@ -60,6 +61,7 @@ export const SyntaxTextInput = forwardRef<ComponentRef<typeof TextInput>, Props>
           onChangeText={props.onChangeText}
           editable={props.editable}
           autoFocus={props.autoFocus}
+          onFocus={props.onFocus}
           multiline
           autoCorrect={false}
           autoCapitalize="none"

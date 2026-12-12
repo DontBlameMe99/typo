@@ -12,10 +12,12 @@ import {
   QuickToolbar,
   quickErrorText,
   toastQuickError,
+  useQuickCapture,
   useQuickClose,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
+  useQuickVaultReady,
 } from './quick-sheet'
 import { SyntaxTextInput } from './SyntaxTextInput'
 import type { Vault } from './types'
@@ -38,6 +40,7 @@ type LoadState =
 function QuickAppend() {
   const s = useQuickStyles()
   const f = useQuickFormStyles(220)
+  const capture = useQuickCapture()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [text, setText] = useState('')
   const alive = useRef(true)
@@ -110,6 +113,7 @@ function QuickAppend() {
     }
   }, [])
 
+  useQuickVaultReady(state.kind === 'ready')
   const close = useQuickClose()
   useQuickSheet(close)
 
@@ -164,7 +168,11 @@ function QuickAppend() {
                 editable
                 placeholder="Write a quick note…"
                 value={text}
-                onChangeText={setText}
+                onChangeText={(text) => {
+                  capture.firstKeystroke()
+                  setText(text)
+                }}
+                onFocus={capture.firstFocus}
                 autoFocus
                 style={f.body}
               />

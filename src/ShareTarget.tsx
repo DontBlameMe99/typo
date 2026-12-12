@@ -19,10 +19,13 @@ import {
   QuickToolbar,
   quickErrorText,
   toastQuickError,
+  useQuickCapture,
   useQuickClose,
+  useQuickFonts,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
+  useQuickVaultReady,
 } from './quick-sheet'
 import { SearchBox } from './SearchBox'
 import { SyntaxTextInput } from './SyntaxTextInput'
@@ -58,6 +61,7 @@ function ShareSheet({ text }: { text: string }) {
   const { colors } = useTheme()
   const s = useQuickStyles()
   const f = useQuickFormStyles(220)
+  const capture = useQuickCapture()
   const local = useShareStyles()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [mode, setMode] = useState<'notes' | 'new'>('notes')
@@ -98,6 +102,7 @@ function ShareSheet({ text }: { text: string }) {
     }
   }, [shared])
 
+  useQuickVaultReady(state.kind === 'ready')
   const close = useQuickClose()
   useQuickSheet(close)
   useEffect(() => {
@@ -219,7 +224,11 @@ function ShareSheet({ text }: { text: string }) {
               placeholder="Give it a title"
               placeholderTextColor={colors.muted}
               value={title}
-              onChangeText={setTitle}
+              onChangeText={(text) => {
+                capture.firstKeystroke()
+                setTitle(text)
+              }}
+              onFocus={capture.firstFocus}
               autoFocus
               maxLength={180}
               cursorColor={colors.accent}
@@ -230,7 +239,11 @@ function ShareSheet({ text }: { text: string }) {
               accessibilityLabel="Note body"
               editable
               value={body}
-              onChangeText={setBody}
+              onChangeText={(text) => {
+                capture.firstKeystroke()
+                setBody(text)
+              }}
+              onFocus={capture.firstFocus}
               style={f.body}
             />
           </ScrollView>
@@ -249,7 +262,11 @@ function ShareSheet({ text }: { text: string }) {
               label="Search notes"
               placeholder="Search notes"
               value={query}
-              onChangeText={setQuery}
+              onChangeText={(text) => {
+                capture.firstKeystroke()
+                setQuery(text)
+              }}
+              onFocus={capture.firstFocus}
             />
             {choices.length === 0 ? (
               <Text style={local.empty}>
@@ -288,17 +305,21 @@ function ShareSheet({ text }: { text: string }) {
 
 function useShareStyles() {
   const { colors } = useTheme()
-  return useMemo(() => StyleSheet.create(shareStyles(colors)), [colors])
+  const fonts = useQuickFonts()
+  return useMemo(() => StyleSheet.create(shareStyles(colors, fonts)), [colors, fonts])
 }
 
-function shareStyles(colors: ReturnType<typeof useTheme>['colors']) {
+function shareStyles(
+  colors: ReturnType<typeof useTheme>['colors'],
+  fonts: ReturnType<typeof useQuickFonts>
+) {
   return {
     backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
     list: { paddingTop: 16, paddingHorizontal: 20, paddingBottom: 28, gap: 8 },
     empty: {
       padding: 24,
       textAlign: 'center',
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 15,
       color: colors.muted,
     },
@@ -313,12 +334,12 @@ function shareStyles(colors: ReturnType<typeof useTheme>['colors']) {
     rowPressed: { backgroundColor: colors.soft },
     rowText: { flex: 1, gap: 2 },
     rowTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 16,
       color: colors.ink,
     },
     rowPath: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       color: colors.muted,
     },

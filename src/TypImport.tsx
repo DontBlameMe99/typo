@@ -14,6 +14,7 @@ import {
   useQuickClose,
   useQuickSheet,
   useQuickStyles,
+  useQuickVaultReady,
 } from './quick-sheet'
 import type { Vault } from './types'
 import {
@@ -57,6 +58,7 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const alive = useRef(true)
 
+  useQuickVaultReady(state.kind === 'ready', true)
   const close = useQuickClose()
   useQuickSheet(close)
 

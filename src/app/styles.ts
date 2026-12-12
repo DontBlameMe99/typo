@@ -1,6 +1,7 @@
 import { useMemo } from 'react'
 import { StyleSheet } from 'react-native'
 import { CARD_HEIGHT, CHIP_HEIGHT, COMPACT_CARD_HEIGHT, ROW_GAP } from '../library-rows'
+import { useQuickFonts } from '../quick-sheet'
 import type { ThemeColors } from '../theme'
 import { useTheme } from '../theme'
 import {
@@ -23,7 +24,7 @@ export const FLOATING_SHADOW = {
   shadowOffset: { width: 0, height: 8 },
 }
 
-function makeStyles(colors: ThemeColors) {
+function makeStyles(colors: ThemeColors, fonts: ReturnType<typeof useQuickFonts>) {
   return StyleSheet.create({
     flex: { flex: 1 },
     contentClip: { overflow: 'hidden' },
@@ -41,7 +42,7 @@ function makeStyles(colors: ThemeColors) {
       paddingHorizontal: 20,
       minHeight: 48,
     },
-    actionText: { fontFamily: 'DMSans_600SemiBold', color: colors.onAccent, fontSize: 14 },
+    actionText: { fontFamily: fonts.semiBold, color: colors.onAccent, fontSize: 14 },
     iconButton: {
       width: 44,
       height: 44,
@@ -93,7 +94,7 @@ function makeStyles(colors: ThemeColors) {
     barPillFixed: { flexShrink: 0 },
     barPillText: {
       flexShrink: 1,
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 14,
       color: colors.ink,
     },
@@ -116,13 +117,13 @@ function makeStyles(colors: ThemeColors) {
       elevation: 4,
     },
     pdfFailureTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 17,
       color: colors.ink,
       textAlign: 'center',
     },
     pdfFailureText: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 14,
       lineHeight: 20,
       color: colors.muted,
@@ -134,7 +135,7 @@ function makeStyles(colors: ThemeColors) {
       color: colors.coral,
       fontSize: 14,
       lineHeight: 20,
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
     },
     onboarding: {
       flexGrow: 1,
@@ -184,13 +185,13 @@ function makeStyles(colors: ThemeColors) {
     },
     chipName: {
       flexShrink: 1,
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 16,
       color: colors.ink,
     },
     chipCount: {
       marginLeft: 'auto',
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       color: colors.muted,
     },
@@ -222,7 +223,7 @@ function makeStyles(colors: ThemeColors) {
     },
     cardTitle: {
       flexShrink: 1,
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 18,
       lineHeight: 24,
       letterSpacing: -0.3,
@@ -231,13 +232,13 @@ function makeStyles(colors: ThemeColors) {
     cardMeta: { flexDirection: 'row', alignItems: 'center', gap: 6, flexShrink: 0 },
     cardTime: {
       maxWidth: 140,
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       color: colors.muted,
     },
     cardPreview: {
       marginTop: 2,
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 14,
       lineHeight: 20,
       color: colors.subtle,
@@ -255,7 +256,7 @@ function makeStyles(colors: ThemeColors) {
     swipePaneStar: { left: 0, paddingLeft: 20, justifyContent: 'flex-start' },
     swipePaneTrash: { right: 0, paddingRight: 20, justifyContent: 'flex-end' },
     swipePaneContent: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-    swipePaneLabel: { fontFamily: 'DMSans_600SemiBold', fontSize: 14 },
+    swipePaneLabel: { fontFamily: fonts.semiBold, fontSize: 14 },
     swipeFill: { flex: 1 },
     swapIconLayer: {
       position: 'absolute',
@@ -324,9 +325,9 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
       backgroundColor: colors.soft,
     },
-    noticeTitle: { fontFamily: 'DMSans_600SemiBold', fontSize: 15, color: colors.ink },
+    noticeTitle: { fontFamily: fonts.semiBold, fontSize: 15, color: colors.ink },
     noticeBody: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       lineHeight: 17,
       color: colors.muted,
@@ -350,7 +351,7 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     emptyTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 26,
       lineHeight: 32,
       color: colors.ink,
@@ -359,7 +360,7 @@ function makeStyles(colors: ThemeColors) {
       marginTop: 6,
     },
     emptyBody: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 16,
       lineHeight: 24,
       color: colors.muted,
@@ -367,7 +368,7 @@ function makeStyles(colors: ThemeColors) {
       maxWidth: 280,
     },
     textLink: { padding: 12 },
-    linkText: { fontFamily: 'DMSans_600SemiBold', color: colors.accent, fontSize: 16 },
+    linkText: { fontFamily: fonts.semiBold, color: colors.accent, fontSize: 16 },
     pdf: { flex: 1, width: '100%', backgroundColor: colors.crust },
     templateHint: {
       marginHorizontal: 20,
@@ -379,7 +380,7 @@ function makeStyles(colors: ThemeColors) {
       backgroundColor: colors.soft,
     },
     templateHintText: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       lineHeight: 19,
       color: colors.ink,
@@ -396,10 +397,10 @@ function makeStyles(colors: ThemeColors) {
       borderColor: colors.line,
       backgroundColor: colors.paper,
     },
-    placeholderText: { fontFamily: 'DMSans_400Regular', fontSize: 13, color: colors.ink },
+    placeholderText: { fontFamily: fonts.regular, fontSize: 13, color: colors.ink },
     placeholderHint: {
       flex: 1,
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       color: colors.muted,
     },
@@ -425,13 +426,13 @@ function makeStyles(colors: ThemeColors) {
       gap: 10,
     },
     dialogTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 18,
       lineHeight: 24,
       color: colors.ink,
     },
     dialogMessage: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 14,
       lineHeight: 21,
       color: colors.muted,
@@ -465,7 +466,7 @@ function makeStyles(colors: ThemeColors) {
       paddingBottom: 12,
     },
     sheetTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 24,
       lineHeight: 30,
       letterSpacing: -0.4,
@@ -478,7 +479,7 @@ function makeStyles(colors: ThemeColors) {
       borderRadius: 12,
     },
     sheetActionText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 15,
       color: colors.coral,
     },
@@ -494,17 +495,17 @@ function makeStyles(colors: ThemeColors) {
     },
     sheetRowText: { flex: 1, gap: 1 },
     sheetRowTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 15,
       color: colors.ink,
     },
     sheetRowPath: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 11,
       color: colors.muted,
     },
     aboutValue: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       color: colors.muted,
       paddingRight: 6,
@@ -517,7 +518,7 @@ function makeStyles(colors: ThemeColors) {
       borderRadius: 12,
       backgroundColor: colors.soft,
     },
-    dialogCancelText: { fontFamily: 'DMSans_600SemiBold', fontSize: 14, color: colors.ink },
+    dialogCancelText: { fontFamily: fonts.semiBold, fontSize: 14, color: colors.ink },
     dialogConfirm: {
       minHeight: 44,
       justifyContent: 'center',
@@ -525,7 +526,7 @@ function makeStyles(colors: ThemeColors) {
       borderRadius: 12,
       backgroundColor: colors.coral,
     },
-    dialogConfirmText: { fontFamily: 'DMSans_600SemiBold', fontSize: 14, color: colors.paper },
+    dialogConfirmText: { fontFamily: fonts.semiBold, fontSize: 14, color: colors.paper },
     trashUndo: {
       height: 44,
       paddingHorizontal: 16,
@@ -534,7 +535,7 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     trashUndoText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 15,
       color: colors.accent,
     },
@@ -557,7 +558,7 @@ function makeStyles(colors: ThemeColors) {
     },
     parentName: {
       flexShrink: 1,
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 15,
       color: colors.ink,
     },
@@ -573,7 +574,7 @@ function makeStyles(colors: ThemeColors) {
       marginTop: 12,
     },
     emptyButtonText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 16,
       color: colors.onAccent,
     },
@@ -659,14 +660,14 @@ function makeStyles(colors: ThemeColors) {
       shadowOffset: { width: 0, height: 10 },
     },
     onboardTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 34,
       lineHeight: 38,
       letterSpacing: -0.9,
       color: colors.ink,
     },
     onboardBody: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 16,
       lineHeight: 24,
       color: colors.muted,
@@ -684,7 +685,7 @@ function makeStyles(colors: ThemeColors) {
       gap: 10,
     },
     onboardButtonText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 18,
       color: colors.onAccent,
     },
@@ -694,7 +695,7 @@ function makeStyles(colors: ThemeColors) {
       flexGrow: 1,
     },
     newTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 34,
       lineHeight: 40,
       letterSpacing: -0.8,
@@ -710,7 +711,7 @@ function makeStyles(colors: ThemeColors) {
       flex: 1,
       minHeight: 160,
       padding: 0,
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 18,
       lineHeight: 27,
       color: colors.ink,
@@ -736,18 +737,18 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'space-between',
     },
     sortCardTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 20,
       color: colors.ink,
     },
     sortCardTitleActive: { color: colors.onAccent },
     sortCardDirection: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 15,
       color: colors.muted,
     },
     sortCardDirectionActive: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       color: colors.onAccent,
       opacity: 0.8,
     },
@@ -760,7 +761,7 @@ function makeStyles(colors: ThemeColors) {
       paddingHorizontal: 4,
     },
     sortHintText: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 14,
       color: colors.muted,
       flex: 1,
@@ -777,7 +778,7 @@ function makeStyles(colors: ThemeColors) {
     },
     moveFilePillText: {
       flexShrink: 1,
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       color: colors.subtle,
     },
@@ -791,8 +792,8 @@ function makeStyles(colors: ThemeColors) {
     moveCrumbScroll: { flex: 1 },
     moveCrumbRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
     moveCrumbButton: { height: 44, justifyContent: 'center' },
-    moveCrumb: { fontFamily: 'DMSans_400Regular', fontSize: 15, color: colors.muted },
-    moveCrumbCurrent: { fontFamily: 'DMSans_600SemiBold', color: colors.ink },
+    moveCrumb: { fontFamily: fonts.regular, fontSize: 15, color: colors.muted },
+    moveCrumbCurrent: { fontFamily: fonts.semiBold, color: colors.ink },
     moveScroll: { flexShrink: 1 },
     moveScrollContent: { paddingBottom: 4 },
     moveRow: {
@@ -813,24 +814,24 @@ function makeStyles(colors: ThemeColors) {
     },
     moveRowName: {
       flexShrink: 1,
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 17,
       color: colors.ink,
     },
     moveRowCount: {
       marginLeft: 'auto',
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       color: colors.muted,
     },
     moveEmpty: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 15,
       color: colors.muted,
       paddingHorizontal: 8,
       paddingVertical: 14,
     },
-    moveNewText: { fontFamily: 'DMSans_600SemiBold', fontSize: 17, color: colors.accent },
+    moveNewText: { fontFamily: fonts.semiBold, fontSize: 17, color: colors.accent },
     moveNewInputRow: {
       flexDirection: 'row',
       alignItems: 'center',
@@ -847,7 +848,7 @@ function makeStyles(colors: ThemeColors) {
       flex: 1,
       minWidth: 0,
       paddingVertical: 0,
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 17,
       color: colors.ink,
     },
@@ -866,10 +867,10 @@ function makeStyles(colors: ThemeColors) {
       marginTop: 10,
       paddingHorizontal: 4,
     },
-    movePreviewLabel: { fontFamily: 'DMSans_400Regular', fontSize: 14, color: colors.muted },
-    movePreviewPart: { fontFamily: 'DMSans_400Regular', fontSize: 14, color: colors.ink },
+    movePreviewLabel: { fontFamily: fonts.regular, fontSize: 14, color: colors.muted },
+    movePreviewPart: { fontFamily: fonts.regular, fontSize: 14, color: colors.ink },
     moveHint: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       color: colors.muted,
       marginTop: 2,
@@ -884,7 +885,7 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     moveButtonText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 17,
       color: colors.onAccent,
     },
@@ -950,14 +951,14 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     noteSegmentText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 16,
       lineHeight: 16,
       includeFontPadding: false,
       color: colors.ink,
     },
     settingsSegmentText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 14,
       lineHeight: 14,
       includeFontPadding: false,
@@ -983,7 +984,7 @@ function makeStyles(colors: ThemeColors) {
     templateErrorHeader: { flexDirection: 'row', alignItems: 'flex-start', gap: 8 },
     templateErrorText: {
       flex: 1,
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 15,
       lineHeight: 21,
       color: colors.ink,
@@ -998,7 +999,7 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     templateErrorButtonText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 14,
       color: colors.ink,
     },
@@ -1033,7 +1034,7 @@ function makeStyles(colors: ThemeColors) {
     moveButtonDisabled: { backgroundColor: colors.surface },
     moveButtonTextDisabled: { color: colors.muted },
     settingsTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 24,
       lineHeight: 30,
       letterSpacing: -0.4,
@@ -1060,7 +1061,7 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     modeText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 16,
       includeFontPadding: false,
       color: colors.ink,
@@ -1107,7 +1108,7 @@ function makeStyles(colors: ThemeColors) {
       borderRadius: 3,
     },
     flavorText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 13,
       color: colors.muted,
       marginTop: 6,
@@ -1167,12 +1168,12 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     customTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 16,
       color: colors.ink,
     },
     customHex: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       color: colors.muted,
       marginTop: 1,
@@ -1183,7 +1184,7 @@ function makeStyles(colors: ThemeColors) {
       gap: 6,
     },
     customEditText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 14,
       color: colors.accent,
     },
@@ -1198,12 +1199,12 @@ function makeStyles(colors: ThemeColors) {
       backgroundColor: colors.soft,
     },
     amoledTitle: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 17,
       color: colors.ink,
     },
     amoledBody: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       color: colors.muted,
       marginTop: 2,
@@ -1226,7 +1227,7 @@ function makeStyles(colors: ThemeColors) {
     colorSheetBody: { flexGrow: 1 },
     colorSection: { paddingTop: 16, paddingHorizontal: 4 },
     colorLabel: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 12,
       letterSpacing: 1.2,
       color: colors.muted,
@@ -1248,13 +1249,13 @@ function makeStyles(colors: ThemeColors) {
       borderRadius: 14,
     },
     hexHash: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 18,
       color: colors.muted,
     },
     hexInput: {
       flex: 1,
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 18,
       letterSpacing: 1,
       color: colors.ink,
@@ -1268,13 +1269,13 @@ function makeStyles(colors: ThemeColors) {
       marginBottom: 10,
     },
     sliderLabel: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 12,
       letterSpacing: 1.2,
       color: colors.muted,
     },
     sliderValue: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 13,
       color: colors.ink,
     },
@@ -1309,7 +1310,7 @@ function makeStyles(colors: ThemeColors) {
       paddingHorizontal: 4,
     },
     contrastText: {
-      fontFamily: 'DMSans_400Regular',
+      fontFamily: fonts.regular,
       fontSize: 14,
       color: colors.muted,
     },
@@ -1322,22 +1323,33 @@ function makeStyles(colors: ThemeColors) {
       justifyContent: 'center',
     },
     useColorText: {
-      fontFamily: 'DMSans_600SemiBold',
+      fontFamily: fonts.semiBold,
       fontSize: 17,
     },
   })
 }
 
-const styleSheets = new WeakMap<ThemeColors, ReturnType<typeof makeStyles>>()
+const styleSheets = new WeakMap<
+  ThemeColors,
+  WeakMap<ReturnType<typeof useQuickFonts>, ReturnType<typeof makeStyles>>
+>()
 
 export function useStyles() {
   const { colors } = useTheme()
+  const fonts = useQuickFonts()
   return useMemo(() => {
-    const cached = styleSheets.get(colors)
+    let byFonts = styleSheets.get(colors)
+    if (!byFonts) {
+      byFonts = new WeakMap()
+      styleSheets.set(colors, byFonts)
+    }
+    const cached = byFonts.get(fonts)
     if (cached) return cached
-    // Every mounted row and sheet shares one sheet per theme instead of building its own.
-    const styles = makeStyles(colors)
-    styleSheets.set(colors, styles)
+    // Every mounted row and sheet shares one sheet per theme and font set
+    // instead of building its own. Outside a quick root, fonts is the loaded
+    // constant, so the library keeps one sheet per theme.
+    const styles = makeStyles(colors, fonts)
+    byFonts.set(fonts, styles)
     return styles
-  }, [colors])
+  }, [colors, fonts])
 }
