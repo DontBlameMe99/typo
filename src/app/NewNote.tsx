@@ -180,9 +180,6 @@ export function NewNote({
                 />
               </View>
             </ScrollView>
-            <View style={s.barHintRow}>
-              {!canCreate ? <Text style={s.barHint}>Add a title first</Text> : null}
-            </View>
             <View style={s.barShell}>
               <BarButton label="Close new note" onPress={close} icon="close" />
               <View style={s.barCenter}>
@@ -222,20 +219,14 @@ export function NewNote({
                   </Text>
                 </Pressable>
               </View>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={canCreate ? 'Create note' : 'Create note. Add a title first'}
-                accessibilityState={{ disabled: !canCreate }}
+              <BarButton
+                label="Create note"
+                primary
                 disabled={!canCreate}
                 onPress={create}
-                style={({ pressed }) => [
-                  s.barConfirm,
-                  canCreate && s.barConfirmEnabled,
-                  pressed && s.pressed,
-                ]}
-              >
-                <Text style={[s.barConfirmText, canCreate && s.barConfirmTextEnabled]}>Create</Text>
-              </Pressable>
+                icon="check"
+                size={24}
+              />
             </View>
           </KeyboardAvoidingView>
           <ConfirmDialog

@@ -86,11 +86,6 @@ export function TemplateEditor({
     [problems]
   )
   const canSave = !saving && dirty && problems.length === 0
-  const saveBlock = saving
-    ? { reason: 'Saving', hint: 'Saving…' }
-    : problems.length > 0
-      ? { reason: 'Fix unknown placeholders first', hint: 'Fix placeholders' }
-      : { reason: 'No changes to save', hint: 'No changes' }
   const card = selected === null ? undefined : problems[selected]
   const wantedTop = card
     ? TEMPLATE_CONTENT_TOP +
@@ -209,9 +204,6 @@ export function TemplateEditor({
               </View>
             ) : null}
           </View>
-          <View style={s.barHintRow}>
-            {!canSave ? <Text style={s.barHint}>{saveBlock.hint}</Text> : null}
-          </View>
           <View style={s.barShell}>
             <BarButton
               label="Close template editor"
@@ -240,20 +232,14 @@ export function TemplateEditor({
                 </Pressable>
               ))}
             </View>
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel={canSave ? 'Save template' : `Save template. ${saveBlock.reason}`}
-              accessibilityState={{ disabled: !canSave }}
+            <BarButton
+              label="Save template"
+              primary
               disabled={!canSave}
               onPress={() => save()}
-              style={({ pressed }) => [
-                s.barConfirm,
-                canSave && s.barConfirmEnabled,
-                pressed && s.pressed,
-              ]}
-            >
-              <Text style={[s.barConfirmText, canSave && s.barConfirmTextEnabled]}>Save</Text>
-            </Pressable>
+              icon="check"
+              size={24}
+            />
           </View>
         </KeyboardAvoidingView>
         <ConfirmDialog
