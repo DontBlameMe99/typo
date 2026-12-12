@@ -98,6 +98,42 @@ function makeStyles(colors: ThemeColors) {
       color: colors.ink,
     },
     barPillAction: { color: colors.accent },
+    // Same height as the round bar buttons, so the dock keeps its size in
+    // both states. The reason for a disabled confirm sits in the fixed-height
+    // barHintRow above the dock instead of widening this pill.
+    barConfirm: {
+      height: BAR_HEIGHT,
+      flexShrink: 0,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'center',
+      paddingHorizontal: 18,
+      borderRadius: BAR_HEIGHT / 2,
+      backgroundColor: colors.surface,
+      ...FLOATING_SHADOW,
+    },
+    barConfirmEnabled: { backgroundColor: colors.accent },
+    barConfirmText: {
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 15,
+      lineHeight: 18,
+      color: colors.ink,
+    },
+    barConfirmTextEnabled: { color: colors.onAccent },
+    barHintRow: {
+      height: 22,
+      flexDirection: 'row',
+      alignItems: 'center',
+      justifyContent: 'flex-end',
+      paddingHorizontal: 16,
+      backgroundColor: colors.paper,
+    },
+    barHint: {
+      fontFamily: 'DMSans_400Regular',
+      fontSize: 12,
+      lineHeight: 16,
+      color: colors.muted,
+    },
     pressed: { opacity: 0.66 },
     disabled: { opacity: 0.42 },
     errorInset: { paddingHorizontal: 24, paddingVertical: 8 },
@@ -1030,6 +1066,14 @@ function makeStyles(colors: ThemeColors) {
     },
     moveButtonDisabled: { backgroundColor: colors.surface },
     moveButtonTextDisabled: { color: colors.muted },
+    settingsTitle: {
+      fontFamily: 'DMSans_600SemiBold',
+      fontSize: 24,
+      lineHeight: 30,
+      letterSpacing: -0.4,
+      color: colors.ink,
+      marginTop: 16,
+    },
     settingsBody: {
       paddingHorizontal: 16,
       paddingBottom: 24,
