@@ -91,3 +91,32 @@ test('urls are not read as comments and known sources survive unchanged', () => 
         .join('')
     ).toBe(source)
 })
+
+test('emphasis tokens are exact across paragraphs and nesting', () => {
+  expect(highlightTypst('*gone\n\nstill *strong* here')).toEqual([
+    { text: '*', style: 'operator' },
+    { text: 'gone\n\nstill ', style: null },
+    { text: '*', style: 'operator' },
+    { text: 'strong', style: 'strong' },
+    { text: '*', style: 'operator' },
+    { text: ' here', style: null },
+  ])
+  expect(highlightTypst('*outer _inner_ end*')).toEqual([
+    { text: '*', style: 'operator' },
+    { text: 'outer ', style: 'strong' },
+    { text: '_', style: 'operator' },
+    { text: 'inner', style: 'italic' },
+    { text: '_', style: 'operator' },
+    { text: ' end', style: 'strong' },
+    { text: '*', style: 'operator' },
+  ])
+  expect(highlightTypst('*a*\nb\n*c*')).toEqual([
+    { text: '*', style: 'operator' },
+    { text: 'a', style: 'strong' },
+    { text: '*', style: 'operator' },
+    { text: '\nb\n', style: null },
+    { text: '*', style: 'operator' },
+    { text: 'c', style: 'strong' },
+    { text: '*', style: 'operator' },
+  ])
+})

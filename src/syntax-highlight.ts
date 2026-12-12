@@ -52,21 +52,35 @@ const identifierCharacter = /[\p{L}\p{N}_-]/u
 const letter = /[\p{L}_]/u
 const digit = /[0-9]/u
 const space = /\s/u
-const blankLine = /\n[ \t]*\n/u
+// The quick sheet rescans on every keystroke and builds one span per token,
+// so both lengths need a bound. Past a budget the text renders unstyled,
+// the same fallback used for pathological nesting below, and typing stays
+// responsive. The text itself never changes.
+export const maxHighlightedLength = 10_000
+export const maxHighlightedTokens = 2_048
+
+class HighlightBudgetExceeded extends Error {}
 
 export function highlightTypst(source: string): HighlightToken[] {
+  const plain = (): HighlightToken[] => (source ? [{ text: source, style: null }] : [])
+  if (source.length > maxHighlightedLength) return plain()
   try {
     return new Scanner(source).run()
   } catch (cause) {
-    // Pathological nesting exhausts the recursive scanner. Rendering the
-    // text unstyled keeps the sheet usable instead of crashing the input.
-    if (cause instanceof RangeError) return source ? [{ text: source, style: null }] : []
+    if (cause instanceof RangeError || cause instanceof HighlightBudgetExceeded) return plain()
     throw cause
   }
 }
 
 class Scanner {
   private tokens: HighlightToken[] = []
+  // End of the paragraph already searched per delimiter with no close, and
+  // where that search started. A later opener at or after that start, in an
+  // identical paragraph, has no close either, so it skips the scan.
+  private readonly noClose = new Map<string, { from: number; limit: number }>()
+  // The same search result per scope end. Every opener in a paragraph would
+  // otherwise walk all of its lines again to find where it ends.
+  private readonly paragraphLimits = new Map<number, { from: number; limit: number }>()
 
   constructor(private readonly source: string) {}
 
@@ -80,8 +94,8 @@ class Scanner {
     const previous = this.tokens[this.tokens.length - 1]
     if (previous && previous.style === style) previous.text += text
     else this.tokens.push({ text, style })
+    if (this.tokens.length > maxHighlightedTokens) throw new HighlightBudgetExceeded()
   }
-
   private markup(start: number, end: number, base: string | null, headings: boolean): void {
     let chunk = start
     let index = start
@@ -364,8 +378,9 @@ class Scanner {
   }
 
   private findMarkupClose(start: number, delimiter: string, end: number): number {
-    const paragraph = this.source.slice(start, end).search(blankLine)
-    const limit = paragraph === -1 ? end : start + paragraph
+    const limit = this.paragraphLimit(start, end)
+    const dead = this.noClose.get(delimiter)
+    if (dead && start >= dead.from && dead.limit === limit) return -1
     let index = start
     while (index < limit) {
       const character = this.source[index]
@@ -379,7 +394,31 @@ class Scanner {
       }
       index++
     }
+    this.noClose.set(delimiter, { from: start, limit })
     return -1
+  }
+
+  // First blank line at or after start, searched in place so a long scope
+  // costs no copy per delimiter. The result is cached per scope end: a start
+  // inside the cached span shares its blank line.
+  private paragraphLimit(start: number, end: number): number {
+    const cached = this.paragraphLimits.get(end)
+    if (cached && start >= cached.from && start <= cached.limit) return cached.limit
+    let limit = end
+    let at = start
+    while (at < end) {
+      const newline = this.source.indexOf('\n', at)
+      if (newline === -1 || newline >= end) break
+      let next = newline + 1
+      while (next < end && (this.source[next] === ' ' || this.source[next] === '\t')) next++
+      if (next < end && this.source[next] === '\n') {
+        limit = newline
+        break
+      }
+      at = newline + 1
+    }
+    this.paragraphLimits.set(end, { from: start, limit })
+    return limit
   }
 
   private findUnescaped(start: number, character: string, end: number): number {
