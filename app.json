@@ -39,7 +39,8 @@
           }
         }
       ],
-      "expo-status-bar"
+      "expo-status-bar",
+      "./plugins/with-rn89-main-activity.cjs"
     ]
   }
 }
