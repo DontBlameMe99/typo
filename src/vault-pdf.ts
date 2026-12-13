@@ -143,20 +143,24 @@ export async function loadCompileFiles(
       })
     }
   }
+  const fileTooLarge = (path: string, size: number) =>
+    new Error(
+      `Cannot collect compiler files: "${path}" is ${formatMiB(size)} MiB, above the ${formatMiB(MAX_COMPILE_FILE)} MiB per-file limit.`
+    )
+  const totalTooLarge = (size: number) =>
+    new Error(
+      `Cannot collect compiler files: ${formatMiB(size)} MiB exceeds the ${formatMiB(MAX_COMPILE_TOTAL)} MiB total limit.`
+    )
   let knownTotal = 0
   for (const file of collected) {
     if (typeof file.size !== 'number') continue
     if (file.size > MAX_COMPILE_FILE) {
-      throw new Error(
-        `Cannot collect compiler files: "${file.path}" is ${formatMiB(file.size)} MiB, above the ${formatMiB(MAX_COMPILE_FILE)} MiB per-file limit.`
-      )
+      throw fileTooLarge(file.path, file.size)
     }
     knownTotal += file.size
   }
   if (knownTotal > MAX_COMPILE_TOTAL) {
-    throw new Error(
-      `Cannot collect compiler files: ${formatMiB(knownTotal)} MiB exceeds the ${formatMiB(MAX_COMPILE_TOTAL)} MiB total limit.`
-    )
+    throw totalTooLarge(knownTotal)
   }
   let actualTotal = 0
   let reused = true
@@ -196,15 +200,11 @@ export async function loadCompileFiles(
       }
       const size = decodedSize(base64)
       if (size > MAX_COMPILE_FILE) {
-        throw new Error(
-          `Cannot collect compiler files: "${file.path}" is ${formatMiB(size)} MiB, above the ${formatMiB(MAX_COMPILE_FILE)} MiB per-file limit.`
-        )
+        throw fileTooLarge(file.path, size)
       }
       actualTotal += size
       if (actualTotal > MAX_COMPILE_TOTAL) {
-        throw new Error(
-          `Cannot collect compiler files: ${formatMiB(actualTotal)} MiB exceeds the ${formatMiB(MAX_COMPILE_TOTAL)} MiB total limit.`
-        )
+        throw totalTooLarge(actualTotal)
       }
       const compiled = { path: file.path, base64 }
       cache?.entries.set(file.path, {
@@ -261,16 +261,30 @@ async function writePdfHash(
   await writeHashFile(root, output, hashFileValue(note, sharedHash), listings)
 }
 
+async function ensureOutputPath(
+  root: string,
+  segments: string[],
+  context: string,
+  listings?: OutputListings
+): Promise<string> {
+  let parent = root
+  for (const segment of segments)
+    parent = await ensureVaultDirectory(parent, segment, context, listings)
+  return parent
+}
+
 async function writeHashFile(
   root: string,
   output: { directories: string[]; filename: string; path: string },
   value: string,
   listings?: OutputListings
 ): Promise<void> {
-  let parent = await ensureVaultDirectory(root, 'hashes', `${output.path} hash`, listings)
-  for (const directory of output.directories) {
-    parent = await ensureVaultDirectory(parent, directory, `${output.path} hash`, listings)
-  }
+  const parent = await ensureOutputPath(
+    root,
+    ['hashes', ...output.directories],
+    `${output.path} hash`,
+    listings
+  )
   const name = output.filename.replace(/\.pdf$/iu, '.sha256')
   const uri = await ensureVaultFile(
     parent,
@@ -313,10 +327,7 @@ export async function writeCompiledPdf(
     // Invalidate the sidecar before replacing the PDF, so a failed
     // hash write cannot leave the old hash matching the new PDF.
     await writeHashFile(root, output, '', listings)
-    let parent = root
-    for (const directory of output.directories) {
-      parent = await ensureVaultDirectory(parent, directory, output.path, listings)
-    }
+    const parent = await ensureOutputPath(root, output.directories, output.path, listings)
     const destination = await ensureVaultFile(
       parent,
       output.filename,
