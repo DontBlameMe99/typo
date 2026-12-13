@@ -19,8 +19,7 @@ export type LibraryNotice = {
   body?: string
 }
 export type MovingItem =
-  | { kind: 'note'; result: SearchResult }
-  | { kind: 'folder'; entry: FolderEntry }
+  { kind: 'note'; result: SearchResult } | { kind: 'folder'; entry: FolderEntry }
 export type TrashUndo = {
   noticeId: number
   item: MovingItem
