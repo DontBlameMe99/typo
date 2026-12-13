@@ -21,12 +21,7 @@ const TAIL = 4_000
 
 const setGhost = StateEffect.define<GhostSuggestion | null>()
 
-// If highlighting stalls, stop retaining edit history and suppress ghost
-// suggestions until fresh syntax ranges arrive.
 const MAX_SYNTAX_STEPS = 32
-// The highlighting plugin already knows which spans are comments, strings,
-// and raw text. Keep its latest ranges so a caret inside a multi-line literal
-// does not need a second scan of the note.
 type SyntaxStep = { changes: ChangeSet; inverse: ChangeSet }
 type SyntaxSnapshot = {
   doc: Text
@@ -59,8 +54,6 @@ export function mapSyntaxRanges(view: EditorView, oldDoc: Text, doc: Text, chang
 
 function inLiteral(view: EditorView, pos: number): boolean {
   const snapshot = syntaxSnapshots.get(view)
-  // Without a snapshot for this document the line-local completion check
-  // cannot see multiline literals, so stay silent until highlights arrive.
   if (!snapshot || snapshot.doc !== view.state.doc) return true
   return snapshot.stale || isLiteralPosition(snapshot.ranges, pos, snapshot.steps)
 }
@@ -88,7 +81,6 @@ class GhostText extends WidgetType {
     return span
   }
 
-  // Let the editor's pointer handler see taps on the suggestion.
   ignoreEvent() {
     return false
   }
@@ -101,9 +93,6 @@ const ghostField = StateField.define<GhostSuggestion | null>({
     if (!value) return null
     if (!transaction.docChanged) return transaction.selection ? null : value
 
-    // Keep a suggestion alive while the user types the letters it predicts.
-    // This is what makes a typed command feel like it snaps into place rather
-    // than disappearing and requesting the same text again.
     let inserted = ''
     let from = -1
     let to = -1

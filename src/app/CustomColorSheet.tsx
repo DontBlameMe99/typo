@@ -43,9 +43,6 @@ function ColorSlider({
     },
     [commitFraction]
   )
-  // The knob follows the finger on the UI thread. Rebuilding the gradient and
-  // the hex field on every move re-renders the sheet, so those wait for the
-  // throttle and the release.
   const commitThrottled = useCallback(
     (x: number) => {
       const now = Date.now()
@@ -81,8 +78,6 @@ function ColorSlider({
         .onFinalize((_event, success) => {
           'worklet'
           dragging.value = false
-          // A cancelled drag leaves the knob where the finger stopped. Commit
-          // that position so the hex field matches what is on screen.
           if (!success) runOnJS(commitFraction)(position.value)
         }),
     [commit, commitFraction, commitThrottled, dragging, position, widthValue]

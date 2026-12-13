@@ -9,7 +9,6 @@ on:
         options: [patch, minor, major]
         default: patch
 
-# A release pushes to main and publishes one tag, so two runs cannot overlap.
 concurrency:
   group: release
   cancel-in-progress: false
@@ -34,7 +33,6 @@ jobs:
         with:
           fetch-depth: 0
 
-      # The main ruleset requires pull requests and lets deploy keys bypass it.
       - name: Use deploy key
         env:
           DEPLOY_KEY: ${{ secrets.RELEASE_DEPLOY_KEY }}
@@ -82,7 +80,6 @@ jobs:
             git commit -m "chore(release): $version" \
               -m "Bump the app version to $version and the Android version code to $code."
           else
-            # An earlier run pushed the bump but stopped before publishing.
             version="$current"
             echo "Resuming $version, already bumped on main."
           fi
@@ -95,7 +92,6 @@ jobs:
           git fetch origin main
           git rebase origin/main
 
-          # The rebase can move main past the commit the version was read from.
           checked_version=$(node -p 'require("./app.json").expo.version')
           checked_code=$(node -p 'require("./app.json").expo.android.versionCode')
           if [ "$checked_version" != "$version" ] || [ "$checked_code" != "$code" ]; then

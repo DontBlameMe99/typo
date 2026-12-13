@@ -1,8 +1,6 @@
 import { expect, test } from 'bun:test'
 import { highlightTypst, maxHighlightedLength, maxHighlightedTokens } from '../src/syntax-highlight'
 
-// Past either budget the scanner stops and the sheet renders one unstyled
-// run. The text always survives intact.
 test('over the length budget renders plain', () => {
   const source = `#let x\n${'word '.repeat(maxHighlightedLength)}`
   expect(highlightTypst(source)).toEqual([{ text: source, style: null }])

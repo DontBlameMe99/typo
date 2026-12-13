@@ -1,15 +1,5 @@
 import type { Note, Vault } from './types'
 
-// The launch cache stores the whole library, sources and folders included, so
-// the first frame matches the vault before the first scan finishes. Keep the
-// format pure and free of native imports so benchmarks can measure the launch
-// path.
-//
-// The first line is a JSON header: the library without sources plus the
-// character length of every source. The sources follow it as raw text in note
-// order, so the header holds every field the first frame sorts and paints, and
-// each source is a slice of the text that was read anyway. Escaping and
-// re-parsing megabytes of source on launch is most of the cost of that frame.
 const VERSION = 4
 
 export type VaultIndex = {
@@ -26,9 +16,6 @@ type IndexHeader = {
 
 function readIndexHeader(text: string, vault: Vault): IndexHeader | null {
   const end = text.indexOf('\n')
-  // A header line always precedes the sources. Anything else is a cache written
-  // by another build or a truncated file, which reads as no cache and rebuilds
-  // by scanning the vault.
   if (end < 0) return null
   try {
     const value = JSON.parse(text.slice(0, end))
@@ -72,8 +59,6 @@ function hydrateIndexSources(header: IndexHeader, text: string, vault: Vault): V
       note.source = text.slice(offset, offset + length)
       offset += length
     }
-    // The lengths must describe the sources exactly. A shorter or longer tail
-    // means the file was written by something that does not share this format.
     if (offset !== text.length) return null
     return { notes: header.notes, folders: header.folders }
   } catch {

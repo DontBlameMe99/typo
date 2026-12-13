@@ -37,7 +37,6 @@ import { DOCK_INSET, keyboardBehavior, SWIPE_SPRING } from './shared'
 import { useStyles } from './styles'
 
 const SHEET_SPRING = { damping: 34, mass: 0.8, overshootClamping: true, stiffness: 340 }
-// Sheets rise into place with a short travel, a fade.
 const SHEET_REVEAL_EASE = Easing.bezier(0.22, 1, 0.36, 1)
 const SHEET_OPEN_DURATION = 400
 const SHEET_CLOSE_DURATION = 350
@@ -55,7 +54,6 @@ const backEdgeStyle = {
 
 export type Dismiss = (after?: () => void) => void
 
-// Content behind an overlay takes no touches and leaves the accessibility tree.
 export function inert(active: boolean) {
   return {
     pointerEvents: active ? 'auto' : 'none',
@@ -298,8 +296,6 @@ export function Screen({
     if (done) done()
     else close.current()
   }, [])
-  // A swipe that may not dismiss still has to take the touches away from the
-  // content, so it asks the screen to handle it like Back.
   const requestClose = useCallback(() => {
     request.current?.()
   }, [])
@@ -326,8 +322,6 @@ export function Screen({
     Keyboard.dismiss()
     finish()
   }, [beginDismiss, dismissing, finish])
-  // The note behind a dismissed sheet has to be in place before the sheet moves,
-  // so becoming visible is applied in the layout pass.
   useLayoutEffect(() => {
     if (visible) {
       closing.current = false
@@ -582,8 +576,6 @@ export function BottomSheet({
           'worklet'
           if (!dragging.value || dismissing.value) return
           const raw = start.value + event.translationY
-          // Sheets only move down. Letting the handle drift up made the card
-          // float and clip against the bottom of the screen.
           offset.value = Math.max(0, raw)
         })
         .onEnd((event) => {
@@ -607,7 +599,6 @@ export function BottomSheet({
     [busy, dismissing, dragging, handle, height, offset, requestDismiss, start]
   )
   const backdrop = useAnimatedStyle(() => ({
-    // Fade in with the reveal, then follow the card while it is dragged down.
     opacity: Math.min(
       reveal.value,
       interpolate(offset.value, [0, Math.max(height * 0.5, 1)], [1, 0], Extrapolation.CLAMP)
@@ -730,7 +721,6 @@ function Dialog({
   const s = useStyles()
   const progress = useSharedValue(0)
   useEffect(() => {
-    // Reset while hidden, so the next opening does not start halfway in.
     if (!visible) {
       progress.value = 0
       return
@@ -750,9 +740,8 @@ function Dialog({
     transform: [{ scale: 0.94 + progress.value * 0.06 }],
   }))
   if (!visible) return null
-  // A native Modal re-composites the WebView behind it and makes the source
-  // flash. Keep the overlay in the same subtree as the WebView as well, so the
-  // dim actually paints over the editor instead of behind it.
+  // A native Modal re-composites the WebView behind it and flashes
+  // the source. Keep the overlay in the same subtree as the WebView.
   const content = (
     <View style={[StyleSheet.absoluteFill, s.dialogOverlay, s.dialogLayer]}>
       <Reanimated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.dialogDim, dim]} />

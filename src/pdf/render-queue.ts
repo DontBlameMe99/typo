@@ -1,4 +1,5 @@
-// A canvas cannot be reused until its canceled PDF.js render has settled.
+// A canvas cannot be reused until its canceled PDF.js render
+// has settled.
 export class RenderQueue<T> {
   private next: { value: T } | null = null
   private active: AbortController | null = null
@@ -10,7 +11,6 @@ export class RenderQueue<T> {
     private onError: (cause: unknown) => void
   ) {}
 
-  // True from the moment a request starts a pass until the last queued value is drawn.
   get busy(): boolean {
     return this.running !== null
   }
@@ -30,7 +30,6 @@ export class RenderQueue<T> {
   }
 
   private async drain(): Promise<void> {
-    // Start in a microtask so synchronous requests share one render.
     await Promise.resolve()
     try {
       while (this.next && !this.stopped) {
@@ -44,9 +43,7 @@ export class RenderQueue<T> {
           if (!controller.signal.aborted) {
             try {
               this.onError(cause)
-            } catch {
-              // A failing error handler must not strand the queued render.
-            }
+            } catch {}
           }
         }
       }

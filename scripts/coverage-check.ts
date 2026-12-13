@@ -1,5 +1,3 @@
-// Check line coverage from a Cobertura report and print a markdown summary.
-
 import { mkdir } from 'node:fs/promises'
 import { dirname } from 'node:path'
 

@@ -37,7 +37,6 @@ export const CompilerHost = forwardRef<CompilerHandle>(function CompilerHost(_pr
   const sequence = useRef(0)
   const transport = useRef(new CompilerTransport())
   const loadError = useRef<string | null>(null)
-  // Automatic reloads are bounded, so a runtime that cannot load cannot spin forever.
   const reloads = useRef(0)
 
   const fail = useCallback(
@@ -67,8 +66,6 @@ export const CompilerHost = forwardRef<CompilerHandle>(function CompilerHost(_pr
       if (job.current)
         return Promise.reject(compileFailure('runtime', 'The compiler is already running.'))
       if (loadError.current) {
-        // A failed load is usually transient, so the next compile remounts the runtime
-        // instead of rejecting every compile until the app restarts.
         loadError.current = null
         reloads.current = 0
         restart()
@@ -120,8 +117,6 @@ export const CompilerHost = forwardRef<CompilerHandle>(function CompilerHost(_pr
           onError={() => {
             loadError.current = 'The on-device compiler could not load.'
             fail(loadError.current)
-            // One automatic remount covers a transient load failure. If that also fails,
-            // the error stays until the next compile asks for the runtime again.
             if (reloads.current++ < 1) restart()
           }}
           onRenderProcessGone={() => {

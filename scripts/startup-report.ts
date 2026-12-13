@@ -1,24 +1,11 @@
-// Compares a startup measurement with the recorded floor from main.
-//
-// The floor is one number from one runner class, so it is a regression gate,
-// not a target: pull requests only fail when startup grows past the floor by
-// more than the margin below. Phase timings are reported for context.
-
 import { parseArgs } from './args'
 import type { StartupReport } from './startup'
 
-// Bumping the method invalidates every recorded floor, which is required
-// whenever the measurement itself changes.
-// The emulator configuration is part of the measurement: 2 cores instead of 4
-// so the guest keeps up with the host and stops throwing launcher ANRs.
 export const METHOD = 2
 export const FAIL_MARGIN = 0.5
 export const WARN_MARGIN = 0.25
-// The floor is one best-of-seven draw from a different runner instance than
-// the run under test. Unchanged apps measured best-of-seven cold starts from
-// 35% under their floor to 33% over it across instances, and one instance
-// spread 1218 to 1907 ms within itself, so the gate cannot resolve tighter
-// than that spread. A fail needs a regression larger than the spread.
+// The floor is one best-of-seven draw from another runner instance.
+// Unchanged apps varied 35% under to 33% over theirs. A tighter gate fails noise.
 export const FLOOR_MS = 50
 
 export type Floor = {
@@ -148,6 +135,5 @@ if (import.meta.main) {
   if (commentPath) await Bun.write(commentPath, comment)
   const resultPath = args.get('result')
   if (resultPath) await Bun.write(resultPath, `${comparison.status}\n`)
-  // The workflow only reads the files, but a local run should still explain itself.
   console.info(comment)
 }

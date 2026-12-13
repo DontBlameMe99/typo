@@ -1,7 +1,5 @@
 export type SelectionBox = { left: number; top: number; right: number; bottom: number }
 
-// A range reports one rect per line box, so neighbouring boxes are merged into a
-// band and the highlight shows no seams.
 export function selectionBands(range: Range, bounds: DOMRect) {
   const bands: SelectionBox[] = []
   const rects = range.getClientRects()

@@ -1,5 +1,3 @@
-// Convert Bun's lcov report to the Cobertura XML that GitHub code coverage reads.
-
 import { mkdir } from 'node:fs/promises'
 import { dirname, relative } from 'node:path'
 

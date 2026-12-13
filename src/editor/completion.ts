@@ -1,15 +1,8 @@
-// Small, local command completions for Typst source. The editor only asks for a
-// suggestion after a short pause, so this can afford to look at a bounded slice
-// of the note without touching the document on every keystroke.
-
 import type { Text } from '@codemirror/state'
 
 type CompletionInput = {
-  // The current line up to the caret, bounded by the caller.
   lineBefore: string
-  // The current line from the caret onward, bounded by the caller.
   lineAfter?: string
-  // A bounded slice of the note used to rank commands already in use.
   context: string
 }
 
@@ -19,8 +12,6 @@ type SymbolStat = {
   defined: boolean
 }
 
-// Typo's template convention comes first so a bare `#` has a useful default.
-// Keep this list short: the note's own symbols always rank above these.
 const commands = [
   'title',
   'text',
@@ -131,8 +122,6 @@ export function commandCompletion({
   lineAfter = '',
   context,
 }: CompletionInput): string | null {
-  // The caret is inside a name, so the user is editing a command rather than
-  // typing one. Inserting the rest of a suggestion would duplicate its tail.
   if (nameCharacter.test(lineAfter)) return null
   const start = commandStart(lineBefore)
   if (start < 0) return null
@@ -163,8 +152,6 @@ export function commandPrefix(lineBefore: string): string | null {
   return start < 0 ? null : lineBefore.slice(start + 1)
 }
 
-// Keep the context lookup behind the prefix check: ordinary cursor movement
-// must not copy document text for a suggestion that cannot appear.
 export function commandCompletionAt(doc: Text, pos: number, context: () => string): string | null {
   const line = doc.lineAt(pos)
   const lineBefore = doc.sliceString(Math.max(line.from, pos - 400), pos)
@@ -175,8 +162,6 @@ export function commandCompletionAt(doc: Text, pos: number, context: () => strin
 
 export function localSymbols(source: string): Map<string, SymbolStat> {
   const symbols = new Map<string, SymbolStat>()
-  // Strings, raw text, and comments can contain a literal #. Removing them
-  // keeps ranking focused on actual code without needing the syntax tree.
   const code = source
     .replace(/"(?:\\.|[^"\\])*"/gu, '""')
     .replace(/`{1,3}[\s\S]*?`{1,3}/gu, '``')

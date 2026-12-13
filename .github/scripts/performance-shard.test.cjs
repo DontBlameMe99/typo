@@ -84,10 +84,7 @@ test('every workload has exactly one owner, including ones with no ceiling', () 
   const shards = 4
   const all = owners(names, floor, shards)
   for (const owner of all) assert.ok(owner >= 0 && owner < shards)
-  // The same input always produces the same split, which is what lets shards
-  // work it out independently.
   assert.deepEqual(owners(names, floor, shards), all)
-  // Every shard must receive something once there are enough workloads.
   assert.equal(new Set(all).size > 1, true)
 })
 
@@ -96,7 +93,6 @@ test('a workload whose ceiling is the head stays on the first shard', () => {
 })
 
 test('a base that holds a ceiling does not break the split on a pull request', () => {
-  // Only a pull request has a base, so only it can find the base in the floor.
   const floor = { a: BASE, b: A, c: B }
   const m = meta(floor, BASE)
   assert.equal(owners(['a'], floor, 4, BASE)[0], 0)
@@ -128,15 +124,12 @@ test('filter keeps only the owned workloads', () => {
 })
 
 test('a shard that owns nothing keeps nothing instead of failing', () => {
-  // Every ceiling on one commit is the state just after a timing-method bump,
-  // because the update records all of them at the same head.
   const m = meta({ a: A, b: A })
   const kept = [0, 1, 2, 3].map(
     (index) =>
       shard.filter({ report: report(['a', 'b']), meta: m, shards: 4, index }).results.length
   )
   assert.deepEqual(kept, [2, 0, 0, 0])
-  // An empty partial still merges, and the union keeps every workload.
   const merged = shard.merge({
     reports: [report(['a', 'b']), report([]), report([]), report([])],
     label: 'head',

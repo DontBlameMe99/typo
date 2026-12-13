@@ -1,17 +1,11 @@
 type FindSelection = { start: number; end: number }
 
-// Lowercasing can change length (İ folds to two code units), so an index into
-// the lowered text is not an index into the source. Map match bounds back
-// through the code point boundaries of the source.
 export function loweredText(source: string): {
   text: string
   map(at: number, end: number): FindSelection
 } {
   const text = source.toLocaleLowerCase()
   if (text.length === source.length) {
-    // Folding preserved every code unit, so lowered offsets are source offsets.
-    // Building the boundary arrays below costs a per-code-point pass over the
-    // whole note, which dwarfed the search itself on large notes.
     return { text, map: (at, end) => ({ start: at, end }) }
   }
   const sourceBounds = [0]
@@ -25,15 +19,11 @@ export function loweredText(source: string): {
     loweredBounds.push(loweredOffset)
   }
   if (loweredOffset !== text.length) {
-    // No caller hits this with the default locale, but an offset into the
-    // lowered text is the best answer available if folding ever disagrees.
     return { text, map: (at, end) => ({ start: at, end }) }
   }
   return {
     text,
     map(at, end) {
-      // Largest boundary at or before `at`, by binary search: find runs this
-      // once per match, so a linear scan makes it quadratic in match count.
       let low = 0
       let high = loweredBounds.length - 1
       while (low < high) {

@@ -14,10 +14,6 @@ import { parseVaultIndex, serializeVaultIndex, type VaultIndex } from '../src/li
 import { type FolderRowsCache, noteRow, sortedNoteRows } from '../src/library-rows'
 import type { Note, Vault } from '../src/types'
 
-// Library data shapes: the on-disk index round trips and rejects tampering,
-// row layouts are cumulative, folder helpers only ever describe the tree
-// they were given, and the runtime directory changes with every input.
-
 const run = { numRuns: 200, seed: 20261210 } as const
 const vault: Vault = {
   uri: 'content://com.android.externalstorage.documents/tree/primary%3AVault',
@@ -85,10 +81,8 @@ describe('sortedNoteRows', () => {
         (notes, sort) => {
           const cache: FolderRowsCache = new Map()
           const rows = sortedNoteRows(cache, '', notes, sort)
-          // Same note objects in a fresh array: the identical rows array.
           const again = sortedNoteRows(cache, '', [...notes], sort)
           expect(again).toBe(rows)
-          // A new sort reorders but reuses each note's row.
           const other = sort === 'name-asc' ? 'name-desc' : 'name-asc'
           const reordered = sortedNoteRows(cache, '', notes, other)
           for (const entry of reordered) expect(rows).toContain(entry)

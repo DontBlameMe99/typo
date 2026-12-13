@@ -11,7 +11,6 @@ import { errorText, keyboardBehavior } from './shared'
 import { useStyles } from './styles'
 import { BarButton, ConfirmDialog, type Dismiss, Screen } from './ui'
 
-// Mirrors `.cm-template .cm-scroller` in src/editor/web.ts.
 const TEMPLATE_LINE_HEIGHT = 28
 const TEMPLATE_CONTENT_TOP = 16
 
@@ -54,8 +53,6 @@ export function TemplateEditor({
   source: string
   onClose: () => void
   onSaved: (source: string) => void
-  // The editor is already gone when a background save fails, so the failure
-  // goes to the library, which undoes the optimistic save and says so.
   onSaveFailed?: (message: string) => void
 }) {
   const s = useStyles()
@@ -100,8 +97,6 @@ export function TemplateEditor({
       setConfirming(false)
       return
     }
-    // Keep the keyboard up while the confirm sheet is open. Dismissing it here
-    // makes the editor resize for a frame and flicker before the dialog lands.
     if (dirty) {
       setConfirming(true)
       return
@@ -113,10 +108,6 @@ export function TemplateEditor({
     if (saving || problems.length > 0) return
     setSaving(true)
     setError(null)
-    // Leave now. The save finishes behind the library, which applies the
-    // new template when this exit lands and undoes it loudly if the save
-    // failed. A failure that beats the exit waits for that moment, so the
-    // library always reverts the save it just applied.
     dismiss.current(() => {
       saveApplied.current = true
       onSaved(value)

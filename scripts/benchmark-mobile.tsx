@@ -67,7 +67,6 @@ function Benchmark() {
                   reject(error)
                 },
               }
-              // Alternate equivalent queries so each sample makes a round trip.
               setQuery(`${term}${iteration % 2 ? ' ' : ''}`)
             })
             const ms = performance.now() - start

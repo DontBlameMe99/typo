@@ -23,11 +23,6 @@ type Snapshot = {
 }
 type Job = { key: string; run(): Promise<void> }
 
-// Reads are cached by the input loader, so identical arrays are the common case.
-// Equality is transitive, so when both sides of an entry repeat a pair that
-// already matched, the answer is known. Vaults hold many files with identical
-// content, and comparing their base64 one by one is what makes an unchanged
-// refresh cost a full string comparison per file.
 function sameFiles(previous: Files, files: Files) {
   if (previous === files) return true
   if (previous.length !== files.length) return false
@@ -60,9 +55,6 @@ export class PdfWorkspace {
   private inputs: CompilerInputs
   private snapshot: Snapshot | null = null
   private refreshing: Promise<void> | null = null
-  // Opening a note fingerprints its source in previous() and again in
-  // render() moments later. One memo covers that pair without retaining
-  // hashes for sources nobody asks about twice.
   private sourceFingerprint: { source: string; hash: string } | null = null
   private notes = new Map<string, Note>()
   private records = new Map<string, PdfRecord>()
@@ -142,8 +134,6 @@ export class PdfWorkspace {
       if (this.snapshot)
         for (const note of changedNotes)
           if (!this.current(note)) void this.render(note, note.source, false).catch(() => {})
-      // An autosave changes one note. The compiler receives that source directly,
-      // so a full vault read can wait for the periodic refresh.
       if (structural) void this.refresh()
     }
   }
@@ -198,7 +188,6 @@ export class PdfWorkspace {
         for (const note of this.notes.values())
           if (!this.current(note)) void this.render(note, note.source, false).catch(() => {})
       } catch (cause) {
-        // A vault-wide read failure must not count against notes that need no compile.
         if ([...this.notes.values()].every((note) => this.current(note)))
           this.errors.delete('inputs')
         else this.errors.set('inputs', String(cause))
@@ -214,17 +203,12 @@ export class PdfWorkspace {
 
   async previous(note: Note): Promise<PdfPreview | null> {
     const record = await this.options.storage.read(note.path)
-    // The notes map may have moved to another source while the read ran. A
-    // preview for a source the map no longer holds would show a stale page.
     const latest = this.notes.get(note.uri)
     if (latest && latest.source !== note.source) return null
     const sourceHash = this.fingerprintSource(note.source)
-    // A record from another draft would show a stale page while the editor opens.
     if (!record || this.disposed || record.sourceHash !== sourceHash) return null
     this.records.set(note.path, record)
     this.persisted.add(record)
-    // Recorded dependencies can change while the app is running. Return the page anyway, so
-    // it shows at once, and flag it so the caller revalidates it in the background.
     const stale = !!this.snapshot && !this.matches(record, sourceHash, this.snapshot)
     return { source: note.source, record, uri: record.uri, stale }
   }
@@ -313,8 +297,6 @@ export class PdfWorkspace {
         files: snapshot.files,
       })
     } catch (error) {
-      // Only Typst diagnostics describe the note. A package download, a timeout, or a
-      // recycled compiler can clear on its own, so the next render must try again.
       if (isDiagnosticsFailure(error)) this.failures.set(note.path, { source, snapshot, error })
       throw error
     }

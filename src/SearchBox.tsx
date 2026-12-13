@@ -41,9 +41,6 @@ export function SearchBox({
     },
     [inputRef]
   )
-  // The input is only as tall as its text, so taps on the rest of the pill
-  // have to land somewhere. The clear layer sits under the input, which keeps
-  // its own taps and cursor handling.
   return (
     <View style={[s.box, active && s.boxActive, style]}>
       <Pressable

@@ -5,15 +5,14 @@ import { fingerprint } from './compiler/fingerprint'
 import { parseVaultIndex, serializeVaultIndex, type VaultIndex } from './library-index'
 import type { Vault } from './types'
 
-// The index belongs in documents, not the cache. Android can evict a cache at
-// any time, and a missing index means the next launch scans the whole vault.
+// Android can evict the cache at any time. A missing index means
+// a full vault scan on next launch, so store it in documents.
 function location(vault: Vault) {
   if (!FileSystem.documentDirectory) throw new Error('Private document storage is unavailable.')
   const directory = `${FileSystem.documentDirectory}typo-library/`
   return { directory, uri: `${directory}${fingerprint(vault.uri)}.json` }
 }
 
-// Indexes written before the move to documents still open without a scan.
 function legacyLocation(vault: Vault): string | null {
   if (!FileSystem.cacheDirectory) return null
   return `${FileSystem.cacheDirectory}typo-library/${fingerprint(vault.uri)}.json`
@@ -27,8 +26,6 @@ function read(vault: Vault, uri: string): VaultIndex | null {
   }
 }
 
-// The startup path reads the index synchronously: a bridge round trip costs
-// more than parsing an index of this size.
 export function loadVaultIndexSync(vault: Vault): VaultIndex | null {
   const current = read(vault, location(vault).uri)
   if (current) return current

@@ -28,7 +28,6 @@ export type LocalBytesOptions = {
   }
 }
 
-// The PDF viewer reads larger files than the bundled workers, so it allows longer and caps size.
 export const pdfLocalBytesOptions: LocalBytesOptions = {
   timeoutMs: 60000,
   messages: {

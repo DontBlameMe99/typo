@@ -25,8 +25,6 @@ import { runtimeSourceProps, useWebRuntime } from './web-runtime'
 import { useWebViewForegroundReload } from './webview-resume'
 
 export type SourceEditorHandle = {
-  // Reports whether the page could be asked to focus, since an editor that is
-  // not running would silently ignore it.
   focus: () => boolean
   blur: () => void
   insert: (text: string) => void
@@ -62,8 +60,6 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
     const synced = useRef(false)
     const documentId = useRef(props.documentId)
     const failure = useRef<string | null>(null)
-    // The caret, scroll, and focus last reported by the page, kept so a
-    // recreated WebView (a tile session reloads it) boots where the user was.
     const place = useRef<{ documentId: string; place: EditorPlace } | null>(null)
     const warning = useRef<string | null>(null)
     const fail = useCallback((message: string) => {
@@ -91,9 +87,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
     const themeJson = useMemo(() => inlineJson(theme), [theme])
     const issuesJson = useMemo(() => inlineJson(props.issues), [props.issues])
     const inject = (script: string) => web.current?.injectJavaScript(`${script};true;`)
-    // The gesture root view swallows the touches of an Android back gesture in
-    // a way that makes the WebView select text or focus again. Declaring the
-    // WebView as a native gesture keeps those touches out of the page.
+    // The gesture root swallows Android back-gesture touches so the
+    // WebView refocuses. Declaring a native gesture keeps them out.
     const native = useMemo(() => Gesture.Native(), [])
     useImperativeHandle(ref, () => ({
       focus: () => {
@@ -126,8 +121,6 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
         latest.current.onError(failure.current)
         return
       }
-      // CodeMirror normalizes line endings, so the mirror tracks the
-      // normalized text and change offsets stay aligned with it.
       const normalized = normalizeSource(props.value)
       if (!ready) {
         synced.current = false
@@ -137,7 +130,6 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
       if (!synced.current) {
         synced.current = true
         mirror.current = normalized
-        // The boot payload already carries this source.
         if (normalized === bootValue.current && props.documentId === bootDocument.current) return
       } else if (!switched && normalized === mirror.current) return
       mirror.current = normalized
@@ -157,8 +149,6 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
     }, [issuesJson, ready])
     useLayoutEffect(() => {
       if (ready && props.selection) {
-        // Selections are computed on the raw value, while the editor holds
-        // the normalized text: drop one unit per CRLF before each offset.
         const value = latest.current.value
         const shift = (at: number) => value.slice(0, at).split('\r\n').length - 1
         const start = props.selection.start - shift(props.selection.start)
@@ -169,9 +159,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, Props>(
     useLayoutEffect(() => {
       if (!ready) return
       const subscription = Keyboard.addListener('keyboardDidHide', () => {
-        // Android hides the keyboard for the back gesture without blurring the
-        // page, so the editor would stay focused and keep hiding compile errors.
-        // Blurring also keeps the keyboard down until the text is tapped again.
+        // Android hides the keyboard for the back gesture without blurring
+        // the page. Blur here keeps compile errors visible.
         web.current?.injectJavaScript(
           'window.typoEditor?.blur();window.typoEditor?.measure?.();true;'
         )

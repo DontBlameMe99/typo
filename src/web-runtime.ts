@@ -47,7 +47,8 @@ export function webRuntime(kind: RuntimeKind): Promise<string> {
   if (existing) return existing
   const result = (async () => {
     if (!FileSystem.cacheDirectory) throw new Error('Private cache storage is unavailable.')
-    // The compiler's wasm-bindgen bindings construct functions. The editor only needs WASM evaluation.
+    // The compiler wasm-bindgen bindings construct functions and need unsafe-eval.
+    // The editor only needs wasm-unsafe-eval.
     const html =
       kind === 'pdf'
         ? pdfHtml()
@@ -62,7 +63,6 @@ ${kind === 'editor' ? '<link rel="preload" href="editor-font.ttf" as="font" type
       name,
       asset: Asset.fromModule(module),
     }))
-    // A changed shell or bundle must never reuse the WebView's cached scripts.
     const directory = runtimeDirectory(
       FileSystem.cacheDirectory,
       kind,
@@ -70,8 +70,8 @@ ${kind === 'editor' ? '<link rel="preload" href="editor-font.ttf" as="font" type
       assets.map(({ name, asset }) => [name, asset.hash ?? asset.uri])
     )
     const uri = `${directory}${kind}.html`
-    // The document is moved into place last, so a complete set proves the copy finished.
-    // Android can evict individual cache files, so trust the contents, not the directory.
+    // Android can evict individual cache files. Trust a complete
+    // set of contents, not the directory.
     const present = await Promise.all(
       [uri, ...assets.map(({ name }) => `${directory}${name}`)].map(
         async (path) => (await FileSystem.getInfoAsync(path)).exists
@@ -79,7 +79,6 @@ ${kind === 'editor' ? '<link rel="preload" href="editor-font.ttf" as="font" type
     )
     if (present.includes(false)) {
       await FileSystem.makeDirectoryAsync(directory, { intermediates: true })
-      // A half-copied asset still exists, so drop the marker before repairing.
       await FileSystem.deleteAsync(uri, { idempotent: true })
       await Promise.all(
         assets.map(async ({ name, asset }) => {
@@ -92,7 +91,6 @@ ${kind === 'editor' ? '<link rel="preload" href="editor-font.ttf" as="font" type
       await FileSystem.writeAsStringAsync(staging, html)
       await FileSystem.moveAsync({ from: staging, to: uri })
     }
-    // Cache cleanup must not delay or prevent the runtime from starting.
     void pruneRuntimeCache(FileSystem.cacheDirectory, kind, directory, FileSystem).catch(() => {})
     return uri
   })().catch((error: unknown) => {
@@ -103,9 +101,6 @@ ${kind === 'editor' ? '<link rel="preload" href="editor-font.ttf" as="font" type
   return result
 }
 
-// Loading the runtime is the same wait for every host, and only the newest load
-// may set the uri. The returned function is the same load, for a host that has
-// to retry one by hand.
 export function useWebRuntime(
   kind: RuntimeKind | null,
   onError: (cause: unknown) => void
@@ -113,8 +108,6 @@ export function useWebRuntime(
   const [uri, setUri] = useState<string | null>(null)
   const failed = useRef(onError)
   failed.current = onError
-  // Bumped by every load, so a load that is overtaken or cancelled settles into
-  // nothing.
   const pending = useRef(0)
   const load = useCallback(() => {
     if (!kind) return
@@ -137,8 +130,6 @@ export function useWebRuntime(
   return [uri, load]
 }
 
-// The WebView settings every runtime page needs. Only the file access it gets
-// for its own directory differs.
 export function runtimeSourceProps(uri: string, fileAccessFromFiles = true) {
   return {
     source: { uri },

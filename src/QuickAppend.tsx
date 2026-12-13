@@ -48,9 +48,6 @@ function QuickAppend() {
 
   useEffect(() => {
     alive.current = true
-    // The vault and target are local reads, so the form can open on them.
-    // The heading check runs behind it: a bad target still fails loudly, and
-    // a submit that beats the check is revalidated by the write itself.
     let ready: { vault: Vault; target: QuickAppendTarget }
     try {
       const vault = readSavedVaultSync()
@@ -120,8 +117,6 @@ function QuickAppend() {
   function append() {
     if (state.kind !== 'ready' || !text.trim() || submitted.current) return
     submitted.current = true
-    // Start the write, then close. The sheet must feel instant, so the write
-    // finishes behind it and reports through a toast if it fails.
     const pending = appendToNoteAtPath(
       state.vault,
       state.target.notePath,

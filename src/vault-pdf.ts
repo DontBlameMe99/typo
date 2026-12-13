@@ -26,8 +26,6 @@ type CompileFile = {
   base64: string
 }
 
-// Provider listing stamps for files that were already read, so a periodic
-// refresh does not read the whole vault again.
 export type CompileFileCache = {
   entries: Map<
     string,
@@ -36,12 +34,9 @@ export type CompileFileCache = {
   files?: CompileFile[]
 }
 
-// A file can grow after preflight, so allow for full-size results in flight.
 const COMPILE_READ_CONCURRENCY = 2
 const MAX_COMPILE_FILE = 32 * 1024 * 1024
 const MAX_COMPILE_TOTAL = 100 * 1024 * 1024
-// A provider can rewrite a file without changing its size or modification time,
-// so a stamp only stands in for a read for a minute before the file is read again.
 const COMPILE_STAMP_MAX_AGE = 60_000
 const PDF_CACHE_MAX_COPIES = 24
 const PDF_CACHE_MAX_AGE = 86_400_000
@@ -226,8 +221,6 @@ export async function loadCompileFiles(
   files.sort((a, b) => a.path.localeCompare(b.path))
   if (!cache) return files
   const previous = cache.files
-  // Reuse the array itself so unchanged refreshes stay free for callers that
-  // compare snapshots by identity.
   if (
     reused &&
     previous &&
@@ -289,9 +282,7 @@ async function writeHashFile(
   )
   try {
     if ((await FileSystem.readAsStringAsync(uri)) === value) return
-  } catch {
-    // A missing or unreadable hash is rewritten.
-  }
+  } catch {}
   await writeSource(uri, value)
 }
 
@@ -319,8 +310,8 @@ export async function writeCompiledPdf(
       )
     }
     const root = await ensureVaultDirectory(vault.uri, 'out', vault.name, listings)
-    // Invalidate the sidecar before replacing the PDF so a failed hash write cannot
-    // leave an old hash matching the new PDF.
+    // Invalidate the sidecar before replacing the PDF, so a failed
+    // hash write cannot leave the old hash matching the new PDF.
     await writeHashFile(root, output, '', listings)
     let parent = root
     for (const directory of output.directories) {

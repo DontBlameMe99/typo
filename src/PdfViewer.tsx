@@ -35,12 +35,8 @@ function openLink(url: string) {
 
 type Props = {
   source: { uri: string } | null
-  // The document the place belongs to. A recompile rotates the pdf uri, so
-  // the uri cannot key the saved place.
   placeKey: string
   style?: StyleProp<ViewStyle>
-  // The loading overlay may animate and show. A viewer that is still behind the
-  // source must not, since every frame it asks for redraws the whole screen.
   active: boolean
   onError: (cause: Error) => void
 }
@@ -59,8 +55,6 @@ function PdfViewer(props: Props) {
   const [trouble, setTrouble] = useState(false)
   const spin = useRef(new Animated.Value(0)).current
   const fade = useRef(new Animated.Value(0)).current
-  // The reader's place last reported by the page, kept so a recreated viewer
-  // (a tile session reloads it) resumes on the same page.
   const place = useRef<{ key: string; scrollTop: number; scrollLeft: number; zoom: number } | null>(
     null
   )
@@ -73,8 +67,6 @@ function PdfViewer(props: Props) {
   const shade = useRef(new Animated.Value(1)).current
   const requested = useRef<string | null>(null)
   const reloads = useRef(0)
-  // The viewer sits behind the source pane while typing, so the theme JSON
-  // and its color math are memoized: a keystroke must not re-render it.
   const theme = useMemo(
     () =>
       inlineJson({
@@ -136,8 +128,6 @@ function PdfViewer(props: Props) {
   }, [showing])
 
   useEffect(() => {
-    // The wait is measured while the pane is watched, so a pane that comes back
-    // must not paint the report or the counter of a wait the user already left.
     setElapsed(0)
     setTrouble(false)
     if (!loading) return
@@ -172,10 +162,6 @@ function PdfViewer(props: Props) {
     Animated.timing(fade, { toValue: 1, duration: 200, useNativeDriver: true }).start()
   }, [trouble, fade])
 
-  // The finished page dissolves out of the crust under the spinner, so a short
-  // compile lands as softly as a long one. The shade covers instantly, and only
-  // a page that has rendered fades in. Off screen it jumps, so the fade neither
-  // runs unseen nor lands half done on the frame the pane arrives.
   useEffect(() => {
     Animated.timing(shade, {
       toValue: showing ? 0 : 1,
@@ -204,9 +190,6 @@ function PdfViewer(props: Props) {
     if (!ready || !source || requested.current === source) return
     requested.current = source
     setDisplayed(null)
-    // A recompile rotates the uri (its cache key includes the source hash),
-    // so the place is keyed by document, not uri. Another note never
-    // inherits this place.
     const saved = place.current
     const restore =
       saved && saved.key === props.placeKey
@@ -217,9 +200,6 @@ function PdfViewer(props: Props) {
     )
   }, [ready, source, props.placeKey])
 
-  // A WebView is recycled now and then, and the load after that works. One
-  // remount covers a failed viewer before it becomes a message, the same way
-  // the compiler runtime recovers from a load failure.
   function recover(cause: Error) {
     if (reloads.current++ < 1) {
       setReady(false)

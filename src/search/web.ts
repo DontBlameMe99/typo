@@ -28,8 +28,6 @@ window.typoSearch = async (request) => {
       search.update([...notes.values()].sort((a, b) => a.path.localeCompare(b.path)))
     }
     if (!request.query.trim()) {
-      // Build the content index while the library is visible so the first
-      // search does not pay for folding every note.
       await search.warm()
       return
     }

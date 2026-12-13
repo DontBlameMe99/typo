@@ -3,9 +3,6 @@ import fc from 'fast-check'
 import { highlightTypst } from '../src/syntax-highlight'
 import { palettes, syntaxColors } from '../src/theme-data'
 
-// The quick-sheet highlighter (#189) may style text however it likes, but it
-// must never change the text: tokens concatenate back to the source, carry
-// no empties, and never repeat a style back to back.
 const run = { numRuns: 200, seed: 20261210 } as const
 const styles = new Set(Object.keys(syntaxColors(palettes.mocha)))
 

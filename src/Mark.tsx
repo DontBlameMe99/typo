@@ -5,8 +5,6 @@ import { useTheme } from './theme'
 export function TypoMark({ size }: { size: number }) {
   const { colors } = useTheme()
   const accent = hexToHsl(colors.accent)
-  // A darker fold on light accents and a lighter fold on dark accents. This
-  // keeps the fold visible for custom colors, including pure black.
   const fold = hslToHex({
     ...accent,
     l: Math.max(0, Math.min(1, accent.l < 0.45 ? accent.l + 0.16 : accent.l - 0.12)),

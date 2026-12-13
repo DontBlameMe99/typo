@@ -149,9 +149,7 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
   let maxInFlight = 0
   let holdNextRaster = false
   let releaseRaster = () => {}
-  // Documents differ in page shape, so a reload can keep the page count but not the heights.
   let wide = false
-  // Holding the later size batches lets one render pass finish before the layout does.
   let releaseLayout = () => {}
   let layoutGate: Promise<void> | null = options.holdLayout
     ? new Promise<void>((resolve) => {
@@ -162,7 +160,6 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
     promise: Promise.resolve({
       numPages: count,
       async getPage(number: number) {
-        // Alternate portrait and landscape pages to exercise per-page geometry.
         const [width, height] = wide ? [600, 400] : number % 2 ? [600, 800] : [800, 400]
         if (layoutGate && number > 16) await layoutGate
         fetches.set(number, (fetches.get(number) ?? 0) + 1)
@@ -245,7 +242,6 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
     await settle()
   }
   window.typoPdf.load('file:///first.pdf')
-  // Page sizes arrive in batches, so let the viewer finish before reading the tree.
   for (let turn = 0; turn < 64 && pages.children.length < count; turn++) await settle()
   await settle()
   return {
@@ -309,10 +305,8 @@ test('a distant jump renders visible mixed-size pages first and keeps a bounded 
     expect(view.renders).toEqual([101, 102, 100, 103])
     expect(view.pages.children[100].children[0].height).toBe(896)
     expect(view.pages.children[101].children[0].height).toBe(336)
-    // The pages of the first view stay behind for a scroll back.
     expect(view.pages.querySelectorAll('canvas')).toHaveLength(7)
 
-    // A second jump keeps the newest four pages and releases the older canvases.
     const stale = view.pages.children[0]
     const recent = view.pages.children[100].children[0]
     view.scroll.scrollTop = view.pages.children[50].offsetTop
@@ -353,8 +347,6 @@ test('a scroll that still needs the page in flight lets its raster finish', asyn
 test('a loaded document does not trip the load watchdog', async () => {
   const view = await viewer(40, { holdLayout: true })
   try {
-    // The first pages are drawn while the rest of the sizes are still being read, so
-    // a render pass finishes before the last batch arms the watchdog.
     for (let turn = 0; turn < 8; turn++) await settle()
     expect(view.pages.children).toHaveLength(16)
     await view.releaseLayout()
@@ -370,8 +362,6 @@ test('a loaded document does not trip the load watchdog', async () => {
 test('a stalled size batch keeps the watchdog armed', async () => {
   const view = await viewer(40, { holdLayout: true })
   try {
-    // The first pages are drawn while the second batch waits on the document. That
-    // pass must not disarm the timer covering the wait.
     for (let turn = 0; turn < 8; turn++) await settle()
     expect(view.pages.children).toHaveLength(16)
     view.fireTimers()
@@ -392,10 +382,7 @@ test('another document with the same page count gets its own page offsets', asyn
     for (let turn = 0; turn < 64 && view.pages.children.length !== 4; turn++) await settle()
     await settle()
     expect(view.pages.children[1].properties.get('--page-ratio')).toBe(String(400 / 600))
-    // A wide page is 224 CSS pixels tall, so the second page starts much higher.
     expect(view.pages.children[1].offsetTop).toBe(24 + 224 + 16)
-    // With these heights the fourth page already crosses the viewport bottom, which
-    // the old geometry would have put far below it.
     view.renders.length = 0
     view.scroll.scrollTop = view.pages.children[1].offsetTop
     view.scroll.dispatch('scroll')
@@ -461,20 +448,14 @@ test('a pinch moves the column and the scroll instead of laying the pages out', 
     view.renders.length = 0
     view.scroll.dispatch('touchstart', touches(100))
     for (const distance of [120, 150, 200]) view.scroll.dispatch('touchmove', touches(distance))
-    // The pages keep the width they were laid out at for the whole gesture.
     expect(view.pages.properties.get('--page-width')).toBe('336px')
     expect(view.frames.size).toBe(1)
     await view.frame()
     expect(view.pages.properties.get('--page-width')).toBe('336px')
-    // The gesture holds the grabbed point of the page under the fingers, and it is
-    // the state the fingers leave behind: same transform, same scroll.
     expect(view.pages.style.transform).toBe('translate3d(0px, 0, 0) scale(2)')
     expect(view.scroll.scrollLeft).toBe(180)
     expect(view.scroll.scrollTop).toBe(200)
-    // The scroller needs a box of its own at the scaled size: the scroll range a zoom
-    // asks for is clamped away if it comes from a transformed child alone.
     expect(view.extent.style.width).toBe('768px')
-    // The compositor has to scale the painted pages, not rasterize them again.
     expect(view.pages.style.willChange).toBe('transform')
     expect(view.renders).toEqual([])
     view.scroll.dispatch('touchmove', touches(250))
@@ -488,8 +469,6 @@ test('a pinch moves the column and the scroll instead of laying the pages out', 
     expect(view.scroll.scrollLeft).toBe(360)
     expect(view.scroll.scrollTop).toBe(400)
     await settle()
-    // The page is already drawn at the width it occupies, so a pinch costs no
-    // drawing at all: the same canvas is stretched and left alone.
     expect(view.renders).toEqual([])
     expect(view.pages.children[0].children[0].width).toBe(pageLayout(600, 800, 384, 2).width)
   } finally {
@@ -500,8 +479,6 @@ test('a pinch moves the column and the scroll instead of laying the pages out', 
 test('a pinch after a scroll holds the point the fingers grabbed', async () => {
   const view = await viewer()
   try {
-    // The column is scrolled, so the gesture has to land on the page under the
-    // fingers rather than on the first one.
     view.scroll.scrollTop = 1000
     view.scroll.dispatch('touchstart', touches(100))
     view.scroll.dispatch('touchmove', touches(200))
@@ -517,8 +494,6 @@ test('a pinch after a scroll holds the point the fingers grabbed', async () => {
 test('a pinch out centers a column narrower than the viewport', async () => {
   const view = await viewer()
   try {
-    // Zooming out leaves a column narrower than the viewport, so the transform
-    // carries the offset that keeps it centered and nothing can scroll sideways.
     view.scroll.dispatch('touchstart', touches(200))
     view.scroll.dispatch('touchmove', touches(100))
     await view.frame()
@@ -538,8 +513,6 @@ test('a zoomed column still finds the page a scroll offset lands on', async () =
     view.scroll.dispatch('touchend')
     await settle()
     expect(view.pages.style.transform).toBe('translate3d(0px, 0, 0) scale(2)')
-    // The page offsets are kept at the width the pages are laid out at, so a scroll
-    // offset, which counts scaled pixels, has to be scaled back to find its page.
     view.scroll.clientHeight = 500
     view.scroll.scrollTop = view.pages.children[3].offsetTop * 2
     view.renders.length = 0

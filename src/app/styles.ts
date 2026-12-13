@@ -13,7 +13,6 @@ import {
 } from './shared'
 
 const NOTE_DOCK_TOP = 8
-// Close controls match the library settings button so navigation never changes size.
 const BAR_HEIGHT = MARK_SIZE
 
 export const FLOATING_SHADOW = {
@@ -28,7 +27,6 @@ function makeStyles(colors: ThemeColors, fonts: ReturnType<typeof useQuickFonts>
   return StyleSheet.create({
     flex: { flex: 1 },
     contentClip: { overflow: 'hidden' },
-    // Opaque so the PDF page it covers never shows through while the source is open.
     sourcePane: { flex: 1, backgroundColor: colors.paper },
     screen: { flex: 1, backgroundColor: colors.paper },
     action: {
@@ -315,7 +313,6 @@ function makeStyles(colors: ThemeColors, fonts: ReturnType<typeof useQuickFonts>
       shadowRadius: 32,
       shadowOffset: { width: 0, height: 12 },
     },
-    // The trash notice holds its height and its undo button closer to the edge.
     noticeShell: { height: 68, paddingVertical: 0, paddingLeft: 12, paddingRight: 8 },
     noticeIcon: {
       width: 40,
@@ -412,14 +409,12 @@ function makeStyles(colors: ThemeColors, fonts: ReturnType<typeof useQuickFonts>
       padding: 24,
     },
     dialogDim: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
-    // No elevation here: Android draws the shadow of a full-screen elevated
-    // view inside the screen, which bands the dim around the dialog.
+    // No elevation. Android draws a full-screen elevated view shadow
+    // inside the screen, which bands the dim around the dialog.
     dialogLayer: { zIndex: 40 },
     dialogCard: {
       width: '100%',
       maxWidth: 360,
-      // Raised surface: `paper` is pure black in AMOLED mode and would make the
-      // card disappear into the dimmed page.
       backgroundColor: colors.white,
       borderRadius: 20,
       padding: 20,
@@ -925,7 +920,6 @@ function makeStyles(colors: ThemeColors, fonts: ReturnType<typeof useQuickFonts>
       gap: 8,
     },
     findActions: { flexDirection: 'row', alignItems: 'center' },
-    // Equal digit widths keep the ticker columns straight while they roll.
     findCount: {
       fontFamily: 'JetBrainsMono_400Regular',
       fontSize: 12,
@@ -1284,8 +1278,6 @@ function makeStyles(colors: ThemeColors, fonts: ReturnType<typeof useQuickFonts>
       borderRadius: 7,
       justifyContent: 'center',
     },
-    // The ramp covers the knob's center travel, so the color under the knob is
-    // the color it picked.
     sliderRamp: { flex: 1, marginHorizontal: SLIDER_KNOB_SIZE / 2 },
     sliderKnob: {
       position: 'absolute',
@@ -1345,9 +1337,6 @@ export function useStyles() {
     }
     const cached = byFonts.get(fonts)
     if (cached) return cached
-    // Every mounted row and sheet shares one sheet per theme and font set
-    // instead of building its own. Outside a quick root, fonts is the loaded
-    // constant, so the library keeps one sheet per theme.
     const styles = makeStyles(colors, fonts)
     byFonts.set(fonts, styles)
     return styles

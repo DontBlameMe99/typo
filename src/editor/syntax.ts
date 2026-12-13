@@ -3,9 +3,6 @@ import { typstHighlights } from './highlights'
 
 export type Highlight = { from: number; to: number; style: string }
 
-// Row/column lookups need every line start of the note. Keeping them in a sorted
-// array turns each lookup into a binary search instead of a walk from index 0,
-// which is what typing near the end of a long note spends its time on.
 function lineStarts(source: string) {
   const starts = [0]
   let index = source.indexOf('\n')
@@ -16,7 +13,6 @@ function lineStarts(source: string) {
   return starts
 }
 
-// Index of the first element greater than `index`.
 function firstAfter(starts: number[], index: number) {
   let low = 0
   let high = starts.length
@@ -28,8 +24,6 @@ function firstAfter(starts: number[], index: number) {
   return low
 }
 
-// Only the lines the edit touches can move. Everything before it is byte for
-// byte the same text, and everything after it shifts by one constant.
 function updateStarts(
   starts: number[],
   source: string,
@@ -48,8 +42,6 @@ function updateStarts(
   }
   const tailStart = kept + added.length
   const tailCount = starts.length - tail
-  // The tail moves right when the edit adds lines, and copyWithin cannot grow an
-  // array, so the shift is written element by element in the safe direction.
   if (tailStart + tailCount > starts.length) starts.length = tailStart + tailCount
   if (tailStart >= tail) {
     for (let i = tailCount - 1; i >= 0; i--) starts[tailStart + i] = starts[tail + i] + shifted
@@ -64,8 +56,6 @@ function pointAt(starts: number[], index: number) {
   const row = firstAfter(starts, index) - 1
   return { row, column: index - starts[row] }
 }
-// Chunks let the runtime compare whole spans at once. Comparing code units one by
-// one costs milliseconds when a keystroke shares the whole prefix with the note.
 const DIFF_CHUNK = 8192
 
 function sharedStart(before: string, after: string) {
@@ -102,9 +92,8 @@ function sharedEnd(before: string, after: string, start: number) {
   return { oldEnd, newEnd }
 }
 
-// An offset inside a surrogate pair would make tree-sitter points invalid, so an
-// edit that lands there is widened to cover the whole pair. The old text decides
-// when it still has a character at that offset.
+// An offset inside a surrogate pair makes tree-sitter points
+// invalid. Widen the edit to cover the whole pair.
 function insidePair(before: string, after: string, oldIndex: number, newIndex: number) {
   const code = oldIndex < before.length ? before.charCodeAt(oldIndex) : after.charCodeAt(newIndex)
   return code >= 0xdc00 && code <= 0xdfff
@@ -136,8 +125,6 @@ export function replacementEdit(
   }
 }
 
-// A capture with the pattern that produced it, which breaks ties between spans
-// that cover the same text.
 type Span = Highlight & { patternIndex: number }
 
 const byPrecedence = (a: Span, b: Span) =>
@@ -214,8 +201,6 @@ export class TypstSyntax {
     return tree
   }
 
-  // A full tree supplies safe top-level boundaries. Parsing between two of them
-  // keeps viewport colors identical without reparsing the rest of a huge note.
   private windowRange(
     tree: Tree,
     range: { from: number; to: number }
@@ -223,10 +208,6 @@ export class TypstSyntax {
     const root = tree.rootNode
     const count = root.childCount
     if (count === 0) return { from: 0, to: this.source.length }
-    // Binary searches over child indexes keep this at a handful of WASM
-    // calls. Reading rootNode.children instead materializes a wrapper for
-    // every top-level node, which costs more per keystroke than the window
-    // parse it enables on a long note.
     const childAt = (index: number): Node => {
       const node = root.child(index)
       if (!node) throw new Error('Missing syntax node.')
@@ -296,7 +277,6 @@ export class TypstSyntax {
       const { name, node, patternIndex } = captures[i]
       spans[i] = { from: node.startIndex, to: node.endIndex, style: name, patternIndex }
     }
-    // Outer spans provide a base color. Inner nodes and later query patterns take precedence.
     spans.sort(byPrecedence)
     const result: Highlight[] = []
     const stack: Span[] = []
@@ -333,10 +313,6 @@ export class TypstSyntax {
   }
 }
 
-// Tree-sitter asks for text at the position it is parsing, a token at a time.
-// Returning whole lines keeps each copy close to what the lexer consumes. Line
-// starts come from the caller, so a long line needs no repeated newline scan;
-// the wasm callback buffer still caps how much one line can copy.
 const MAX_CHUNK = 4096
 
 function parseChunk(source: string, index: number, starts: number[]) {
@@ -373,7 +349,8 @@ function queryFor(language: Language) {
 }
 
 export async function typstLanguage(runtime: Uint8Array, grammar: Uint8Array) {
-  // Blob workers cannot resolve the default relative WASM URL, even with wasmBinary.
+  // Blob workers cannot resolve the default relative WASM URL,
+  // even with wasmBinary.
   await Parser.init({ wasmBinary: runtime, locateFile: (name: string) => name })
   return Language.load(grammar)
 }

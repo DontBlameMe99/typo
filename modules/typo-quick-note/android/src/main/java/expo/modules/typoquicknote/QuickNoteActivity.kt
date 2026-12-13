@@ -33,7 +33,6 @@ open class QuickNoteActivity : ReactActivity() {
     super.onDestroy()
   }
 
-  // Back closes the popup instead of sending its task to the background.
   override fun invokeDefaultOnBackPressed() {
     finish()
   }
@@ -41,8 +40,6 @@ open class QuickNoteActivity : ReactActivity() {
   companion object {
     private var instance: WeakReference<QuickNoteActivity>? = null
 
-    // A save can complete after another activity is resumed. Only the sheet
-    // that started it should close.
     fun finishCurrent() {
       instance?.get()?.finish()
     }

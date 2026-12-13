@@ -88,8 +88,7 @@
           check-shebang-scripts-are-executable.enable = true;
           check-added-large-files.enable = true;
           check-symlinks.enable = true;
-          # comrak indents blank lines inside list items, so this cannot agree
-          # with it on markdown files.
+          # comrak indents blank lines inside list items, so it cannot agree with this checker on markdown.
           trim-trailing-whitespace = {
             enable = true;
             excludes = ["\\.md$"];

@@ -16,8 +16,6 @@ export class SearchTransport {
     if (inputChanged) this.sourcesReady = false
     const updated: SearchNote[] = []
     let removed: string[] = []
-    // Library note arrays are immutable. Query changes can reuse the previous
-    // scan unless Everywhere still needs sources that Names did not transfer.
     if (inputChanged || (mode !== 'names' && !this.sourcesReady)) {
       const paths = new Set<string>()
       for (const note of notes) {

@@ -6,8 +6,6 @@ type NameEntry = {
   note: Note
   text: string
   folded: string
-  // Lowercasing is folding for ASCII, so a plain entry can only match a query
-  // whose characters appear in it in order.
   plain: boolean
   letters?: number
   digits?: number
@@ -17,22 +15,11 @@ type NameMatch = { item: NameEntry; score: number }
 type ContentEntry = {
   note: Note
   text: string
-  // Folding is cleared by an edit and paid for by the next query, so a burst of
-  // keystrokes on one note folds it once instead of once per keystroke.
   folded: string | undefined
-  // Line starts of the folded text, indexed once and dropped with the fold.
   starts: Int32Array | undefined
-  // ASCII code units proven absent from the folded text. A run of queries
-  // starting with a missing character (typing z, zz, zzq) would otherwise
-  // rescan the whole note on every keystroke just to prove absence again.
-  // Cleared with the fold on edit.
   absent?: Set<number>
   sourceStarts: Int32Array | undefined
-  // Bumped on every source change, so cache validation never has to compare
-  // full source strings to tell an edit apart.
   rev: number
-  // ASCII folds one-to-one, so folded bounds address the source directly and
-  // no source line scan is needed to build a hit.
   plain: boolean | undefined
 }
 
@@ -48,7 +35,6 @@ function nameEntry(note: Note, text: string): NameEntry {
   return { note, text, folded: foldSearchText(text, plain), plain }
 }
 
-// Cooperative yielding: hand the frame back once a slide has run for 6ms.
 function uiBudget() {
   let started = performance.now()
   return {
@@ -56,8 +42,6 @@ function uiBudget() {
     yieldFrame: () =>
       new Promise<void>((resolve) =>
         setTimeout(() => {
-          // Reset once the timer has fired, so its delay is not counted against
-          // the next slice and every entry after it yields again.
           started = performance.now()
           resolve()
         }, 0)
@@ -75,17 +59,12 @@ function literalScore(length: number, exact: boolean, at: number, boundary: bool
   return 10000 - length + (exact ? 5000 : 0) + (boundary ? 100 : 0) - Math.min(at, 100)
 }
 
-// A line can only match when every query character occurs somewhere in the note.
-// This is one native scan per character instead of walking every line.
 function containsAll(text: string, pattern: string): boolean {
   for (let index = 0; index < pattern.length; index++)
     if (text.indexOf(pattern[index]) < 0) return false
   return true
 }
 
-// The fuzzy score of `pattern` inside [start, end), or NaN when the pattern is
-// not a subsequence of that range. Scoring against the source keeps long notes
-// allocation free: only the winning line is ever sliced.
 function fuzzyScoreInRange(text: string, pattern: string, start: number, end: number): number {
   let position = start - 1
   let first = 0
@@ -108,7 +87,6 @@ function fuzzyScoreInRange(text: string, pattern: string, start: number, end: nu
   return score
 }
 
-// Same whitespace set as String.prototype.trim.
 function isSpace(code: number): boolean {
   if (code > 32 && code < 0x7f) return false
   return (
@@ -146,15 +124,11 @@ function lineStarts(text: string): Int32Array {
   return offsetScratch.slice(0, count)
 }
 
-// A note's line starts are indexed once and kept, so a query reads a line's
-// bounds instead of scanning for them on every hit.
 function lineOffsets(entry: ContentEntry, text: string): Int32Array {
   entry.starts ??= lineStarts(text)
   return entry.starts
 }
 
-// The line holding `at`, walked forward from `line` because occurrences arrive
-// in order.
 function lineOf(starts: Int32Array, at: number, line: number): number {
   while (line + 1 < starts.length && starts[line + 1] <= at) line++
   return line
@@ -182,11 +156,9 @@ function sourceLine(entry: ContentEntry, line: number): { left: number; right: n
   return { left, right }
 }
 
-// Folding changes per-character lengths (a Hangul syllable becomes two jamo,
-// a combining mark vanishes), so a folded offset addresses the source only
-// after mapping it through the characters before it.
+// Folding changes character lengths, so map folded offsets back
+// before addressing the source.
 function foldedOffset(source: string, offset: number): number {
-  // ASCII folds one-to-one, so offsets already address the source.
   if (isAsciiText(source)) return offset
   let foldedAt = 0
   let sourceAt = 0
@@ -224,10 +196,6 @@ function snippetText(text: string, offset: number): string {
   return `${from ? '…' : ''}${text.slice(from, from + 180)}${text.length > from + 180 ? '…' : ''}`
 }
 
-// The best line containing `term`: short lines and matches at a word start rank
-// first. Every matching line is scored, so the reported line and the score that
-// orders results do not depend on how many times the term occurs. Bounds are
-// kept in locals because this loop runs once per occurrence in the vault.
 function literalHit(
   entry: ContentEntry,
   text: string,
@@ -278,8 +246,6 @@ function literalHit(
   )
 }
 
-// The best line whose characters hold `pattern` in order. Every line is scored,
-// so the result does not depend on where in the note the best line sits.
 function fuzzyHit(
   entry: ContentEntry,
   text: string,
@@ -352,9 +318,6 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
   let content: Promise<ContentEntry[]> | undefined
   let version = 0
   let request = 0
-  // Search-as-you-type repeats the same query across keystrokes. One map per
-  // query keeps reuse cheap without allocating state for every note on the first
-  // search after launch.
   const hitCache = new Map<
     string,
     Map<string, { text: string; entry: ContentEntry; rev: number; hit: ContentHit | null }>
@@ -403,8 +366,6 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     return entry.folded
   }
 
-  // Notes keep their object identity across scans, so an edit updates the entry in
-  // place instead of copying the whole index.
   const refresh = (entry: ContentEntry, note: Note): ContentEntry => {
     if (entry.text !== note.source) {
       entry.text = note.source
@@ -452,15 +413,13 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
       built.push(entry)
       size += entry.text.length
       if ((built.length & 63) === 0 && budget.over()) {
-        // Handing the frame back costs a timer round trip, so only take it when
-        // the rest of the index would hold the frame longer than that.
         const left = snapshot.length - built.length
         if (left > 0 && ((performance.now() - started) / built.length) * left > 2) {
           yielded = true
           await budget.yieldFrame()
         }
       }
-    } // A large note can fold inside one budget slice, so let timers run once.
+    }
     if (!yielded && size >= 262144) await new Promise<void>((resolve) => setTimeout(resolve, 0))
     entries = builtVersion === version ? built : patch(built, notes)
     content = Promise.resolve(entries)
@@ -480,8 +439,6 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
       return all.slice()
     }
     const folded = foldSearchText(value)
-    // A query made only of combining marks folds to nothing, and an empty pattern
-    // would match every position. Treat it as no query rather than matching all.
     if (!folded) return []
 
     const searchTerms = async (terms: string[]): Promise<SearchResult[]> => {
@@ -579,10 +536,8 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
       let scanned = 0
       for (const entry of currentEntries) {
         if (current !== request || cancelled()) return []
-        // Nothing in the content can outrank a name hit for the same note.
         if (found.get(entry.note.path)?.rank !== 0) {
           const foldedText = foldedOf(entry)
-          // A note without the query's first character can match neither way.
           const absent = firstCode < 128 && entry.absent?.has(firstCode)
           if (!absent && foldedText.indexOf(first) >= 0) {
             const literal = cachedHit(literalKey, entry, foldedText, folded, lower, 'literal')
@@ -685,10 +640,6 @@ function queryMasks(value: string): [number, number] | null {
   return [letters, digits]
 }
 
-// A name can only match when the query's characters appear in it in order, and
-// deciding that is much cheaper than the scoring pass FZF runs per entry. Only
-// candidates reach it, so a query with few candidates never needs the index over
-// every name at all.
 function nameIndex(notes: readonly Note[]) {
   const entries: NameEntry[] = []
   for (const note of notes) {
@@ -736,8 +687,6 @@ function nameIndex(notes: readonly Note[]) {
       const cached = cache.get(value)
       if (cached) return cached
       if (entries.length === 0) return remember(value, [])
-      // Normalization can map characters this prefilter does not, so leave those
-      // queries to FZF alone.
       if (!isAsciiText(value)) return remember(value, everything().find(value))
       const needle = value.toLowerCase()
       const masks = queryMasks(needle)

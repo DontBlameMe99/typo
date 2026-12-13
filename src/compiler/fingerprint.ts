@@ -1,13 +1,4 @@
-// Content keys for the compiler cache. They are not cryptographic, they only have
-// to make unchanged content cheap to recognize.
-//
-// Bytes come from one `encodeInto` pass per 64 KB instead of a `charCodeAt` per
-// character: the encoder converts the whole slice in native code, so the loop
-// below only mixes 32-bit words. Every character still reaches the hash, as its
-// UTF-8 bytes plus the code-unit length.
 const SLICE = 1 << 16
-// Slicing lives here so `fingerprint` and `fingerprintAsync` always hash a value
-// in the same pieces, however often the async variant yields.
 
 const encoder = new TextEncoder()
 const scratch = new Uint8Array(SLICE)
@@ -31,10 +22,6 @@ class Hasher {
       const { read, written } = encoder.encodeInto(rest, scratch)
       const count = written >>> 2
       let word = 0
-      // Four independent chains hide the multiply latency. The folds keep bits
-      // that entered at the top of a word from staying there: multiplication only
-      // carries upwards, so without them a change in the last byte of a word
-      // would leave the rest of the key untouched.
       for (; word + 4 <= count; word += 4) {
         first = Math.imul(first ^ words[word], 0x01000193)
         second = Math.imul(second ^ words[word + 1], 0x5bd1e995)
@@ -56,8 +43,6 @@ class Hasher {
     this.fourth = fourth
   }
 
-  // Fold the four chains into both halves, so a change in any of them moves every
-  // bit of the result.
   value() {
     let first = this.first ^ Math.imul(this.third, 0x9e3779b1)
     let second = this.second ^ Math.imul(this.fourth, 0x85ebca77)
@@ -73,8 +58,8 @@ function slice(value: string, start: number, end: number) {
   return start === 0 && end === value.length ? value : value.slice(start, end)
 }
 
-// A cut between the halves of a surrogate pair encodes both halves as U+FFFD, so
-// two different astral characters would hash alike.
+// A cut inside a surrogate pair encodes both halves as U+FFFD.
+// Two different astral characters would then hash alike.
 function chunkEnd(value: string, start: number) {
   let end = Math.min(start + SLICE, value.length)
   if (end < value.length) {
@@ -99,7 +84,6 @@ export function fingerprint(value: string): string {
   return hash.value()
 }
 
-// Same hash, sliced so the UI thread can pick up touches between slices.
 export async function fingerprintAsync(value: string): Promise<string> {
   const hash = new Hasher()
   let lastYield = performance.now()

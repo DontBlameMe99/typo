@@ -28,8 +28,6 @@ import { RenderQueue } from './render-queue'
 import { type SelectionBox, selectionBands } from './selection'
 
 type Theme = { background: string; foreground: string; accent: string; surface: string }
-// Where the reader was (scroll offsets in scroller pixels, plus zoom), kept
-// by the app so a recreated page resumes on the same page after a tile session.
 type PdfPlace = { scrollTop: number; scrollLeft: number; zoom: number }
 declare global {
   interface Window {
@@ -47,8 +45,6 @@ type Page = {
   text: HTMLElement | null
   links: HTMLElement | null
   textLayer: TextLayer | null
-  // A page builds its selection layer when it comes on screen and keeps it while
-  // its canvas stays in the cache, so a scroll back does not rebuild it.
   layers: boolean
 }
 type Render = { order: number[]; width: number; key: string }
@@ -75,8 +71,6 @@ function element<T extends HTMLElement>(id: string): T {
   if (!found) throw new Error(`Missing PDF element: ${id}`)
   return found as T
 }
-// Rastered pages are lent a canvas and give it back when they leave the viewport, so
-// the same backing stores are reused instead of being allocated per page.
 const spareCanvases: HTMLCanvasElement[] = []
 const SPARE_CANVASES = 2
 
@@ -106,13 +100,8 @@ let selectionDirty = true
 let selectionFrame = 0
 let workerUrl: Promise<string> | null = null
 let rendererUrl: Promise<string> | null = null
-// The worker script is parsed once per viewer, so opening another PDF reuses it.
 let worker: Worker | null = null
-// Rasterizing in this worker keeps page drawing off the main thread. PDF.js falls
-// back to main-thread drawing when the worker cannot start.
 let renderer: Worker | null = null
-// Both worker scripts are parsed once per viewer. The viewer starts them while the
-// host is still handing over the first file, so opening a PDF only reads the file.
 let prepared: Promise<void> | null = null
 
 function workerScript(name: string) {
@@ -133,8 +122,6 @@ function prepare(): Promise<void> {
       if (session) fail(session, new Error('The offline PDF worker sent an invalid response.'))
     }
     GlobalWorkerOptions.workerPort = worker
-    // Drawing beside the viewer is an optimization, so any failure here leaves
-    // PDF.js on the main thread instead of failing the document.
     try {
       if (typeof OffscreenCanvas === 'undefined' || !document.fonts) return
       rendererUrl ??= workerScript('pdf-renderer.bundle.js')
@@ -153,13 +140,8 @@ let disposal = Promise.resolve()
 let resizeTimer: ReturnType<typeof setTimeout>
 let scrollFrame = 0
 const LAYOUT_BATCH = 16
-// Pages keep their parsed content while they are near the viewport, so scrolling back
-// redraws without parsing the page again.
 const WARM_PAGES = 4
 
-// Page offsets are derived from the page sizes instead of read back from layout, so
-// scrolling and releasing pages never force the browser to lay out the document.
-// The width is the one the viewport gives the column, and a zoom never changes it.
 let pageWidth = 1
 let geometry: PageGeometry = { tops: [], bottoms: [] }
 let geometryKey = ''
@@ -179,8 +161,6 @@ function measure() {
   )
   pages.style.width = `${next + 2 * PAGE_PADDING}px`
   pages.style.setProperty('--page-width', `${next}px`)
-  // A text layer is placed in the page's own units, so it only needs its factor when
-  // the width it is laid out at changes.
   for (const page of current.pages)
     if (page.text) page.element.style.setProperty('--scale-factor', String(next / page.width))
 }
@@ -221,15 +201,10 @@ function watchProgress(current: Session) {
   )
 }
 
-// Scroll offsets are pixels the user sees, and the pages are laid out at their base
-// width, so a point in the viewport is scaled down to find the page under it.
 function pageAt(y: number) {
   return pageAtOffset(geometry, y / zoom)
 }
 
-// A page is drawn once, at the width it is laid out at. A zoom is a scale of that
-// bitmap rather than a reason to draw the document again, which is why the zoom
-// never appears here.
 function rasterLayout(page: Page) {
   return pageLayout(
     page.width,
@@ -267,7 +242,6 @@ function release(current: Session, index: number) {
 function warmPage(current: Session, pdf: PDFDocumentProxy, index: number) {
   const cached = current.warm.get(index)
   if (cached) {
-    // Refresh the insertion order so the least recently drawn page leaves first.
     current.warm.delete(index)
     current.warm.set(index, cached)
     return Promise.resolve(cached)
@@ -306,21 +280,17 @@ function requestRender() {
   watchProgress(current)
   const render = { order, width: scroll.clientWidth, key }
   current.latest = render
-  // A scroll that still needs the page being rasterized lets it finish instead of discarding it.
   const busy =
     current.rasterizing !== null && current.rasterKey === key && order.includes(current.rasterizing)
   current.queue.request(render, !busy)
 }
 
-// Zoom is a transform on the column, so a zoom of any size lays nothing out and
-// measures nothing: it moves the pixels the pages already have.
 function applyZoom(value: number, anchor: Anchor | null, point: Point) {
   measure()
   const sheet = column()
   const box = viewport()
-  // The scroller needs a box of its own for the scaled column: a transformed child
-  // does not always extend the scroll range, and without the range the scroll a zoom
-  // asks for is clamped away and the pages scale about the column's corner instead.
+  // A transformed child does not always extend the scroll range.
+  // Without its own box, a zoom scroll is clamped away.
   extent.style.width = `${sheet.width * value + columnOffset(sheet, box, value)}px`
   extent.style.height = `${sheet.height * value}px`
   pages.style.transform = zoomTransform(sheet, box, value)
@@ -459,8 +429,6 @@ function reportPlaceSoon() {
   placeTimer = setTimeout(reportPlace, 120)
 }
 
-// A wheel step or a double tap zooms around the point it holds, which is the same
-// state a pinch paints when the fingers lift.
 function setZoom(value: number, point: Point, anchor = anchorAt(point)) {
   zoom = clampZoom(value)
   applyZoom(zoom, anchor, point)
@@ -482,13 +450,9 @@ async function goTo(current: Session, pdf: PDFDocumentProxy, destination: unknow
     measure()
     scroll.scrollTo(0, Math.max(0, pageTop(index) * zoom - PAGE_PADDING))
     requestRender()
-  } catch {
-    // A broken destination should not interrupt the document.
-  }
+  } catch {}
 }
 
-// The selection layer costs a text pass and a DOM subtree per page, so it is built
-// when the page comes on screen and lives as long as the page keeps its canvas.
 function requestLayers(current: Session, index: number) {
   const target = current.pages[index]
   const pdf = current.pdf
@@ -522,11 +486,7 @@ async function attachLayers(
   target.element.append(text, links)
   target.text = text
   target.links = links
-  // Text is placed in unscaled page units, so the layer starts at the width its
-  // page holds right now.
   target.element.style.setProperty('--scale-factor', String(pageWidth / target.width))
-  // The selection layer and the link boxes both place themselves on the page's
-  // unscaled viewport, so it is built once for both.
   const viewport = page.getViewport({ scale: 1 })
   const textLayer = new TextLayer({
     textContentSource: page.streamTextContent(),
@@ -578,7 +538,6 @@ async function destroy(current: Session) {
   if (current.timeout) clearTimeout(current.timeout)
   current.abort.abort()
   await current.queue?.dispose()
-  // Releasing the document leaves the shared worker ready for the next file.
   await current.task?.destroy()
 }
 
@@ -603,12 +562,10 @@ async function load(uri: string, place?: PdfPlace | null) {
   }
   cancelPinch()
   session = current
-  // Offsets cached for the previous document mean nothing for this one.
   geometryKey = ''
   watchProgress(current)
   old?.abort.abort()
   status.textContent = ''
-  // Release the previous document, including fonts and worker caches, before reading another.
   disposal = disposal.catch(() => {}).then(() => (old ? destroy(old) : undefined))
   try {
     await disposal
@@ -623,11 +580,9 @@ async function load(uri: string, place?: PdfPlace | null) {
     current.task = getDocument({
       data: bytes,
       useSystemFonts: false,
-      // Cap decoded images and canvas allocations. Document data and fonts still scale with input.
       maxImageSize: 16_000_000,
       canvasMaxAreaInBytes: 16_000_000,
       isImageDecoderSupported: false,
-      // The main thread only receives finished bitmaps, so its canvases stay on the GPU.
       enableHWA: true,
     })
     current.task.onPassword = () =>
@@ -635,7 +590,6 @@ async function load(uri: string, place?: PdfPlace | null) {
     const pdf = await current.task.promise
     if (session !== current) return
     current.pdf = pdf
-    // Pages are appended in batches below, so the document starts at its first page.
     let loading = true
     const previous = pages.querySelectorAll('canvas')
     pages.replaceChildren()
@@ -643,7 +597,6 @@ async function load(uri: string, place?: PdfPlace | null) {
     current.queue = new RenderQueue(
       async (request, signal) => {
         for (const index of request.order) {
-          // A newer viewport stops the rest of this order but keeps the page in flight.
           if (signal.aborted || current.latest !== request) return
           const target = current.pages[index]
           if (!target || sharp(target, rasterLayout(target))) continue
@@ -696,17 +649,11 @@ async function load(uri: string, place?: PdfPlace | null) {
             if (buffer && !shown) parkCanvas(buffer)
           }
         }
-        // A batch may be waiting on a page size right now, and its timer is the only
-        // one covering that wait, so the pass leaves the watchdog alone until loading
-        // is done.
         if (!loading) stopWatchdog(current)
       },
       (cause) => fail(current, cause)
     )
-    // The first page is rastered while the rest of the pages are still being measured,
-    // so a long document does not wait for its whole layout before it shows anything.
     for (let start = 1; start <= pdf.numPages; start += LAYOUT_BATCH) {
-      // A render pass ends the watchdog, and this loop keeps reading pages after it.
       watchProgress(current)
       const numbers: number[] = []
       for (let number = start; number <= Math.min(start + LAYOUT_BATCH - 1, pdf.numPages); number++)
@@ -750,8 +697,6 @@ async function load(uri: string, place?: PdfPlace | null) {
     }
     clearSelection()
     requestRender()
-    // The last batch arms the watchdog, and a pass that already finished will not
-    // clear it. Once nothing is left to draw, a loaded document needs no watchdog.
     if (!current.queue?.busy) stopWatchdog(current)
   } catch (cause) {
     fail(current, cause)
@@ -760,8 +705,6 @@ async function load(uri: string, place?: PdfPlace | null) {
 
 type Pinch = {
   distance: number
-  // The zoom the column holds. The gesture paints and scrolls the column itself,
-  // so this is only what the fingers have asked for since they landed.
   zoom: number
   anchor: Anchor | null
   scale: number
@@ -770,18 +713,12 @@ type Pinch = {
 let pinch: Pinch | null = null
 let pinchFrame = 0
 
-// A pinch only moves the finished pages: the layout and the bitmaps stay put and
-// the compositor scales what is already on screen.
-//
-// The hint names the gesture before the first painted frame. Without it the
-// compositor rasterizes the visible pages again whenever the scale changes, so
-// every frame of a pinch pays a repaint of the viewport.
+// Name the gesture before the first painted frame. Without the
+// hint the compositor re-rasterizes visible pages per scale change.
 function hintPinch(painting: boolean) {
   pages.style.willChange = painting ? 'transform' : ''
 }
 
-// The gesture paints the state the fingers ask for, so lifting them changes
-// nothing: the same corner and the same scroll stay on screen.
 function previewPinch(current: Pinch, value: number, point: Point) {
   current.scale = clampZoom(value) / current.zoom
   applyZoom(current.zoom * current.scale, current.anchor, point)

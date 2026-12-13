@@ -1,13 +1,3 @@
-// Points the app at a fixture vault so the startup measurement covers the real
-// launch path: a saved folder, a cached library, and a list on screen.
-//
-// Usage:
-//   bun scripts/startup-seed.ts --folder Documents/typo-startup --notes 200
-//
-// The folder is written to shared storage and picked through the system folder
-// picker once. The app is cleared first, so the run never depends on whatever
-// state the device was left in, and the next launch reads only the cache.
-
 import { mkdir, rm, writeFile } from 'node:fs/promises'
 import {
   adb,
@@ -37,12 +27,9 @@ function note(index: number) {
 }
 
 await waitForBoot()
-// Shared storage is not writable for the shell user on every image. Root makes
-// the fixture folders deterministic; a user build simply keeps the shell user.
 await tryAdb('root')
 await waitForBoot()
 
-// Shared storage can take a moment to come back after adbd restarts.
 const storageDeadline = Date.now() + 60_000
 while (Date.now() < storageDeadline) {
   if ((await tryAdb('shell', 'ls', '/sdcard')).exitCode === 0) break
@@ -61,15 +48,11 @@ for (let index = 1; index <= NOTES; index++) {
 await adb('push', `${scratch}/.`, `/sdcard/${FOLDER}/`)
 await rm(scratch, { recursive: true, force: true })
 
-// The picker remembers the last folder it opened, so reset it to the device
-// root. Otherwise the navigation below starts somewhere else on a rerun.
 for (const picker of ['com.google.android.documentsui', 'com.android.documentsui'])
   await tryAdb('shell', 'pm', 'clear', picker)
 
 const packageName = args.get('package') ?? 'org.dontblameme.typo'
 await adb('shell', 'pm', 'clear', packageName)
-// The emulator is still starting system services right after boot, and the
-// launcher can go unresponsive under that load.
 await wait(10_000)
 await adb('shell', 'am', 'start', '-n', `${packageName}/.MainActivity`)
 await waitForApp(packageName)
@@ -77,8 +60,6 @@ await waitForApp(packageName)
 await tapText('Open a folder', 60_000)
 await tapText('USE THIS FOLDER', 15_000)
 const segments = FOLDER.split('/')
-// The picker can start on Recent instead of the device root, so open the roots
-// drawer and look again before giving up.
 for (const [index, segment] of segments.entries()) {
   try {
     await tapText(segment, 10_000)
@@ -88,15 +69,11 @@ for (const [index, segment] of segments.entries()) {
     await tapText(segment)
   }
 }
-// The folder's contents can still be loading when the picker opens it, and a
-// tap during that transition does not reach the button. Wait for a real file,
-// then ask again until the confirmation dialog appears.
 await hasText(`${FIXTURE}.typ`, 30_000)
 let allowed = false
 for (let attempt = 0; attempt < 3 && !allowed; attempt++) {
   await tapText('USE THIS FOLDER')
   try {
-    // Providers spell the confirm button differently across API levels.
     await tapText('Allow', 8_000)
     allowed = true
   } catch {
@@ -108,15 +85,8 @@ if (!allowed)
     `the folder picker never asked to allow access\nlast screen: ${await screenSummary()}`
   )
 
-// The library paints the fixture's preview once the picker returns and the
-// vault is scanned. The picker itself only lists file names, so the preview
-// proves the app is back with the folder open. A folder chip or caption in the
-// app chrome cannot stand in for this, since it moves with the layout.
 await waitForText('Paragraph 0 of note', 60_000, 'the app never opened the picked folder')
 
-// The first launch indexes the vault in the background. Wait for a row to
-// appear, then give the library index time to reach the cache the next launch
-// reads instead of rescanning.
 await waitForText(FIXTURE, 180_000, 'the fixture vault never appeared in the library')
 await wait(4000)
 await adb('shell', 'am', 'force-stop', packageName)

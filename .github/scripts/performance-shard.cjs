@@ -1,19 +1,5 @@
-// Split one performance measurement across several runners.
-//
-// The ceiling gate compares each workload with the commit that holds its ceiling,
-// measured in the same session so runner speed cancels out. That invariant is why
-// the work cannot simply be divided by workload: the head measurement has to sit
-// on the same runner as the ceiling it is compared with. Shards are therefore
-// built from ceiling commits. Every shard measures the head and the base itself
-// and keeps only the workloads whose ceiling commit it owns, so each workload is
-// still compared with a measurement made by the runner that measured it.
-//
-// A commit that holds ceilings for several workloads is measured once, by one
-// shard, and every workload it holds follows it there. A workload with no ceiling
-// yet has nothing to share a runner with, so it is spread by name. Name spreading
-// is decided after measuring, because the head report is the only place the full
-// workload list exists.
-
+// Shards are built from ceiling commits, not workloads, so each workload
+// is compared with its ceiling on the same runner.
 const fs = require('node:fs')
 const path = require('node:path')
 
@@ -28,7 +14,6 @@ function positive(value, label) {
   return value
 }
 
-// Ceiling commits in a stable order, so every shard agrees without talking.
 function anchorShas(meta) {
   const shas = new Set(Object.values(meta.floor))
   shas.delete(meta.headSha)
@@ -42,7 +27,6 @@ function shardOfCommit(sha, anchors, shards) {
   return index % shards
 }
 
-// FNV-1a, so a workload without a ceiling lands on the same shard every run.
 function hashOf(name) {
   let hash = 0x811c9dc5
   for (let index = 0; index < name.length; index++) {
@@ -55,23 +39,15 @@ function hashOf(name) {
 function ownerOf({ meta, anchors, shards, name }) {
   const sha = meta.floor[name]
   if (!sha) return hashOf(name) % shards
-  // The head and the base are measured by every shard rather than by the shard
-  // that owns their commit, so a workload using either as its ceiling is kept by
-  // the first shard and compared against the head that shard measured.
   if (sha === meta.headSha || sha === meta.baseSha) return 0
   return shardOfCommit(sha, anchors, shards)
 }
 
-// The ceiling commits this shard measures. The head and the base are measured
-// separately by every shard, so they are never shard anchors.
 function anchorsOf({ meta, shards, index }) {
   const anchors = anchorShas(meta)
   return anchors.filter((sha) => shardOfCommit(sha, anchors, shards) === index)
 }
 
-// Keep only the workloads this shard owns. A shard can own none of them, for
-// instance just after a timing-method bump puts every ceiling on one commit, so
-// an empty result is a real answer rather than a mistake.
 function filter({ report, meta, shards, index }) {
   const anchors = anchorShas(meta)
   return {
@@ -135,9 +111,6 @@ function runFilter(args) {
   fs.writeFileSync(args.out, `${JSON.stringify(filtered, null, 2)}\n`)
 }
 
-// A shard that owns no workload writes an empty partial, and the report
-// validator requires at least one result, so only a populated partial is
-// checked. What has to be complete is the union, and merge enforces that.
 function readPartial(file) {
   const report = readJson(file)
   if (report === null || typeof report !== 'object' || Array.isArray(report))
@@ -159,7 +132,6 @@ function runMerge(args) {
     }
     return files
   }
-  // Publishers and the ceiling update both read the head by its commit name.
   const meta = validateMeta(readJson(path.join(args.dir, 'meta.json')), 'meta.json')
   const head = validateReport(
     merge({ reports: collect('partial-head'), label: 'head' }),
@@ -169,9 +141,6 @@ function runMerge(args) {
   fs.copyFileSync(path.join(args.dir, 'head.json'), path.join(args.dir, `${meta.headSha}.json`))
   const written = ['head.json', `${meta.headSha}.json`]
   if (base) {
-    // The head and the base are allowed to measure different workloads. A pull
-    // request that adds one to the benchmark has it in the head only, and the
-    // report already has rows for workloads that are new or missing.
     const merged = validateReport(
       merge({ reports: collect('partial-base'), label: 'base' }),
       'base.json'
@@ -180,13 +149,10 @@ function runMerge(args) {
     fs.copyFileSync(path.join(args.dir, 'base.json'), path.join(args.dir, `${base}.json`))
     written.push('base.json', `${base}.json`)
   }
-  // A ceiling commit with no report would drop out of the comparison without a
-  // word, so make that loud rather than letting the report call it missing.
   const absent = [...new Set(Object.values(meta.floor))].filter(
     (sha) => !fs.existsSync(path.join(args.dir, `${sha}.json`))
   )
   if (absent.length > 0) fail(`no measurement for ceiling commits ${absent.join(', ')}`)
-  // The partials are the shard's private view; only the merged reports are shared.
   for (let index = 0; index < shards; index++)
     for (const prefix of ['partial-head', 'partial-base'])
       fs.rmSync(path.join(args.dir, `${prefix}-${index}.json`), { force: true })

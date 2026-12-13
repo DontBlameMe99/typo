@@ -16,8 +16,6 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event_name == 'pull_request_review' && github.event.review.state == 'approved') ||
       (github.event_name == 'pull_request' && github.event.label.name == 'build-android')
-    # Skipped review events must not cancel a requested APK build, and a
-    # manual dispatch must not cancel a release build.
     concurrency:
       group: android-${{ github.event_name == 'workflow_dispatch' && github.run_id || github.event.pull_request.number || github.ref }}
       cancel-in-progress: true
@@ -28,8 +26,7 @@ jobs:
       EXPO_PUBLIC_TYPO_COMMIT: ${{ github.event.pull_request.head.sha || github.sha }}
       SIGNED: ${{ github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' }}
     steps:
-      # pull_request_review checks out the PR merge commit, so local actions
-      # and the workflow itself come from main.
+      # pull_request_review checks out the PR merge commit, so local actions and this workflow come from main.
       - uses: actions/checkout@v5
 
       - uses: actions/setup-java@v5
@@ -52,12 +49,10 @@ jobs:
             sed -i '/signingConfig signingConfigs.debug/d' app/build.gradle
             abis=arm64-v8a
           else
-            # Tester builds keep x86_64 so emulators can install them.
             abis=arm64-v8a,x86_64
           fi
           ./gradlew assembleRelease -PreactNativeArchitectures=$abis
 
-      # The keystore is only available to this step, not the build steps.
       - name: Sign APK
         if: env.SIGNED == 'true'
         env:
@@ -90,8 +85,6 @@ jobs:
           name: typo-android-${{ env.REF_SHA }}
           path: ${{ runner.temp }}/typo.apk
           if-no-files-found: error
-          # The release run downloads its APK within minutes. Tester builds
-          # get a week. Artifacts are the bulk of the Actions storage.
           retention-days: ${{ env.SIGNED == 'true' && 1 || 7 }}
 
       - name: Job summary

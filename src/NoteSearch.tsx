@@ -8,9 +8,8 @@ import { inlineJson } from './web-page'
 import { runtimeSourceProps, useWebRuntime } from './web-runtime'
 import { useWebViewForegroundReload } from './webview-resume'
 
-// The runtime lives in its own WebView process, which the OS can kill without
-// telling anyone, and a killed runtime looks exactly like a slow one. A query
-// that stays unanswered this long is lost, not slow.
+// The OS can kill this WebView process without telling anyone.
+// A killed runtime looks exactly like a slow one.
 const SEARCH_DEADLINE = 30_000
 
 type Props = {
@@ -30,14 +29,10 @@ export function NoteSearch(props: Props) {
   const sequence = useRef(0)
   const requested = useRef<{ at: number; mode: SearchMode } | null>(null)
   const deadline = useRef<ReturnType<typeof setTimeout> | null>(null)
-  // One restart per query, then fail. The restarted query is remembered here so
-  // a note edit cannot hand out a second one.
   const armed = useRef<string | null>(null)
   const restarted = useRef<string | null>(null)
   const [started, setStarted] = useState(false)
   const [session, setSession] = useState(0)
-  // Each boot is a fresh, empty runtime, and a new object makes every boot
-  // resend the query the previous page never answered.
   const [booted, setBooted] = useState<{ session: number } | null>(null)
   const disarm = useCallback(() => {
     armed.current = null
@@ -69,8 +64,6 @@ export function NoteSearch(props: Props) {
   }, !!uri)
   const arm = useCallback(
     (query: string) => {
-      // A note change sends another request for the same wait, which must not
-      // push the deadline back.
       if (armed.current === query) return
       disarm()
       armed.current = query
@@ -78,8 +71,6 @@ export function NoteSearch(props: Props) {
         deadline.current = null
         const failed = latest.current.query
         armed.current = null
-        // A runtime that keeps dying would reload the whole vault every deadline,
-        // so each query only gets one fresh runtime to try.
         if (restarted.current === failed) {
           fail('The note search is not responding. Clear the search and try again.')
           return
@@ -94,8 +85,6 @@ export function NoteSearch(props: Props) {
 
   useEffect(() => disarm, [disarm])
   useEffect(() => {
-    // A query waiting on a page that has not booted is the state that can hang
-    // silently, because no request exists to answer it.
     if (!started || booted?.session === session) return
     if (props.query.trim()) arm(props.query)
     else {

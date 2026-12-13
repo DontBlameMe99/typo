@@ -6,10 +6,7 @@ import type { PdfPreview, PdfWorkspace } from './compiler/workspace'
 import { hasCurrentPdf, type Note } from './types'
 import { preparePdf, releasePdf } from './vault-pdf'
 
-// Aligned with the vault refresh, which is the slowest thing that can clear a transient failure.
 const RETRY_DELAY = 15000
-// A document that always exhausts the compiler cannot recover, so a failing note stops
-// retrying until its source changes. Three attempts cover a package download or a restart.
 const RETRY_LIMIT = 3
 
 const message = (cause: unknown) =>
@@ -35,7 +32,6 @@ export function useAutoPdf(input: {
   const [error, setError] = useState<string | null>(null)
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
   const [storageError, setStorageError] = useState<string | null>(null)
-  // A compiled PDF that is at least as new as the note needs no recompilation.
   const fresh = useRef(false)
   fresh.current =
     input.enabled !== false && input.source === input.note.source && hasCurrentPdf(input.note)
@@ -45,8 +41,6 @@ export function useAutoPdf(input: {
       if (latest.current.enabled === false) return
       if (external.current && external.current.source !== source) external.current = null
       if (!revalidate && fresh.current && source === latest.current.note.source) {
-        // Reverting to the saved source must also supersede a retry or compile for the draft,
-        // so it cannot publish a PDF for a source that is no longer shown.
         if (queue.current?.busy) queue.current.request(source, 0)
         return
       }
@@ -77,7 +71,6 @@ export function useAutoPdf(input: {
     queue.current = new CompilationQueue({
       run: (source) => input.workspace.render(latest.current.note, source),
       async success(value) {
-        // A render for an abandoned draft must not replace the page for the current source.
         if (value.source !== latest.current.source) return
         external.current = null
         retries.current = 0
@@ -90,8 +83,6 @@ export function useAutoPdf(input: {
         setPhase('error')
         setError(message(cause))
         setDiagnostics(diagnosticsOf(cause))
-        // Diagnostics describe the source, so only new inputs can fix them. Every other
-        // failure can clear on its own, so retry it quietly until the cap is reached.
         if (isDiagnosticsFailure(cause) || retries.current >= RETRY_LIMIT) return
         retries.current++
         queue.current?.request(latest.current.source, RETRY_DELAY)
@@ -99,8 +90,6 @@ export function useAutoPdf(input: {
     })
     let revalidate = false
     const prepare = async (): Promise<Preview | null> => {
-      // A compiled cache record is already a private file the viewer can load, so
-      // a current PDF in the vault does not need another copy.
       const cached = await input.workspace.previous(note).catch(() => null)
       if (cached) {
         revalidate = cached.stale === true
@@ -127,16 +116,12 @@ export function useAutoPdf(input: {
         }
         setPreview((current) => current ?? value)
       }
-      // A record whose dependencies changed is recompiled behind the visible page.
       if (revalidate && latest.current.source === note.source) request(0, true, note.source, true)
-      // The initial request was skipped, so compile only when nothing could be shown.
       else if (vaultPdf && !value && latest.current.source === note.source) {
         setPhase('pending')
         queue.current?.request(latest.current.source, 0)
       }
     })
-    // Vault inputs can change under an open note, and only the recorded dependencies know
-    // whether its PDF is still current. A matching record is reused without compiling.
     const unsubscribe = input.workspace.subscribeInputs(() =>
       request(0, false, latest.current.source, true)
     )

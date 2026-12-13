@@ -9,8 +9,6 @@ export type CompileInput = {
 
 export type CompileResult = { base64: string; dependencies: string[] }
 
-// Typst diagnostics describe the note itself, while every other failure (a package download,
-// a timeout, a recycled webview) can clear on its own.
 export type CompileFailureKind = 'diagnostics' | 'runtime'
 
 export function compileFailure(

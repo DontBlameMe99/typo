@@ -62,9 +62,7 @@ describe('Typst typing', () => {
       insert: '``````',
       cursor: 7,
     })
-    // Past the pair, another tick stays alone instead of opening a code span.
     expect(autoEdit('``', 2, '`')).toEqual({ from: 2, to: 2, insert: '`', cursor: 3 })
-    // Inside a longer run of backticks the caret types over the next tick.
     expect(autoEdit('````', 2, '`')).toEqual({ from: 2, to: 3, insert: '`', cursor: 3 })
   })
 
@@ -90,7 +88,6 @@ describe('Typst typing', () => {
       cursor: 8,
     })
     expect(applyEdit('- [ ] ', autoEdit('- [ ] ', 6, '3. item'))).toBe('3. item')
-    // Typed one character at a time, the marker is only complete at the space.
     expect(autoEdit('- -', 3, ' ')).toEqual({ from: 0, to: 3, insert: '- ', cursor: 2 })
     expect(autoEdit('1. 1', 4, '.')).toEqual({ from: 0, to: 4, insert: '1.', cursor: 2 })
     expect(autoEdit('- b.', 4, ' ')).toEqual({ from: 0, to: 4, insert: 'b. ', cursor: 3 })
@@ -102,9 +99,7 @@ describe('Typst typing', () => {
   test('plain typing after an auto-inserted marker is unchanged', () => {
     expect(autoEdit('- ', 2, 'hello')).toBeNull()
     expect(autoEdit('- ', 2, 'x')).toBeNull()
-    // Spaces typed before a marker read as nesting intent, so they stand.
     expect(autoEdit('-   -', 5, ' ')).toBeNull()
-    // A word ending in a period is item text, not an alpha marker.
     expect(autoEdit('- apple', 7, '.')).toBeNull()
     expect(autoEdit('- apple.', 8, ' ')).toBeNull()
   })
@@ -115,7 +110,6 @@ describe('Typst typing', () => {
     expect(next('z. last')).toBe('z. last\naa. ')
     expect(next('B. second')).toBe('B. second\nC. ')
     expect(next('aa. item')).toBe('aa. item\nab. ')
-    // Prose words ending in a period are not enum labels.
     expect(autoEdit('Mr. Smith went home', 19, '\n')).toBeNull()
     expect(autoEdit('Hello. World is big', 19, '\n')).toBeNull()
   })
@@ -146,7 +140,6 @@ describe('Typst typing', () => {
     expect(autoEdit('()', 1, '(')).toEqual({ from: 1, to: 2, insert: ')', cursor: 2 })
     expect(autoEdit('[]', 1, '[')).toEqual({ from: 1, to: 2, insert: ']', cursor: 2 })
     expect(applyEdit('()', autoEdit('()', 1, '('))).toBe('()')
-    // Typing the closer itself steps over it instead of duplicating it.
     expect(autoEdit('(foo)', 4, ')')).toEqual({ from: 4, to: 5, insert: ')', cursor: 5 })
     expect(autoEdit('[foo]', 4, ']')).toEqual({ from: 4, to: 5, insert: ']', cursor: 5 })
     expect(applyEdit('(foo)', autoEdit('(foo)', 4, ')'))).toBe('(foo)')

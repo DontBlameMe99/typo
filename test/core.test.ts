@@ -160,8 +160,6 @@ describe('search', () => {
     expect((await search('lego', 'content'))[0].note.path).toBe('third.typ')
   })
 
-  // The line starts belong to the folded text, so an edit that adds or removes a
-  // line has to drop them with the fold or the next query reports a stale line.
   test('an edit that adds a line above a match reports the new line', async () => {
     const search = createNoteSearch([note('a.typ', 'line one\nline two\nline three\n')])
     expect((await search('three', 'content'))[0].line).toBe(3)
@@ -171,8 +169,6 @@ describe('search', () => {
     expect(result.snippet).toBe('line three')
   })
 
-  // Multi-word queries compare folded terms against the folded name, so a term
-  // only has to differ in case or accent to be dropped by a raw comparison.
   test('an edit is matched against its folded name and content', async () => {
     const search = createNoteSearch([
       note('Papers/alpha.typ', '#title[Papers Alpha]\nLEGO'),
@@ -184,7 +180,6 @@ describe('search', () => {
     ])
     search.update([note('Papers/alpha.typ', '#title[Papers Alpha]\nLEGO bricks')])
     expect(await search('papers alpha', 'all')).toHaveLength(1)
-    // Only exists after the edit, so this fails if the fold survived it.
     expect((await search('bricks', 'content')).map((r) => r.note.path)).toEqual([
       'Papers/alpha.typ',
     ])
@@ -208,8 +203,6 @@ describe('search', () => {
     expect(foldSearchText('Café Über')).toBe('cafe uber')
     expect(foldSearchText(foldSearchText('Café Über'))).toBe('cafe uber')
     expect(foldSearchText('\u0301\u0302')).toBe('')
-    // A long non-ascii string sizes the scratch buffer. A short ascii string
-    // after it must still read as ascii.
     expect(isAsciiText('é'.repeat(300))).toBe(false)
     expect(isAsciiText('plain text')).toBe(true)
     expect(isAsciiText('Café')).toBe(false)
@@ -242,8 +235,6 @@ describe('search', () => {
     )
     const search = createNoteSearch(items)
     await search.warm()
-    // The budget reads performance.now, so advance it directly instead of
-    // relying on the scan taking long enough on a fast or warm machine.
     let tick = 0
     const now = spyOn(performance, 'now').mockImplementation(() => (tick += 10))
     let timerRan = false

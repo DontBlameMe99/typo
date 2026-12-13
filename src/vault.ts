@@ -103,7 +103,8 @@ export async function listNoteDirectories(vault: Vault): Promise<string[]> {
 }
 
 export async function pickVault(): Promise<Vault | null> {
-  // Expo takes persistable URI permissions before resolving a granted selection.
+  // Expo takes persistable URI permissions before resolving a
+  // granted selection.
   const permission = await SAF.requestDirectoryPermissionsAsync()
   if (!permission.granted) return null
   const vault = validateVault({
@@ -114,9 +115,6 @@ export async function pickVault(): Promise<Vault | null> {
   return vault
 }
 
-// Reading the selection is cheap and local. Checking that the provider still
-// grants access costs a round trip, so launch reads first and lets the index
-// scan surface an access error instead of blocking the first frame on it.
 export function readSavedVaultSync(): Vault | null {
   const path = selectionPath()
   try {
@@ -128,8 +126,6 @@ export function readSavedVaultSync(): Vault | null {
   }
 }
 
-// A reinstall drops the grant that made a saved tree URI usable and a deleted
-// folder leaves it dangling. Both make listing the folder fail.
 export async function vaultReachable(vault: Vault): Promise<boolean> {
   try {
     const entries = await listVaultEntries(vault.uri)
@@ -176,12 +172,8 @@ export async function scanVault(
   return (await scanVaultLibrary(vault, onProgress, cancelled, onBatch)).notes
 }
 
-// A scan stamp remembers what one read returned for a file whose listing
-// size and modification time are known. A later scan with the same stamp
-// reuses the remembered text instead of opening the file again. The 60
-// second bound matches the compiler file cache: a provider can rewrite a
-// file without changing size or modification time, so a stamp is trusted
-// only briefly, and never without both values.
+// A provider can rewrite a file without changing size or mtime.
+// Trust a stamp as a read for 60 seconds only, with both values.
 export type ScanStamp = {
   size: number
   modifiedAt: number
@@ -245,7 +237,6 @@ export async function scanVaultLibrary(
     if (!onBatch) return
     if (publishedNotes === notes.length && publishedFolders === folders.size) return
     if (publishedNotes !== notes.length) {
-      // The app re-sorts partial notes for display, so a fresh array is enough.
       sortedNotes = [...notes]
       publishedNotes = notes.length
     }
@@ -271,9 +262,6 @@ export async function scanVaultLibrary(
       if (!directory.output) {
         const before = folders.size
         folders.add(directory.path)
-        // An empty folder is still a folder: show it while the scan runs instead
-        // of waiting for a note that may never come. Coalesce the batches so a
-        // folder-heavy vault does not copy and sort the list for every folder.
         if (folders.size !== before && performance.now() - lastBatch >= 50) publish()
       }
       try {
@@ -283,8 +271,6 @@ export async function scanVaultLibrary(
           ? entries.map((entry) => entry.uri)
           : await SAF.readDirectoryAsync(directory.uri)
         const metadata = new Map(entries?.map((entry) => [entry.uri, entry]))
-        // The filesystem fallback crosses the React Native bridge for every read, so a
-        // smaller batch keeps the JS thread responsive on large vaults.
         await boundedMap(
           uris,
           async (uri) => {
@@ -296,9 +282,6 @@ export async function scanVaultLibrary(
             const path = directory.path ? `${directory.path}/${name}` : name
             const known = metadata.get(uri)?.isDirectory
             if (!directory.output && /\.typ$/iu.test(name) && known !== true) {
-              // Without provider metadata a note and a folder can share the
-              // extension. Reading tells them apart; statting every note first
-              // would block the JS thread for a long time on the fallback.
               found.push({
                 uri,
                 path,
@@ -307,7 +290,6 @@ export async function scanVaultLibrary(
               })
               return
             }
-            // Output files have known extensions and are never directories.
             const outputFile = directory.output && /\.(pdf|sha256)$/iu.test(name)
             const isDirectory = known ?? (!outputFile && new Directory(uri).exists)
             if (isDirectory) {
@@ -339,7 +321,6 @@ export async function scanVaultLibrary(
     }
   }
 
-  // Listing comes first so the index screen can count the vault before reading it.
   await walk([{ uri: vault.uri, path: '', output: false }], true)
 
   const read = async (entries: NoteEntry[]) => {
@@ -372,13 +353,11 @@ export async function scanVaultLibrary(
           if (notes.length === 1 || performance.now() - lastBatch >= 50) publish()
         } catch (error) {
           if (cancelled()) throw error
-          // A folder named like a note is only detectable by trying to read it.
           if (new Directory(uri).exists) {
             late.push({ uri, path, output: false })
             report('notes', notes.length, path)
             return
           }
-          // One unreadable note must not hide the rest of the vault.
           skipped.push(path)
           report('notes', notes.length, path)
         }
@@ -395,10 +374,8 @@ export async function scanVaultLibrary(
     await read(found.slice(readThrough))
     readThrough = found.length
   }
-  // Output folders are only read after every source is published.
   publish()
   await walk(deferred.splice(0), false)
-  // A coalesced folder batch can be the last thing the scan does.
   publish()
   await boundedMap(
     hashUris,
@@ -426,13 +403,11 @@ export async function scanVaultLibrary(
         if (/^[0-9a-f]{64}$/u.test(lines[1] ?? '')) sharedHashes.set(stem, lines[1])
       } catch (error) {
         if (cancelled()) throw error
-        // A missing or unreadable hash leaves the PDF stale.
       }
     },
     fallback ? 8 : IO_CONCURRENCY
   )
   if (stamps) {
-    // Deleted notes leave their sources behind in the stamp map otherwise.
     const live = new Set<string>()
     for (const entry of found) live.add(entry.uri)
     for (const entry of hashUris) live.add(entry.uri)
@@ -534,9 +509,6 @@ export async function moveNoteToFolder(vault: Vault, note: Note, directory: stri
     try {
       await FileSystem.deleteAsync(note.uri, { idempotent: false })
     } catch (cause) {
-      // A provider can report a delete failure after removing the document, so
-      // only drop the moved copy when the source is confirmed present. An
-      // unknown answer keeps the copy instead of risking the note.
       const exists = await FileSystem.getInfoAsync(note.uri)
         .then((info) => info.exists)
         .catch(() => undefined)
@@ -581,7 +553,7 @@ export async function createNote(
   if (existing.length) {
     throw new Error(`A file named "${filename}" already exists. Choose a different title.`)
   }
-  // A text/plain MIME type can cause Android providers to append an unwanted .txt extension.
+  // A text/plain MIME type can make Android providers append .txt.
   const uri = await createVaultFile(
     parent.uri,
     filename,
@@ -660,7 +632,6 @@ export async function importTypDocument(
       `A file named "${existing[0].name}" already exists in "${parent.label}". Choose another name.`
     )
   }
-  // A text/plain MIME type can cause Android providers to append an unwanted .txt extension.
   const uri = await SAF.createFileAsync(parent.uri, name, 'application/octet-stream')
   try {
     if (!checkCreated(parent.uri, uri, name, existing).ok) {

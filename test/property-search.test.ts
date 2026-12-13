@@ -4,11 +4,6 @@ import { createNoteSearch } from '../src/search/engine'
 import { foldSearchText } from '../src/text'
 import type { Note } from '../src/types'
 
-// Metamorphic properties of the note search index: a literal term present in
-// a note must find it, reported lines must contain the hit, and searching
-// after any sequence of updates must match a fresh index over the same
-// notes. The last property is the stale-cache bug class as a whole.
-
 const run = { numRuns: 60, seed: 20261210 } as const
 
 const words = ['garden', 'notes', 'typst', 'Café', 'über', 'Report', 'a', 'line'] as const
@@ -104,8 +99,6 @@ describe('note search', () => {
           const search = createNoteSearch(initial)
           await search(query, 'all')
           let current = initial
-          // Edit one note at a time from the generated words, as a scan
-          // delivering new objects would.
           current = current.map((note, index) => {
             const edit = edits[index % Math.max(edits.length, 1)]
             return edit ? { ...note, source: `${note.source}\n${edit}` } : note
@@ -115,7 +108,6 @@ describe('note search', () => {
           const updated = summarize(await search(query, 'all'))
           const fresh = summarize(await createNoteSearch(current)(query, 'all'))
           expect(updated).toEqual(fresh)
-          // Removing every note empties the index.
           search.update([])
           expect(await search(query, 'all')).toEqual(
             query.trim() ? await createNoteSearch([])(query, 'all') : []

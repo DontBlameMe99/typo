@@ -16,7 +16,6 @@ import java.io.FileNotFoundException
 import java.io.InputStream
 
 class TypoVaultModule : Module() {
-  // Only one encoder allocates an output buffer at a time.
   private val base64Dispatcher = Dispatchers.IO.limitedParallelism(1)
 
   override fun definition() = ModuleDefinition {
@@ -31,7 +30,6 @@ class TypoVaultModule : Module() {
     AsyncFunction("readBase64") Coroutine { uriString: String, maxBytes: Long ->
       withContext(base64Dispatcher) {
         require(maxBytes in 0..Int.MAX_VALUE.toLong()) { "Invalid file read limit." }
-        // Keep buffer growth power-of-two aligned past the first encoded chunk.
         val output = ByteArrayOutputStream(16 * 1024)
         open(uriString).use { input ->
           Base64OutputStream(output, Base64.NO_WRAP).use { encoded ->
@@ -50,7 +48,7 @@ class TypoVaultModule : Module() {
             }
           }
         }
-        // Base64 is valid UTF-8, whose Android decoder avoids an intermediate UTF-16 array.
+        // Base64 is valid UTF-8. The Android decoder avoids an intermediate UTF-16 array.
         output.toString("UTF-8")
       }
     }

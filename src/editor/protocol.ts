@@ -9,8 +9,6 @@ export type EditorConfig = {
   editable: boolean
   issues: EditorIssue[]
   template?: boolean
-  // Where the caret and scroll were when the page went away, so a recreated
-  // page (a quick tile session reloads every WebView) resumes mid-sentence.
   selection?: { start: number; end: number }
   scrollTop?: number
   focused?: boolean
@@ -79,7 +77,6 @@ export function normalizeSource(source: string): string {
 export function applyEditorChange(source: string, edit: EditorChange): string {
   if (!change(edit) || edit.to > source.length)
     throw new Error('The editor sent an invalid change.')
-  // A change boundary inside a surrogate pair would corrupt the pair.
   const splits = (at: number) => {
     if (at <= 0 || at >= source.length) return false
     const after = source.charCodeAt(at)
@@ -101,11 +98,8 @@ const fastFrom = ',"change":{"from":'
 const fastTo = ',"to":'
 const fastInsert = ',"insert":"'
 
-// Where readNumber leaves the value it read.
 let digits = 0
 
-// Reads the integer at `at` and returns the index after it, or -1 when it is
-// not written the way JSON.stringify writes integers.
 function readNumber(json: string, at: number): number {
   const start = at
   let code = json.charCodeAt(at)
@@ -119,12 +113,6 @@ function readNumber(json: string, at: number): number {
   return at
 }
 
-/**
- * The change message the editor sends for a plain edit, spelled the way the
- * editor writes it, or undefined for every other message: other types, escaped
- * values, other spellings of the same values, extra fields, another key order.
- * Those fall through to JSON.parse and the checks in editorMessage.
- */
 function fastChange(json: string, documentId: string): EditorMessage | null | undefined {
   if (!json.startsWith(fastHead)) return undefined
   let at = fastHead.length

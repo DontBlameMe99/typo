@@ -39,9 +39,6 @@ endpoint.onmessage = (event) => {
     }
     busy = true
     try {
-      // Validate and decode everything before touching the retained files, so
-      // a malformed request cannot leave a half-applied delta behind. The
-      // host transport has already recorded the delta as sent.
       const filesDelta = (request.files ?? []).map((file) => ({
         path: vaultPath(file.path),
         bytes: fromBase64(file.base64),
@@ -75,8 +72,6 @@ endpoint.onmessage = (event) => {
         compiler = null
       }
       if (request.resetFiles) files = new Map()
-      // A changed archive must not be masked by files a warm compiler
-      // extracted from the old archive under the same key.
       for (const key of changedArchives) {
         const prefix = `/packages/${key}/`
         for (const path of [...files.keys()]) if (path.startsWith(prefix)) files.delete(path)

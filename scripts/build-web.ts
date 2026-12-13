@@ -24,8 +24,8 @@ const notices = await Promise.all([
   Bun.file('assets/fonts/typst/LICENSE.txt').text(),
   Bun.file('assets/fonts/typst/NOTICE.txt').text(),
 ])
-// The worker still includes PDF.js's JBIG2, OpenJPEG, QCMS, and QuickJS glue,
-// so keep those notices even though the WASM files are no longer shipped.
+// The PDF.js worker still includes JBIG2, OpenJPEG, QCMS, and QuickJS glue,
+// so keep those notices even though the WASM files are not shipped.
 const pdfNotices = [await Bun.file('node_modules/pdfjs-dist/LICENSE').text()]
 for (const name of [
   ...new Bun.Glob('LICENSE*').scanSync({ cwd: 'node_modules/pdfjs-dist/wasm' }),
@@ -62,8 +62,8 @@ for (const [kind, entry] of Object.entries(entries)) {
     `${text}\n/*!\n${(kind.startsWith('pdf') ? pdfNotices : notices).join('\n\n').replaceAll('*/', '* /')}\n*/\n`
   )
 }
-// Match the features emitted by wasm-bindgen. `-all` also enables GC, which rewrites
-// type groups into a form the wasm-bindgen loader rejects.
+// `-all` also enables GC, which rewrites type groups into a form
+// the wasm-bindgen loader rejects.
 const optimized = Bun.spawnSync({
   cmd: [
     'wasm-opt',

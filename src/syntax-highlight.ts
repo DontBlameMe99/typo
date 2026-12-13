@@ -1,8 +1,5 @@
-// The note editor gets its colors from tree-sitter in a WebView. A quick sheet
-// cannot wait for that runtime, so the capture body uses this small scanner
-// instead. It covers the Typst a short note is likely to hold and never changes
-// the text.
-
+// Tree-sitter highlighting runs in a WebView a quick sheet cannot
+// wait for. This scanner styles short notes and never changes text.
 export type HighlightToken = { text: string; style: string | null }
 
 const keywords = new Set([
@@ -52,10 +49,6 @@ const identifierCharacter = /[\p{L}\p{N}_-]/u
 const letter = /[\p{L}_]/u
 const digit = /[0-9]/u
 const space = /\s/u
-// The quick sheet rescans on every keystroke and builds one span per token,
-// so both lengths need a bound. Past a budget the text renders unstyled,
-// the same fallback used for pathological nesting below, and typing stays
-// responsive. The text itself never changes.
 export const maxHighlightedLength = 10_000
 export const maxHighlightedTokens = 2_048
 
@@ -74,12 +67,7 @@ export function highlightTypst(source: string): HighlightToken[] {
 
 class Scanner {
   private tokens: HighlightToken[] = []
-  // End of the paragraph already searched per delimiter with no close, and
-  // where that search started. A later opener at or after that start, in an
-  // identical paragraph, has no close either, so it skips the scan.
   private readonly noClose = new Map<string, { from: number; limit: number }>()
-  // The same search result per scope end. Every opener in a paragraph would
-  // otherwise walk all of its lines again to find where it ends.
   private readonly paragraphLimits = new Map<number, { from: number; limit: number }>()
 
   constructor(private readonly source: string) {}
@@ -398,9 +386,6 @@ class Scanner {
     return -1
   }
 
-  // First blank line at or after start, searched in place so a long scope
-  // costs no copy per delimiter. The result is cached per scope end: a start
-  // inside the cached span shares its blank line.
   private paragraphLimit(start: number, end: number): number {
     const cached = this.paragraphLimits.get(end)
     if (cached && start >= cached.from && start <= cached.limit) return cached.limit

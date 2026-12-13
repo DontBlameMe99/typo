@@ -335,9 +335,6 @@ test('a new PDF stays hidden until its first page is rendered', async () => {
   expect(viewer.webOpacity()).toBe(1)
 })
 
-// The recover budget is shared across failure kinds and resets only on boot (#175), the headline
-// rotation clamps at the last message instead of wrapping (#183), and an
-// inactive viewer shows no loading UI at all (#181).
 test('failure sequences remount once per boot, then report every failure', async () => {
   await fc.assert(
     fc.asyncProperty(

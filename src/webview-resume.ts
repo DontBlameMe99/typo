@@ -10,9 +10,8 @@ type AppStateLike = {
 
 const appState = (ReactNative as { AppState?: AppStateLike }).AppState
 
-// A tile opens a second activity while the main one is behind it. Its WebViews
-// can come back with released native instances, so those sessions need a fresh
-// page. Ordinary app switches must keep the existing editor state.
+// A tile opens a second activity over the main one. Its WebViews
+// can return with released native instances and need a fresh page.
 export function useWebViewForegroundReload(reload: () => void, enabled = true): void {
   const current = useRef(reload)
   current.current = reload

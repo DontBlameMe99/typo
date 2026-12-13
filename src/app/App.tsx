@@ -19,13 +19,8 @@ const fonts = {
   DMSans_600SemiBold,
   JetBrainsMono_400Regular: require('../../assets/fonts/JetBrainsMono-Regular.ttf'),
 }
-// Fonts are files, so start them while the rest of the module graph evaluates.
 const fontLoad = loadFontAssets(fonts).catch(() => {})
-// JS startup baseline for the first library frame, which pairs with the native splash.
 const appStartedAt = performance.now()
-// The native splash stays up until the first library frame is painted. It is the
-// launch screen, so dropping it early would trade a native frame for a JS one.
-// Expo Go owns its own splash, so only real native builds can hold it.
 if (Constants.executionEnvironment !== ExecutionEnvironment.StoreClient) {
   SplashScreen.setOptions({ duration: 0 })
   void SplashScreen.preventAutoHideAsync().catch(() => {})
@@ -67,7 +62,6 @@ function AppShell({ loaded }: { loaded: boolean }) {
       )
   }, [])
   useEffect(() => {
-    // Activity recreation can preserve JS while the locale or time zone changes.
     const refresh = () => {
       resetDateFormatters()
       setDateRevision((value) => value + 1)
@@ -84,10 +78,6 @@ function AppShell({ loaded }: { loaded: boolean }) {
   return (
     <DialogHost>
       <StatusBar barStyle={isDark ? 'light-content' : 'dark-content'} />
-      {/*
-        The native splash covers the first library commit. The library waits for
-        the fonts because text measured without them stays wrapped once they load.
-      */}
       {loaded ? <Library onReady={reveal} dateRevision={dateRevision} /> : null}
     </DialogHost>
   )

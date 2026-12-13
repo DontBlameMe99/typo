@@ -8,10 +8,6 @@ export function initialWebViewResumeState(session: number, state: string): WebVi
   return { backgrounded: state !== 'active', tileBackgroundSession: null, handled: session }
 }
 
-// AppState events are shared with the quick tile activity. An active event can
-// belong to that activity, while the main WebViews are still behind it. Reload
-// only after the tile has gone back to the background and the app is foreground
-// again, so the new native views survive and get painted.
 export function nextWebViewResumeState(
   current: WebViewResumeState,
   state: string,

@@ -103,9 +103,6 @@ test('content fingerprints are deterministic, Unicode-safe, and chunk-independen
     expect(await fingerprintAsync(source)).toBe(fingerprint(source))
 })
 
-// A note is recompiled only when its key changes, so a key that ignores part of
-// the source serves a stale PDF. Multiplication carries upwards, which used to
-// let a change in the last byte of a word stay in the top bits of the key.
 test('content fingerprints notice a change anywhere in the source', () => {
   const base = 'abcdefghijklmnopqrstuvwxyz0123456789'.repeat(4)
   const key = fingerprint(base)
@@ -116,8 +113,6 @@ test('content fingerprints notice a change anywhere in the source', () => {
 })
 
 test('content fingerprints keep a surrogate pair inside one slice', async () => {
-  // Slices are 65,536 code units, so this pair straddles the cut. Split, both
-  // halves encode as U+FFFD and two different emoji would hash alike.
   const prefix = 'x'.repeat(65535)
   const first = `${prefix}😀`
   const second = `${prefix}😁`
@@ -275,7 +270,6 @@ test('failed compiles preserve previous output, suppress unchanged retries, and 
   const workspace = f.create()
   workspace.setNotes([note('one.typ')])
   await idle(workspace)
-  // Typst diagnostics are the only compile failures the workspace remembers.
   f.compile(async () => {
     throw compileFailure('diagnostics', 'Syntax error')
   })
@@ -330,7 +324,6 @@ test('a recorded PDF is flagged when its dependencies changed since it compiled'
   const stale = await workspace.previous(note('one.typ'))
   expect(stale?.stale).toBe(true)
   expect(f.calls).toHaveLength(1)
-  // Showing the recorded page must not stop the note from being recompiled.
   expect((await workspace.render(note('one.typ'), '= Test')).uri).not.toBe(stale?.uri)
   expect(f.calls).toHaveLength(2)
   workspace.dispose()

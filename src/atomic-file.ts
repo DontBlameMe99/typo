@@ -16,11 +16,6 @@ async function writeOnce(path: string, text: string): Promise<void> {
   }
 }
 
-/**
- * Write the new contents to a sibling file and move it over the destination, so
- * a half written file never replaces the saved one. Calls for one path run in
- * order behind a unique sibling name, so concurrent writers cannot cross.
- */
 export function writeJsonAtomically(path: string, text: string): Promise<void> {
   const previous = writes.get(path) ?? Promise.resolve()
   const next = previous.then(

@@ -8,8 +8,6 @@ on:
 permissions:
   contents: read
 
-# Measurements run on pull request code. This workflow publishes their results
-# and records the floors, so it always runs only default branch code.
 jobs:
   performance-report:
     name: Publish performance report
@@ -28,8 +26,7 @@ jobs:
       group: performance-report-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
       cancel-in-progress: true
     steps:
-      # workflow_run has a write-capable token even for fork PRs. Only load the
-      # publisher from the default branch and never execute PR code.
+      # workflow_run has a write token even for fork PRs. Load the publisher only from the default branch, never PR code.
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.repository.default_branch }}
@@ -180,7 +177,6 @@ jobs:
       group: startup-report-${{ github.event.workflow_run.head_repository.full_name }}-${{ github.event.workflow_run.head_branch }}
       cancel-in-progress: true
     steps:
-      # Only load the publisher from the default branch and never execute PR code.
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.repository.default_branch }}
@@ -306,12 +302,10 @@ jobs:
     permissions:
       actions: read
       contents: write
-    # Both floors are one commit chain, so only one recording job may push.
     concurrency:
       group: floors
       cancel-in-progress: false
     steps:
-      # Scripts always come from the default branch, never from the measured commit.
       - uses: actions/checkout@v5
 
       - run: node --test .github/scripts/*.test.cjs

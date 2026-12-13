@@ -24,9 +24,6 @@ import { ThemeProvider, useTheme } from './theme'
 
 const fonts = { DMSans_400Regular, DMSans_600SemiBold }
 
-// The sheet paints in the system font on the first frame, then DM Sans swaps
-// in place once it loads. A cold tile launch never waits on font files behind
-// the splash. App.tsx keeps its own gate for the library.
 const fallbackFonts = {
   regular: Platform.select({ android: 'sans-serif', default: undefined }),
   semiBold: Platform.select({ android: 'sans-serif-medium', default: undefined }),
@@ -63,7 +60,6 @@ export function useQuickVaultReady(ready: boolean, reportOnReady = false): void 
     if (!ready) return
     markStartup('quick-vault')
     reveal()
-    // Sheets with no keystroke of their own (the import picker) report here.
     if (reportOnReady) reportStartup()
   }, [ready, reveal, reportOnReady])
 }
@@ -81,9 +77,6 @@ export function QuickSheetRoot({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     if (fontsReady) markStartup('quick-fonts')
   }, [fontsReady])
-  // The splash hides only when sheet content signals it is usable: a mounted
-  // form, a first focus, or a settled error. Mounting this root is not enough
-  // on its own, because the vault read lands in a later commit.
   const reveal = useCallback(() => {
     if (revealed.current) return
     revealed.current = true
@@ -121,12 +114,9 @@ export function QuickSheetRoot({ children }: { children: React.ReactNode }) {
 }
 
 export function useQuickSheet(close: () => void): void {
-  // Over the keyguard, a draft must not survive the screen locking or the app
-  // going to the background. A running save keeps going in the shared runtime.
   useEffect(() => {
-    // A tile opens the activity while the Quick Settings panel closes, which
-    // can emit a background event before this sheet is usable. Wait for an
-    // active frame before treating background as a request to close.
+    // A tile opening can emit a background event while the Quick
+    // Settings panel closes. Wait for an active frame first.
     let active = AppState.currentState === 'active'
     const subscription = AppState.addEventListener('change', (state) => {
       if (state === 'active') {
@@ -145,8 +135,6 @@ export function useQuickClose(): () => void {
   }, [])
 }
 
-// Submits close the sheet before the write finishes, so a failure has no
-// screen left to land on. A toast is the loud channel that remains.
 export function toastQuickError(cause: unknown, fallback: string): void {
   toastQuickFailure(quickErrorText(cause, fallback))
 }
@@ -162,8 +150,6 @@ export function QuickStatus({
   const reveal = useContext(QuickSheetContext)?.reveal
   const isLoading = status === 'loading'
   useEffect(() => {
-    // A missing vault or an error is settled sheet content, so the splash can
-    // leave for it. Loading keeps the splash until the form or this status.
     if (!isLoading) reveal?.()
   }, [reveal, isLoading])
   return (

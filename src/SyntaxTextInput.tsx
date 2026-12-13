@@ -14,9 +14,6 @@ type Props = {
   style: StyleProp<TextStyle>
 }
 
-// The native input keeps the caret, selection, and keyboard. The overlay draws
-// the same text with colors. The input grows with its content so the sheet
-// scrolls as one piece and the two layers cannot drift apart.
 export const SyntaxTextInput = forwardRef<ComponentRef<typeof TextInput>, Props>(
   function SyntaxTextInput(props, ref) {
     const { colors, palette } = useTheme()
@@ -80,7 +77,7 @@ const styles = StyleSheet.create({
   overlay: { position: 'absolute', top: 0, left: 0, right: 0 },
   input: { flexGrow: 1 },
   text: { includeFontPadding: false },
-  // Android treats a zero-alpha text color as unset and paints the default
-  // color, so the native text behind the overlay uses the smallest alpha.
+  // Android treats zero-alpha text color as unset and paints the
+  // default color. Use the smallest alpha instead.
   hidden: { color: 'rgba(0,0,0,0.004)' },
 })
