@@ -93,6 +93,7 @@ import {
   type LibraryNotice as NoticeData,
   noteSorts,
   parentFolder,
+  pendingMoveApplies,
   sameList,
   type TrashUndo,
   warmNote,
@@ -1156,6 +1157,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   // exactly where it was, with the error said out loud.
   const movePending = useRef<{
     item: MovingItem
+    vault: Vault
     notes: Note[]
     folders: string[]
     stars: string[]
@@ -1171,6 +1173,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       if (!item || !target) return
       stopIndex()
       const snapshot = {
+        vault: target,
         notes: notesRef.current,
         folders: foldersRef.current,
         stars: starsRef.current,
@@ -1259,13 +1262,19 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   )
   const runMove = useCallback(async (destination: string, token: unknown) => {
     const pending = token as PendingMove | null
-    const target = vaultRef.current
-    if (!pending || !target) throw new Error('This item is no longer available.')
+    if (!pending) throw new Error('This item is no longer available.')
+    // The file move runs in the vault it was confirmed in, even if the user
+    // has since switched vaults. Only the library updates below are guarded.
+    const target = pending.vault
     const { item } = pending
     if (item.kind === 'note') {
       const result = item.result
       const moved = await moveNoteToFolder(target, result.note, destination)
       if (!mounted.current) return
+      if (!pendingMoveApplies(pending.vault, vaultRef.current)) {
+        if (movePending.current === pending) movePending.current = null
+        return
+      }
       setNotes((previous) =>
         previous
           .map((note) => (note.uri === result.note.uri ? moved : note))
@@ -1279,6 +1288,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       const entry = item.entry
       const moved = await moveFolderToFolder(target, entry.path, destination)
       if (!mounted.current) return
+      if (!pendingMoveApplies(pending.vault, vaultRef.current)) {
+        if (movePending.current === pending) movePending.current = null
+        return
+      }
       const renamed = new Map(moved.notes.map((note) => [note.uri, note.nextUri]))
       setNotes((previous) =>
         previous.map((note) =>
@@ -1304,6 +1317,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     (cause: unknown, folders: string[], token: unknown) => {
       const pending = token as PendingMove | null
       if (!mounted.current) return
+      if (pending && !pendingMoveApplies(pending.vault, vaultRef.current)) {
+        if (movePending.current === pending) movePending.current = null
+        return
+      }
       if (pending) {
         trashing.current.delete(pending.originalPath)
         if (movePending.current === pending) {
