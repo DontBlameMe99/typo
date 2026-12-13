@@ -282,12 +282,12 @@
       "updatedAt": "2026-12-12T10:32:17.659Z"
     },
     "pdf/20-pages/open": {
-      "sha": "544c5df9ed93189e6ff4b223e86f2c37ebe7b080",
+      "sha": "a99bf917bdccd4c287c20a6d624cde0c47c438f1",
       "method": 2,
-      "medianMs": 9.008082000000286,
-      "worstMedianMs": 9.192492999999558,
+      "medianMs": 13.130386999999246,
+      "worstMedianMs": 15.058168999999907,
       "budgetMs": 100,
-      "updatedAt": "2026-12-09T23:03:29.974Z"
+      "updatedAt": "2026-12-13T08:57:49.362Z"
     },
     "pdf/20-pages/page": {
       "sha": "20d4c10b430a9308e89da8917ef23baf7f13344a",
