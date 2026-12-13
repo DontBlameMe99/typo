@@ -314,12 +314,12 @@
       "updatedAt": "2026-12-10T09:36:40.087Z"
     },
     "editor/20000-ranges/literal": {
-      "sha": "31bc4e0dd14d3149d0af172caa37660658c3e9cf",
+      "sha": "73cd9fe3d66d69f7640f09e68561b4daccd11deb",
       "method": 2,
-      "medianMs": 0.278878000000077,
-      "worstMedianMs": 0.2820750000000771,
+      "medianMs": 0.2702489999999216,
+      "worstMedianMs": 0.2751869999999599,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-10T08:19:35.520Z"
+      "updatedAt": "2026-12-13T14:10:00.373Z"
     },
     "editor/20000-ranges/map": {
       "sha": "34070ebdf7f3246cab3a47f4556e0198d0350c6c",
