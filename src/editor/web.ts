@@ -133,7 +133,6 @@ function editorTheme(theme: EditorTheme) {
       backgroundColor: theme.selection,
     },
     ...syntaxStyles(theme),
-    // After the syntax rules so the pill's text color wins.
     '.cm-issue-flash': {
       borderRadius: '6px',
       animation: 'typo-issue-flash 1.6s ease-out forwards',
@@ -169,8 +168,6 @@ const templatePlaceholders = ViewPlugin.fromClass(
   { decorations: (plugin) => plugin.decorations }
 )
 
-// List markers, backticks, and quotes act on the caret line. Enter arrives
-// through the keymap, other typed text through the input handler.
 function typing(view: EditorView, from: number, to: number, text: string) {
   if (view.state.readOnly || from !== to) return false
   const line = view.state.doc.lineAt(from)
@@ -360,8 +357,6 @@ async function main(config: EditorConfig) {
           if (update.docChanged || update.selectionSet || update.focusChanged)
             send({ type: 'place', documentId, session, place: placeOf(update.view) })
           if (!update.docChanged) return
-          // Send one contiguous replacement. Multi-cursor edits keep their
-          // unchanged middle, but the common single edit stays a few bytes.
           let from = -1
           let to = -1
           let newFrom = -1
@@ -388,17 +383,11 @@ async function main(config: EditorConfig) {
     parent: document.getElementById('editor') ?? undefined,
     state: state(config.source, config.selection),
   })
-  // Applied in the first painted measure below, not here: before the first
-  // measure the spacer is too short, the value clamps, and scroll anchoring
-  // then walks it further on every boot.
+  // Apply in the first painted measure below. Before it the spacer
+  // is too short and scroll anchoring walks the clamped value.
   let restoreScrollTop = config.scrollTop
   if (config.focused && config.editable) view.focus()
-  // The app shrinks this view when the software keyboard opens. Keep the
-  // cursor in view when that hides the line it was on.
   let visibleHeight = view.scrollDOM.clientHeight
-  // A restored scrollTop wins over the first keyboard shrink: the user had
-  // scrolled away from the caret, and jumping back to it on boot would lose
-  // the very place being restored.
   let bootScroll = config.scrollTop !== undefined && !!config.focused
   const resized = new ResizeObserver(() => {
     const height = view.scrollDOM.clientHeight
@@ -409,8 +398,6 @@ async function main(config: EditorConfig) {
     visibleHeight = height
     if (bootScroll) {
       bootScroll = false
-      // Opening the keyboard for the restored focus resizes the viewport,
-      // and the resize moves the scroll. Put the restored place back.
       if (config.scrollTop !== undefined) view.scrollDOM.scrollTop = config.scrollTop
       return
     }
@@ -419,8 +406,6 @@ async function main(config: EditorConfig) {
   })
   resized.observe(view.scrollDOM)
   window.addEventListener('pagehide', () => resized.disconnect(), { once: true })
-  // Scrolling alone moves no caret, so report the settled scroll position
-  // instead of streaming every scroll frame across the bridge.
   let placeTimer: ReturnType<typeof setTimeout> | undefined
   view.scrollDOM.addEventListener(
     'scroll',

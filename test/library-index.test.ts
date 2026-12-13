@@ -19,8 +19,6 @@ function note(path: string, source = '#title[Note]\n'): Note {
   }
 }
 
-// The cache is a JSON header line followed by the raw sources. Building the
-// header by hand lets a test reach the field checks that a valid file passes.
 function cache(header: Record<string, unknown>, sources = ''): string {
   return `${JSON.stringify(header)}\n${sources}`
 }

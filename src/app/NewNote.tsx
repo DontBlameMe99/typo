@@ -116,9 +116,6 @@ export function NewNote({
     submitted.current = true
     setError(null)
     const draft: NoteDraft = { title: title.trim(), body, destination, template }
-    // Slide away now and let the file land behind the library. The note
-    // opens the moment it exists. A failure reopens this form with the
-    // draft intact and the error showing.
     dismiss.current(() => {
       if (alive.current) onDismissed()
     })
@@ -129,7 +126,6 @@ export function NewNote({
     })().then(
       (note) => onCreated(note, vault.uri),
       (cause: unknown) => {
-        // A rejected template read must not poison the retry.
         templateRead.current = null
         submitted.current = false
         onCreateFailed(draft, errorText(cause), vault.uri)
@@ -140,8 +136,7 @@ export function NewNote({
     <>
       <Screen onClose={onClose} onRequestClose={close} edge="bottom" dismissRef={dismiss}>
         <View style={s.screen} {...inert(!pickingFolder && !obscured)}>
-          {/* Android does not resize the window for the keyboard, so pad on both
-              platforms. The offset is this screen's top safe-area padding. */}
+          {/* Android does not resize the window for the keyboard, so pad on both platforms. */}
           <KeyboardAvoidingView
             style={s.flex}
             importantForAccessibility={confirming ? 'no-hide-descendants' : 'auto'}

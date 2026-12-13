@@ -6,11 +6,8 @@ export function trackTouchGestures(
   view: EditorView,
   { enabled, send }: { enabled: () => boolean; send: (report: GestureReport) => void }
 ) {
-  // The gesture root view hands the touches of an Android back gesture to this
-  // page, where they arrive as ordinary input. An inward drag from an edge is
-  // that gesture: swallow it and report it as Back once it is released, so an
-  // abandoned swipe never closes the note and a text selection that starts near
-  // an edge is left alone.
+  // The gesture root hands Android back-gesture touches to this
+  // page as ordinary input. Report Back only on release.
   const BACK_ZONE = 40
   const inBackZone = (x: number) => x <= BACK_ZONE || x >= window.innerWidth - BACK_ZONE
   let backTouch: { id: number; x: number; y: number; drag: boolean; focused: boolean } | null = null
@@ -29,12 +26,9 @@ export function trackTouchGestures(
   window.addEventListener(
     'touchstart',
     (event) => {
-      // A second finger must not take over a swipe that is already tracked.
       if (backTouch) return
       const touch = event.touches[0]
       if (!touch || !inBackZone(touch.clientX)) return
-      // A drag that starts with text selected is adjusting that selection,
-      // not an Android back swipe, so the editor keeps the touch.
       if (!view.state.selection.main.empty) return
       backTouch = {
         id: touch.identifier,
@@ -68,14 +62,13 @@ export function trackTouchGestures(
     backTouch = null
     if (!touched.drag) return
     stopBackTouch(event)
-    // A cancelled swipe, or one that came back to where it started, is not Back.
     if (event.type !== 'touchend') return
     if (Math.abs(touch.clientX - touched.x) < 8 || !inward(touched.x, touch.clientX)) return
     const selection = view.state.selection.main
     if (!selection.empty) view.dispatch({ selection: { anchor: selection.head } })
     backSwipeAt = performance.now()
-    // Chromium restores the focus it had when the touch began, so both the blur
-    // and the report wait for the gesture to be over.
+    // Chromium restores the focus from touch start, so blur and
+    // report only after the gesture ends.
     requestAnimationFrame(() => {
       if (view.hasFocus) view.contentDOM.blur()
     })
@@ -83,8 +76,8 @@ export function trackTouchGestures(
   }
   window.addEventListener('touchend', endBackTouch, { capture: true, passive: false })
   window.addEventListener('touchcancel', endBackTouch, { capture: true, passive: false })
-  // CodeMirror focuses on the click that follows a touch, which would undo the
-  // blur above.
+  // CodeMirror focuses on the click after a touch, which would
+  // undo that blur.
   window.addEventListener(
     'click',
     (event) => {
@@ -92,10 +85,8 @@ export function trackTouchGestures(
     },
     { capture: true }
   )
-  // The native side hides compile errors while the editor has focus. Report the
-  // focus from the touch itself, so Back right after a tap cannot run against a
-  // stale "not editing" state. A touch that never ends up focusing the editor,
-  // such as a cancelled scroll, reports it back.
+  // Report focus from the touch itself, so Back right after a tap
+  // cannot run against a stale not-editing state.
   let reportedFocus = false
   view.contentDOM.addEventListener(
     'pointerdown',

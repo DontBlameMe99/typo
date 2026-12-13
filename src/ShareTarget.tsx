@@ -128,7 +128,6 @@ function ShareSheet({ text }: { text: string }) {
 
   useEffect(() => {
     if (mode !== 'new' || state.kind !== 'ready' || template.current) return
-    // Start the template read when the create form opens, not on every share.
     void loadTemplate(state.vault)
   }, [mode, state, loadTemplate])
 
@@ -151,8 +150,6 @@ function ShareSheet({ text }: { text: string }) {
     if (state.kind !== 'ready' || submitted.current) return
     submitted.current = true
     Keyboard.dismiss()
-    // Close first. The write finishes behind the sheet and a failure
-    // reports through a toast.
     const pending = appendTextToNoteAtPath(state.vault, note.path, shared)
     close()
     void pending.catch((cause) => toastQuickError(cause, 'Could not add the text to that note.'))

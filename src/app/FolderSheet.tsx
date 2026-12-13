@@ -48,10 +48,6 @@ export function FolderSheet({
   itemName?: string
   itemIcon?: IconName
   counts?: Map<string, number>
-  // Applies the optimistic side synchronously and may return a token that
-  // onRun and onFailed receive back, so overlapping confirms never mix up
-  // whose rollback is whose. onRun does the real work behind the closing
-  // sheet, and onFailed rolls the optimistic side back.
   onConfirm: (destination: string) => unknown
   onRun: (destination: string, token: unknown) => Promise<void>
   onFailed?: (cause: unknown, folders: string[], token: unknown) => void
@@ -141,8 +137,6 @@ export function FolderSheet({
           const name = newFolderName(raw)
           const path = parent ? `${parent}/${name}` : name
           if (allowedSet.has(path)) {
-            // An existing intermediate folder is the path to nest into. Only
-            // the final name is the folder this action was asked to create.
             if (index < parts.length - 1) {
               parent = path
               continue
@@ -161,9 +155,6 @@ export function FolderSheet({
     confirmed.current = true
     setError(null)
     for (const folder of predicted) onFolderCreated(folder)
-    // The parent applies its side now, then the sheet closes. Folder
-    // creation and the real work finish behind it, and a failure calls
-    // onFailed so the parent can roll back and say so loudly.
     const token = onConfirm(destination)
     onClose()
     void (async () => {

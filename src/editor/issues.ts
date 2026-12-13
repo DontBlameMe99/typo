@@ -13,14 +13,11 @@ export type EditorIssue = {
   column: number | null
   severity: 'error' | 'warning' | 'hint'
   message: string
-  // Set only when the location belongs to another file than the open note.
   path?: string
 }
 
 type IssueState = { issues: EditorIssue[]; decorations: DecorationSet }
 
-// A new editor state starts from the latest compile result. The native side
-// sets this before the boot payload creates the state.
 let seeded: EditorIssue[] = []
 let popup: HTMLDivElement | null = null
 let popupTheme: EditorTheme | null = null
@@ -34,8 +31,8 @@ const setFlash = StateEffect.define<{ from: number; to: number } | null>()
 function position(doc: Text, issue: EditorIssue): number | null {
   if (!issue.line) return null
   const line = doc.line(Math.max(1, Math.min(issue.line, doc.lines)))
-  // Compiler columns count code points, so walk the line by code point and
-  // report the UTF-16 offset CodeMirror uses.
+  // Typst columns count code points. Walk by code point and report
+  // the UTF-16 offset CodeMirror uses.
   const wanted = Math.max(0, (issue.column ?? 1) - 1)
   let units = 0
   let points = 0
@@ -46,14 +43,11 @@ function position(doc: Text, issue: EditorIssue): number | null {
   return line.from + units
 }
 
-// Underline the token the compiler pointed at, not the whole line.
 function issueRange(doc: Text, issue: EditorIssue): { from: number; to: number } | null {
   if (issue.path || issue.severity !== 'error') return null
   const from = position(doc, issue)
   if (from === null) return null
   const line = doc.lineAt(from)
-  // A location on the line break has no glyph to underline, so mark the last
-  // character of the line instead.
   const start = from === line.to && line.from < line.to ? from - 1 : from
   const word = /^[\p{L}\p{N}_-]+/u.exec(doc.sliceString(start, line.to))?.[0] ?? ''
   const end = Math.min(line.to, start + Math.max(1, word.length))
@@ -131,7 +125,6 @@ function createPopup() {
     'box-shadow:0 6px 24px rgba(0,0,0,0.24)',
   ].join(';')
   document.body.appendChild(element)
-  // Any new touch or click dismisses the popup, so it never blocks the editor.
   document.addEventListener(
     'pointerdown',
     () => {
@@ -163,12 +156,10 @@ type Anchor = { left: number; right: number; top: number; bottom: number }
 function showPopup(issue: EditorIssue, theme: EditorTheme, anchor: Anchor) {
   popup ??= createPopup()
   popupTheme = theme
-  // A location outside the open note has no squiggle to point at it.
   popup.textContent = issue.path
     ? `${issue.path}${issue.line ? `, line ${issue.line}` : ''}\n${issue.message}`
     : issue.message
   paintPopup()
-  // Start from the origin so a stale width cannot skew this measurement.
   popup.style.left = '0px'
   popup.style.top = '0px'
   popup.style.maxWidth = `${Math.max(0, window.innerWidth - 2 * 8)}px`
@@ -203,7 +194,6 @@ function anchorOf(view: EditorView, issue: EditorIssue): Anchor | null {
   }
 }
 
-// A single-character squiggle is hard to hit, so accept taps a little around it.
 function nearbyIssue(view: EditorView, x: number, y: number): EditorIssue | null {
   const doc = view.state.doc
   for (const issue of view.state.field(issueField).issues) {
@@ -236,7 +226,6 @@ function flashRange(view: EditorView, range: { from: number; to: number }, theme
     flashStyle = document.createElement('style')
     document.head.appendChild(flashStyle)
   }
-  // A muted accent tint over the page, matching the reference pill.
   const tint = `color-mix(in srgb, ${theme.accent} 29%, ${theme.background})`
   flashStyle.textContent = `@keyframes typo-issue-flash {
     0%, 70% { background-color: ${tint}; box-shadow: 0 0 0 4px ${tint}; }
@@ -263,7 +252,6 @@ export function revealIssue(view: EditorView, index: number, theme: EditorTheme)
     return
   }
   view.dispatch({ selection: { anchor: range.from }, scrollIntoView: true })
-  // A one-character error is easy to miss, so flash its whole line.
   const line = view.state.doc.lineAt(range.from)
   if (line.from < line.to) flashRange(view, { from: line.from, to: line.to }, theme)
 }
@@ -272,7 +260,6 @@ export function seedIssues(issues: EditorIssue[]) {
   seeded = issues
 }
 
-// A floating annotation must not outlive the text it points at.
 const dismissPopup = ViewPlugin.fromClass(
   class {
     private readonly hide = () => hideIssuePopup()
@@ -315,7 +302,6 @@ function openIssue(
   event.stopPropagation()
   options?.onIssue?.(issues.indexOf(issue))
   if (options?.popup === false) return true
-  // The same error always opens at the same place, wherever the tap lands.
   const anchor = anchorOf(view, issue) ?? { left: x, right: x, top: y, bottom: y }
   showPopup(issue, getTheme(), anchor)
   return true

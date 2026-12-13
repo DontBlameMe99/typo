@@ -12,8 +12,6 @@ import { errorText, useAlive } from './shared'
 import { useStyles } from './styles'
 import { BottomSheet, ConfirmDialog, type Dismiss } from './ui'
 
-// Rows rise into place instead of appearing between frames, so a listing that
-// arrives after the sheet opened still reads as part of the same motion.
 const ROWS_IN = { duration: 340, easing: Easing.bezier(0.22, 1, 0.36, 1) }
 
 function sameItems(a: readonly TrashedItem[], b: readonly TrashedItem[]): boolean {
@@ -36,7 +34,6 @@ export function TrashSheet({
 }) {
   const s = useStyles()
   const { colors } = useTheme()
-  // A listing from an earlier visit paints in the same frame the sheet opens.
   const [items, setItems] = useState<TrashedItem[] | null>(() => cachedTrashedItems(vault))
   const [query, setQuery] = useState('')
   const [busy, setBusy] = useState(false)
@@ -44,12 +41,8 @@ export function TrashSheet({
   const [error, setError] = useState<string | null>(null)
   const alive = useAlive()
   const dismiss = useRef<Dismiss>(() => {})
-  // Once the confirmation lands, a late read or delete result must not repaint
-  // the sheet that is already leaving.
   const leaving = useRef(false)
 
-  // A read that started before a mutation describes the trash as it was then,
-  // so only the newest read may paint.
   const reads = useRef(0)
   const reload = useCallback(async (): Promise<boolean> => {
     const read = ++reads.current
@@ -63,7 +56,6 @@ export function TrashSheet({
       if (!alive.current || read !== reads.current) return false
       if (leaving.current) return false
       setError(errorText(cause))
-      // The read is over, so the sheet cannot keep saying it is still looking.
       setItems((current) => current ?? [])
       return false
     }
@@ -94,8 +86,6 @@ export function TrashSheet({
     if (leaving.current) return
     reads.current++
     setError(null)
-    // The row leaves now. The restore finishes behind the sheet, and a
-    // failure reloads the listing with the error showing.
     setItems((current) => (current ? current.filter((entry) => entry.path !== item.path) : current))
     void onRestore(item)
       .then(() => reload())
@@ -106,19 +96,13 @@ export function TrashSheet({
   }
 
   const empty = () => {
-    // The sheet is closing, so nothing in flight may repaint its rows.
     leaving.current = true
     reads.current++
     dismiss.current()
-    // The close animation keeps the rows on screen, so ignore taps on them
-    // while the delete runs. After the dismiss, since busy blocks it.
     setBusy(true)
     void onEmpty()
       .then(() => reload())
       .catch(async () => {
-        // A provider can remove part of the trash before it reports the
-        // failure, so leave what actually remains for the next listing. The
-        // library carries the failure once settings closes.
         await reload()
       })
   }

@@ -109,15 +109,9 @@ const MemoCompilerHost = memo(CompilerHost)
 const folderIn = SlideInRight.duration(147).reduceMotion(ReduceMotion.System)
 const folderOut = SlideOutRight.duration(147).reduceMotion(ReduceMotion.System)
 
-// Post-reveal work arrives in three steps, each after this much time with the
-// library untouched. A step starts WebViews, so it is long enough to notice if
-// it lands between a tap and the screen that tap opens.
 const WARM_STEP_DELAY = 1500
 const WARM_STEPS = 3
 
-// These are local reads, so the first library render can start with the rows,
-// stars, and theme already in hand. That removes the empty commit and the
-// second pass the launch path used to need.
 type LaunchLibrary = {
   vault: Vault | null
   index: VaultIndex | null
@@ -221,10 +215,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const [trashUndo, setTrashUndo] = useState<TrashUndo | null>(null)
   const undoingTrash = useRef(false)
   const trashNoticeId = useRef(0)
-  // Filesystem trashing runs one item at a time so ".trash" names stay unique.
   const trashQueue = useRef<Promise<void>>(Promise.resolve())
-  // Paths the library keeps hidden while their move runs, so a scan that read
-  // the item first cannot put it back.
   const trashing = useRef(new Set<string>())
   const settledTrash = useRef<string[]>([])
   const [templateCache, setTemplateCache] = useState<{ vault: string; source: string } | null>(null)
@@ -244,15 +235,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const vaultWasOpen = useRef(false)
   const foreground = useRef(AppState.currentState === 'active')
   busy.current = picking
-  // Nothing that needs a WebView or the compiler is mounted until the library
-  // is on screen. Three hidden WebViews used to start with the app and push the
-  // first frame out by hundreds of milliseconds.
-  //
-  // The same work would still land in the first frames after the reveal, when
-  // the user is looking at the list, so it waits for a moment when the library
-  // is untouched, and arrives in steps: what a note needs, then search, then the
-  // launch scan. One turn that starts all of it blocks a tap for half a second,
-  // which makes the screen that tap opens feel slow.
   const [warm, setWarm] = useState(0)
   const [revealed, setRevealed] = useState(false)
   const initialScan = useRef<{ vault: Vault; quiet: boolean } | null>(
@@ -269,8 +251,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     return false
   }, [])
 
-  // A folder that lost its grant or disappeared is not an error worth
-  // reporting: the library just asks for a folder again.
   const dropVault = useCallback(async () => {
     generation.current++
     scanningRef.current = false
@@ -323,7 +303,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       let completed = false
       const request = ++generation.current
       scanningRef.current = true
-      // Moves that finished before this scan are now gone from disk.
       for (const path of settledTrash.current) trashing.current.delete(path)
       settledTrash.current = []
       if (!quiet) {
@@ -362,7 +341,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
                   setNotes((previous) => (sameList(previous, visible) ? previous : visible))
                   const scanned = partialFolders.filter((path) => !isTrashing(path))
                   setFolders((previous) => (sameList(previous, scanned) ? previous : scanned))
-                  // A cold vault has no cache to paint, so show the first scan batch.
                   if (visible.length > 0) setStartupReady(true)
                 }
               },
@@ -385,7 +363,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           if (templateVersion.current === templateVersionAtStart) {
             const templates = scannedNotes.filter((note) => isRootTemplate(note.path))
             const folder = scannedFolders.some(isRootTemplate)
-            // Leave invalid templates to readTemplate so NewNote reports the error.
             const skippedTemplate = result.skipped.some((path) => isRootTemplate(path))
             if (folder || templates.length > 1 || skippedTemplate) setTemplateCache(null)
             else if (!creatingRef.current)
@@ -419,11 +396,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       } catch (cause) {
         if (!mounted.current || request !== generation.current) return
         const reachable = await vaultReachable(target)
-        // A drop that answers late must not clear a folder chosen meanwhile.
         if (!mounted.current || request !== generation.current) return
         if (reachable) setError(errorText(cause))
-        // An open sheet holds unsaved text, so the folder is dropped only
-        // once the user is back on the library and the next scan fails again.
         else if (!modalWasOpen.current) await dropVault()
       } finally {
         scanDuration.current = performance.now() - started
@@ -454,17 +428,11 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     return index(target, { quiet: true })
   }, [index])
 
-  // Mark the commit that holds the rows the user will see, so the probe can
-  // separate it from the painted frame the splash leaves on.
   useLayoutEffect(() => {
     if (!startupReady) return
     markStartup('reveal')
   }, [startupReady])
 
-  // Report and mount only what the user can see: the first painted library
-  // frame, which also waits for the fonts it blocked on. The splash leaves on
-  // the frame after that paint, so removing it cannot land in the same frame
-  // that first mounts the list.
   useEffect(() => {
     if (!startupReady) return
     const cancel = afterPaint(() => {
@@ -477,9 +445,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     return cancel
   }, [startupReady, onReady])
 
-  // Warm-up starts WebViews and reads the vault, so it arrives in steps and
-  // only while the library is untouched. A screen that opens in the middle
-  // waits for the step that is already running, never for the whole warm-up.
   const idle = !selected && !creating && !moving && !settingsOpen && !sortOpen && !query
   useEffect(() => {
     if (!revealed || !idle || warm >= WARM_STEPS) return
@@ -487,7 +452,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     return () => clearTimeout(timer)
   }, [idle, revealed, warm])
 
-  // Search and a note jump the queue: the user asked for them.
   useEffect(() => {
     if (query) setWarm((step) => Math.max(step, 2))
   }, [query])
@@ -495,13 +459,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     if (selected || prepared) setWarm((step) => Math.max(step, 1))
   }, [selected, prepared])
 
-  // Step 1 warms what a note needs, step 2 adds search, step 3 rescans the vault.
   const noteWarm = warm >= 1
   const searchWarm = warm >= 2
   const scanWarm = warm >= WARM_STEPS
 
-  // A cache without rows proves nothing about the vault, so wait for the scan
-  // before revealing. Everything else was ready before the first render.
   useEffect(() => {
     mounted.current = true
     if (launch.vault && !cachedRows) {
@@ -532,9 +493,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     return () => listener.remove()
   }, [quietScan])
 
-  // A share sheet imports into the same vault while this library may still be
-  // mounted behind it. The event makes the new note appear as soon as the sheet
-  // closes instead of waiting for the next scheduled scan.
   useEffect(() => {
     const subscription = DeviceEventEmitter.addListener(NOTE_IMPORTED, () => {
       const target = vaultRef.current
@@ -575,10 +533,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   }, [quietScan])
 
   useEffect(() => {
-    // Only a screen that can change the vault is worth a scan when it closes.
-    // Settings cannot, and a scan of a large vault would run behind the library
-    // the user just came back to. Every screen still counts as open for the
-    // drop below, so a failing scan cannot yank the vault from under it.
     const vaultOpen = !!selected || creating || !!moving
     if (vaultWasOpen.current && !vaultOpen) void quietScan()
     vaultWasOpen.current = vaultOpen
@@ -645,7 +599,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       const cachedFolders = cached ? cached.folders.filter((path) => !isTrashing(path)) : ['']
       setNotes(cachedNotes)
       setFolders(cachedFolders)
-      // The library can only cover the setup when the cache has rows to paint.
       const cachedRows = cachedNotes.length > 0 || cachedFolders.length > 1
       if (cachedRows) {
         setSetup(null)
@@ -687,12 +640,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     noteSorts[0]
   const sortLabel = `${sortOption.label}, ${sort === sortOption.ascValue ? sortOption.ascending : sortOption.descending}`
   useEffect(() => {
-    // Results stay visible while the next search runs, so drop them when search ends.
     if (!isSearching) setResults((current) => (current.length ? [] : current))
   }, [isSearching])
   const searchInput = useRef<React.ComponentRef<typeof TextInput>>(null)
   useEffect(() => {
-    // Keep focus state in sync with the keyboard so the list is not left shifted.
     const listener = Keyboard.addListener('keyboardDidHide', () => searchInput.current?.blur())
     return () => listener.remove()
   }, [])
@@ -722,7 +673,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const noteCounts = useMemo(() => {
     const counts = new Map<string, number>()
     for (const note of notes) {
-      // A folder counts everything below it, not just its direct notes.
       let path = parentFolder(note.path)
       while (true) {
         counts.set(path, (counts.get(path) ?? 0) + 1)
@@ -812,7 +762,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           if (vaultRef.current?.uri === target.uri) settledTrash.current.push(trashed.path)
         } catch (cause) {
           settle(null)
-          // The item is still on disk, so it comes back into the library.
           if (vaultRef.current?.uri === target.uri) trashing.current.delete(trashed.path)
           if (!mounted.current || vaultRef.current?.uri !== target.uri) return
           setTrashNotice((current) => (current?.id === trashed.noticeId ? null : current))
@@ -824,7 +773,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
             ])
           }
           const failure = errorText(cause)
-          // Read the vault again so the restored item reappears.
           await index(target, { quiet: true })
           if (!mounted.current || vaultRef.current?.uri !== target.uri) return
           setError(failure)
@@ -917,7 +865,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     setError(null)
     const original =
       pending.item.kind === 'note' ? pending.item.result.note.path : pending.item.entry.path
-    // Put the item back in the library immediately; the filesystem catches up.
     trashing.current.delete(original)
     settledTrash.current = settledTrash.current.filter((path) => path !== original)
     setNotes((previous) => {
@@ -968,8 +915,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         if (item.directory) await restoreFolder(target, trashed, item.originalPath)
         else await restoreNote(target, trashed, item.originalPath)
       } catch (cause) {
-        // The trash sheet may already be gone when this lands, so the
-        // library carries the failure where the user can still see it.
         if (mounted.current && vaultRef.current?.uri === target.uri) setTrashError(errorText(cause))
         throw cause
       }
@@ -977,11 +922,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     },
     [index, stopIndex]
   )
-  // An undone trash move needs the copy that emptying removed, so the notice
-  // goes away with the trash. The delete waits behind any move already queued,
-  // so a note trashed as the trash empties cannot land in the folder being
-  // deleted. The sheet closes on the confirmation, so a failure surfaces in the
-  // library once the user is back from settings.
   const emptyTrashNow = useCallback(() => {
     const target = vaultRef.current
     setTrashUndo(null)
@@ -1002,7 +942,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         if (backGate.finish()) BackHandler.exitApp()
         return
       }
-      // Drain queued touch callbacks before allowing another screen to open.
       backFrame.current = requestAnimationFrame(() => {
         backFrame.current = requestAnimationFrame(() => {
           backFrame.current = null
@@ -1082,13 +1021,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           note = await readNote(result.note)
           if (!mounted.current) return
           if (request === generation.current) break
-          // A scan superseded this read. Read again so the opening flag still
-          // clears with the full note body.
           request = generation.current
         }
-        // This read is authoritative and may differ from the stamped scan
-        // source at the same size and time, so the next scan must re-read
-        // the note instead of resurrecting the stamped copy.
         scanStamps.current?.stamps.delete(note.uri)
         setNotes((previous) =>
           previous.some((item) => item.uri === note.uri && item !== note)
@@ -1106,8 +1040,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           const message = errorText(cause)
           const current = request === generation.current
           if (current) setError(message)
-          // A superseded read must still clear its opening flag below, or
-          // the note stays uneditable until it is closed and reopened.
           setSelected((selected) =>
             selected?.session === next.session
               ? { ...selected, opening: false, openError: current ? message : selected.openError }
@@ -1121,8 +1053,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const updateNote = useCallback(
     (note: Note) => {
       stopIndex()
-      // A local save can keep the same size and modification time, so the
-      // next scan must re-read this note instead of reusing its stamp.
       scanStamps.current?.stamps.delete(note.uri)
       if (vault && isRootTemplate(note.path)) {
         templateVersion.current += 1
@@ -1152,9 +1082,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     },
     [backGate]
   )
-  // The move applies to the library before any file moves. The snapshot
-  // here is what a failed move puts back, so the user sees the item return
-  // exactly where it was, with the error said out loud.
   const movePending = useRef<{
     item: MovingItem
     vault: Vault
@@ -1263,8 +1190,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   const runMove = useCallback(async (destination: string, token: unknown) => {
     const pending = token as PendingMove | null
     if (!pending) throw new Error('This item is no longer available.')
-    // The file move runs in the vault it was confirmed in, even if the user
-    // has since switched vaults. Only the library updates below are guarded.
     const target = pending.vault
     const { item } = pending
     if (item.kind === 'note') {
@@ -1298,7 +1223,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           renamed.has(note.uri) ? { ...note, uri: renamed.get(note.uri) ?? note.uri } : note
         )
       )
-      // A provider can create the folder under a different name than asked.
       if (moved.path !== pending.predictedPath) {
         const realign = (path: string) =>
           path === pending.predictedPath || path.startsWith(`${pending.predictedPath}/`)
@@ -1333,9 +1257,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       }
       setNotice(null)
       setActionError(errorText(cause))
-      // A newer move owns the optimistic state now. Rescanning would read
-      // the disk truth over it, so leave the resync to the next scan. Its
-      // predicted folders still leave the list now.
       if (pending && movePending.current !== null) {
         if (folders.length > 0)
           setFolders((previous) => previous.filter((path) => !folders.includes(path)))
@@ -1468,8 +1389,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   }, [vault, noteWarm, scanning])
 
   const detail = selected ?? prepared
-  // Keep the last closed note's uri: a save that fails after the note left
-  // still reports against the note it was saving.
   detailNoteUri.current = detail?.note.uri ?? detailNoteUri.current
   const closeNote = useCallback(() => {
     settleBack(false, false)
@@ -1483,7 +1402,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   }, [])
   const searchResultsReady = useCallback((next: SearchResult[]) => {
     setResults(next)
-    // A search that answers after a restart must not leave its own failure up.
     if (searchFailure.current !== null) {
       const failure = searchFailure.current
       searchFailure.current = null
@@ -1497,18 +1415,12 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
   }, [])
   const noteVisible = !!selected
   const libraryVisible = !noteVisible && !creating && !moving && !settingsOpen
-  // The sort sheet is a sibling overlay, so the library has to ignore input
-  // itself or row gestures fire through it.
   const libraryInteractive = libraryVisible && !setup && !sortOpen
   useLayoutEffect(() => {
     libraryVisibleRef.current = libraryVisible
   }, [libraryVisible])
   useEffect(() => {
-    // The index is only a launch cache, so keep the editor's autosaves from
-    // serializing the whole library behind a note. Write once it is covered.
     if (!vault || scanning || picking || !libraryVisible || !noteWarm) return
-    // A screen that closes over the library re-arms this without the library
-    // having changed, and the whole index is megabytes on a large vault.
     const written = writtenIndex.current
     if (written?.vault === vault.uri && written.notes === notes && written.folders === folders)
       return
@@ -1527,9 +1439,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     setSettingsOpen(false)
     setSettingsInitialTab(undefined)
   }
-  // A dead tile sends the app here once. The vault route needs no action
-  // beyond landing on the library, which already shows onboarding with no
-  // vault. The append route opens Settings on its Library tab.
   useEffect(() => {
     let cancelled = false
     const apply = (url: string | null | undefined) => {
@@ -1722,7 +1631,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
                 <View pointerEvents="none" style={s.listFadeRamp}>
                   <Fade id="library-fade" color={colors.paper} mid={0} />
                 </View>
-                {/* The opaque part takes taps, so hidden rows cannot be opened. */}
                 <View style={s.listFadeSolid} />
               </View>
             </View>
@@ -1887,8 +1795,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           }}
           onCreateFailed={(draft, message, vaultUri) => {
             if (!mounted.current || vaultRef.current?.uri !== vaultUri) return
-            // The key remounts the form with the draft, whether the sheet
-            // already left or is still closing on screen.
             setFailedCreate({ ...draft, message, id: ++failedCreateId.current })
             setCreating(true)
           }}
@@ -1911,8 +1817,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
             pending.onSaved(source)
             templateVersion.current += 1
             setTemplateCache({ vault: vault.uri, source })
-            // This save bypasses updateNote, so drop the template stamp
-            // before the rescan can supply the old template from it.
             for (const item of notes)
               if (isRootTemplate(item.path)) scanStamps.current?.stamps.delete(item.uri)
             void index(vault, { quiet: true })
@@ -1967,8 +1871,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           onEmptyTrash={emptyTrashNow}
           onChangeFolder={() => {
             closeSettings()
-            // The picker and the vault setup have to be visible, and neither
-            // can be while Settings covers the library.
             void chooseVault()
           }}
           onSaveQuickTarget={(target) => {

@@ -150,9 +150,6 @@ export function VaultSetup({
       )
     )
   }, [check, done, fill, mark, onDone, screen])
-  // A translucent disc reads lighter than the ring, so it grows opaque. Once
-  // it covers the ring, the ring must stop drawing: its own alpha would
-  // otherwise darken the disc while the screen fades.
   const discStyle = useAnimatedStyle(() => ({ transform: [{ scale: fill.value }] }))
   const arcStyle = useAnimatedStyle(() => ({ opacity: fill.value < 1 ? 1 : 0 }))
   const markStyle = useAnimatedStyle(() => ({

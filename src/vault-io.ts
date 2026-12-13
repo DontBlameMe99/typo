@@ -56,7 +56,6 @@ export async function retryOnce<T>(
     return await read()
   } catch (error) {
     if (!shouldRetry(error)) throw error
-    // A sync client replacing a file can make one read fail and the next succeed.
     await new Promise((resolve) => setTimeout(resolve, READ_RETRY_DELAY))
     return await read()
   }
@@ -106,7 +105,6 @@ export async function boundedMap<T, R>(
     Array.from({ length: Math.min(concurrency, items.length) }, async () => {
       while (!failed && next < items.length) {
         try {
-          // Recheck after a shared yield to avoid a burst of synchronous native getters.
           while (yielding || performance.now() - lastYield >= 8) {
             yielding ??= new Promise<void>((resolve) =>
               setTimeout(() => {
@@ -201,7 +199,8 @@ export async function entriesNamed(
 }
 
 function isChildUri(parent: string, child: string, name: string): boolean {
-  // SAF encodes the full child path in a document ID instead of extending the parent URI.
+  // SAF encodes the full child path in a document ID instead of
+  // extending the parent URI.
   const tree = parent.split('/document/')[0]
   const parentId = decodeURIComponent(parent.slice(parent.lastIndexOf('/') + 1))
   const childId = decodeURIComponent(child.slice(child.lastIndexOf('/') + 1))
@@ -393,7 +392,7 @@ export async function resolveNoteDirectory(
 }
 
 export async function writeBytesTruncated(uri: string, bytes: Uint8Array): Promise<void> {
-  // SAF's ordinary write mode can leave old trailing bytes when a file gets shorter.
+  // SAF ordinary write mode can leave trailing bytes when a file gets shorter.
   const handle = new File(uri).open(FileMode.Truncate)
   try {
     await handle.writeBytes(bytes)
@@ -408,7 +407,6 @@ export async function writeSource(uri: string, source: string): Promise<void> {
   try {
     await FileSystem.writeAsStringAsync(staging, source)
     const bytes = await new File(staging).bytes()
-    // SAF's ordinary write mode can leave old trailing bytes when a note gets shorter.
     await writeBytesTruncated(uri, bytes)
   } finally {
     await discard(staging)

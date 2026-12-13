@@ -38,7 +38,6 @@ function validateFloor(value, label = 'floor') {
       fail(`${label}.metrics.${name} must be an object`)
     if (typeof record.sha !== 'string' || !SHA.test(record.sha))
       fail(`${label}.metrics.${name}.sha must be a commit SHA`)
-    // Records written before the method was tracked cannot be compared.
     if (record.method !== METHOD) continue
     finite(record.medianMs, `${label}.metrics.${name}.medianMs`, Number.EPSILON)
     finite(record.worstMedianMs, `${label}.metrics.${name}.worstMedianMs`, Number.EPSILON)
@@ -51,8 +50,6 @@ function validateFloor(value, label = 'floor') {
   return value
 }
 
-// Records from another timing method are dropped, so they are neither measured
-// again nor used as a ceiling. Their budgets survive a method change.
 function readFloor(file) {
   if (!file || !fs.existsSync(file)) return emptyFloor()
   const floor = validateFloor(JSON.parse(fs.readFileSync(file, 'utf8')), file)
@@ -62,8 +59,6 @@ function readFloor(file) {
   return { version: VERSION, metrics, budgets: budgetMap(floor) }
 }
 
-// Budgets are keyed by workload, not by the commit that recorded a ceiling, so a
-// timing-method change does not reset them.
 function budgetMap(floor) {
   const budgets = { ...(floor.budgets ?? {}) }
   for (const [name, record] of Object.entries(floor.metrics ?? {})) {
@@ -106,9 +101,6 @@ function recordFor(result, sha, now, budgetMs) {
   }
 }
 
-// Ceilings are per workload. A record only moves when the new measurement's
-// worst run beats the recorded best run, which keeps a noisy run from raising
-// the ceiling. Budgets only tighten.
 function updateFloor({ floor, meta, variants, now }) {
   const next = { version: VERSION, metrics: { ...floor.metrics }, budgets: { ...floor.budgets } }
   const head = variants.get(meta.headSha)
@@ -131,7 +123,6 @@ function updateFloor({ floor, meta, variants, now }) {
     const current = measured.get(name) ?? null
     const measuredSha = meta.floor[name] ?? null
     if (record) {
-      // Another run recorded a newer ceiling while this one was queued.
       if (measuredSha !== record.sha) continue
       if (!current) continue
       const before = anchor(record.sha, name)
@@ -146,7 +137,6 @@ function updateFloor({ floor, meta, variants, now }) {
       changes.push({ name, before: record.medianMs, after: current.medianMs })
       continue
     }
-    // Every measured workload gets a ceiling, together with the budget it declared.
     if (current && measuredSha === null && current.budgetMs > 0) {
       const budgetMs = tightened(next.budgets[name], current.budgetMs)
       next.budgets[name] = budgetMs
@@ -204,7 +194,6 @@ function runUpdate(args) {
     variants,
     now: args.now || new Date().toISOString(),
   })
-  // Never commit a ceiling that the next run cannot read.
   validateFloor(next, args.out)
   fs.writeFileSync(args.out, `${JSON.stringify(next, null, 2)}\n`)
   if (args.marker)

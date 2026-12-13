@@ -38,7 +38,6 @@ const start = (async () => {
       send({ type: 'crash', id: activeId, message })
     }
   })
-  // Attach before fetching resources so startup failures cannot become unhandled rejections.
   void ready.catch(() => {})
   const [wasm, ...fonts] = await Promise.all(
     [

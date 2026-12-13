@@ -3,7 +3,8 @@ import * as FileSystem from 'expo-file-system/legacy'
 import { fingerprint } from './fingerprint'
 import type { PdfRecord } from './workspace'
 
-// Bump when compiler behavior, bundled fonts, or dependency tracking changes.
+// Bump when compiler behavior, bundled fonts, or dependency
+// tracking changes.
 const CACHE_VERSION = 'typst-0.8.0-rc3-3'
 
 function parsePdfRecord(value: unknown, directory: string): PdfRecord | null {
@@ -45,8 +46,6 @@ export function pdfStorage(vaultUri: string) {
     return directoryReady
   }
   let pruned: Promise<void> | null = null
-  // Stamps observed by read(), consumed once by the validation that follows it.
-  // They expire because a record can stay in the workspace after the file is gone.
   const OBSERVED_MAX_AGE = 5_000
   const observed = new Map<string, { stamp: string; at: number }>()
   const stat = (uri: string): string | null => {
@@ -68,9 +67,7 @@ export function pdfStorage(vaultUri: string) {
         try {
           const record = JSON.parse(await FileSystem.readAsStringAsync(`${directory}${name}`))
           if (typeof record.uri === 'string') retained.add(record.uri)
-        } catch {
-          // An incomplete manifest is a cache miss.
-        }
+        } catch {}
       }
       await Promise.all(
         names
@@ -114,7 +111,6 @@ export function pdfStorage(vaultUri: string) {
     },
     bytes: (uri: string) => new File(uri).bytes(),
     async stamp(uri: string): Promise<string | null> {
-      // read() already statted this file while validating the record it belongs to.
       const known = observed.get(uri)
       if (known !== undefined) {
         observed.delete(uri)

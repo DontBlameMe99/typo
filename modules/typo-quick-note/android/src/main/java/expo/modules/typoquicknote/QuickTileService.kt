@@ -19,8 +19,6 @@ abstract class QuickTileService : TileService() {
     syncState()
   }
 
-  // Non-active mode binds the service when the panel opens, which is where a
-  // vault or target selected since the last open becomes visible.
   override fun onStartListening() {
     super.onStartListening()
     syncState()
@@ -40,9 +38,8 @@ abstract class QuickTileService : TileService() {
 
   protected open fun available(): Boolean = hasVault()
 
-  // Null when the tile can do its job. Otherwise the setup place a tap on a
-  // dead tile should land on, as a path on the typo:// scheme. JS reads it
-  // back with Linking in src/setup-route.ts.
+  // Null when the tile can work. Otherwise the typo:// setup path a tap lands on.
+  // JS reads it back in src/setup-route.ts.
   protected open fun setupRoute(): String? =
     if (hasVault()) null else routeVaultSetup
 
@@ -59,10 +56,8 @@ abstract class QuickTileService : TileService() {
   private fun syncState() {
     val tile = qsTile ?: return
     val enabled = available()
-    // A dead tile stays STATE_INACTIVE, not STATE_UNAVAILABLE. SystemUI
-    // gives unavailable tiles no click action, so a tap could never reach
-    // onClick to open setup. The Unavailable subtitle and the reason in
-    // contentDescription keep the unavailable rendering.
+    // SystemUI gives unavailable tiles no click action, so a dead tile stays
+    // STATE_INACTIVE. The subtitle and contentDescription keep the unavailable look.
     tile.state = Tile.STATE_INACTIVE
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
       tile.subtitle = if (enabled) null else getString(R.string.typo_tile_unavailable)
@@ -74,12 +69,10 @@ abstract class QuickTileService : TileService() {
   }
 
   protected fun hasVault(): Boolean {
-    // Mirrors selectionPath() in src/vault.ts, which the app owns.
     return selectionFile("typo-vault.json").let { it.isFile && it.length() > 0 }
   }
 
   protected fun hasQuickAppendTarget(): Boolean {
-    // Mirrors configPath() in src/quick-append-config.ts.
     return selectionFile("typo-quick-append.json").let { it.isFile && it.length() > 0 }
   }
 

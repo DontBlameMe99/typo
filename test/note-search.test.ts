@@ -91,8 +91,6 @@ function search(initial: Omit<Props, 'onResults' | 'onError' | 'onPending'>, fai
     },
   }
 
-  // The search deadline is measured against virtual time so a test does not
-  // wait for it.
   const timers = new Map<number, { at: number; run(): void }>()
   let clock = 0
   let nextTimer = 1
@@ -121,7 +119,6 @@ function search(initial: Omit<Props, 'onResults' | 'onError' | 'onPending'>, fai
       if (name.endsWith('/web-page')) return { inlineJson: JSON.stringify }
       if (name.endsWith('/web-runtime'))
         return {
-          // The host hook the component is built on, on the fake React above.
           useWebRuntime(kind: string | null, onError: (cause: unknown) => void) {
             const [uri, setUri] = react.useState(null) as [string | null, (next: string) => void]
             react.useEffect(() => {
@@ -199,7 +196,6 @@ function search(initial: Omit<Props, 'onResults' | 'onError' | 'onPending'>, fai
       onRenderProcessGone(): void
     }
   }
-  // Remounting is the only way to replace a runtime that stopped answering.
   const webviewKey = () => {
     const children = (view as Element).props.children as (Element & { key?: unknown }) | undefined
     if (!children) throw new Error('No search WebView')
@@ -303,7 +299,6 @@ test('a page that boots again resends the query the first page never answered', 
   api.boot()
   await api.settle()
   const first = api.request()
-  // A renderer respawn reloads the page and loses the index with it.
   api.boot()
   await api.settle()
   expect(api.request()).toEqual({ ...first, id: first.id + 1 })
@@ -323,7 +318,6 @@ test('a query that is never answered reports a failure and restarts the runtime'
   expect(api.onError).toHaveBeenCalledWith('The note search stopped responding and is restarting.')
   expect(api.onPending).toHaveBeenLastCalledWith(false)
   expect(api.webviewKey()).not.toBe(mounted)
-  // The restarted runtime is empty, so the boot asks for the whole vault again.
   api.boot()
   await api.settle()
   const retry = api.request()
@@ -375,7 +369,6 @@ test('a query typed before the first boot still gets a deadline', async () => {
   await api.advance(30_000)
   expect(api.onError).toHaveBeenCalledWith('The note search stopped responding and is restarting.')
   expect(api.onPending).toHaveBeenLastCalledWith(false)
-  // The replacement page gets its own deadline, and a second silence is final.
   const mounted = api.webviewKey()
   await api.advance(30_000)
   expect(api.onError).toHaveBeenLastCalledWith(

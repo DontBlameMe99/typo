@@ -195,8 +195,6 @@ export function parseThemeSettings(value: unknown): ThemeSettings {
   return result
 }
 
-// Apply a settings patch field by field: an invalid value keeps the previous
-// setting instead of resetting it to the default.
 export function mergeThemeSettings(
   previous: ThemeSettings,
   patch: Partial<ThemeSettings>

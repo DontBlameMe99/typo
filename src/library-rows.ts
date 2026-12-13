@@ -13,11 +13,9 @@ export type RowLayout = { length: number; offset: number }
 export const SWIPE_CHIP_REVEAL = 96
 export const SWIPE_CARD_REVEAL = 120
 export const CHIP_HEIGHT = 54
-// Two preview lines fill the card: 10dp top and bottom padding, the 24dp
-// head, and two 20dp lines in cardRow (styles.ts), less the 1dp borders
-// taken out of the bottom padding. One preview line leaves 20dp spare.
+// Must sum with cardRow in styles.ts. 10dp padding twice, the 24dp
+// head, and two 20dp lines, less the 1dp borders.
 export const CARD_HEIGHT = 86
-// Title-only search rows: 16dp padding around the 24dp head, same border note.
 export const COMPACT_CARD_HEIGHT = 56
 export const ROW_GAP = 8
 
@@ -38,7 +36,6 @@ export function layoutRows(rows: LibraryRow[]): RowLayout[] {
   return layout
 }
 
-// The shape FlatList asks getItemLayout for: the row's layout plus its index.
 export function rowLayout(layout: RowLayout[], index: number): RowLayout & { index: number } {
   return { ...layout[index], index }
 }
@@ -46,8 +43,6 @@ export function rowLayout(layout: RowLayout[], index: number): RowLayout & { ind
 const noteResults = new WeakMap<Note, SearchResult>()
 const noteRows = new WeakMap<SearchResult, NoteRowItem>()
 
-// Rows keep their identity while their note does, so an edited source does not
-// recreate every row and FlatList can skip cells that did not change.
 export function noteRow(result: SearchResult): NoteRowItem {
   let row = noteRows.get(result)
   if (!row) {
@@ -61,8 +56,6 @@ type FolderRows = { notes: Note[]; sort: NoteSort; rows: NoteRowItem[] }
 
 export type FolderRowsCache = Map<string, FolderRows>
 
-// Reuses the previous rows while a folder's notes are unchanged, so toggling a
-// star or running a search does not re-sort the folder.
 export function sortedNoteRows(
   cache: FolderRowsCache,
   key: string,

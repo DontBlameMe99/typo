@@ -135,7 +135,6 @@ test('an improvement only lowers the ceiling when its worst run beats the record
       ]),
     ],
   ])
-  // The literal win is inside the anchor's spread, so it cannot raise the ceiling.
   variants.get(HEAD).results[0].worstMedianMs = 101
   const { floor: next, changes } = floorScript.updateFloor({
     floor,

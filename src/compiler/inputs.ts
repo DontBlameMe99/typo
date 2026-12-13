@@ -11,8 +11,6 @@ export class CompilerInputs {
   get(refresh = false): Promise<Files> {
     if (!refresh && this.files) return Promise.resolve(this.files)
     if (this.loading) return this.loading
-    // Invoke the reader synchronously so concurrent callers share its read,
-    // but turn a synchronous throw into a rejection of the shared promise.
     let started: Promise<Files>
     try {
       started = this.read()

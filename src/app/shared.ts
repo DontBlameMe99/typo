@@ -29,8 +29,6 @@ export type TrashUndo = {
   result: Promise<TrashedNote | null>
 }
 
-// A queued move may only touch the library it was confirmed in. A vault
-// switch mid-move must not receive the pending snapshot or the result.
 export function pendingMoveApplies(
   pendingVault: Vault,
   currentVault: Vault | null | undefined
@@ -71,25 +69,14 @@ export const noteSorts = [
   defaultValue: NoteSort
 }[]
 export const SWIPE_SPRING = { damping: 26, mass: 0.7, overshootClamping: true, stiffness: 330 }
-// The pane tucks this far under the row so its colour fills the rounded
-// corner notch instead of leaving a plain strip of the row surface.
 export const PANE_OVERLAP = 16
 
-// The library list starts this far down, and inside a folder the parent row
-// comes first. getItemLayout has to count both.
 export const LIBRARY_LIST_TOP = 16
 export const LIBRARY_PARENT_HEIGHT = 44
-// The settings button's frame, which the icon's swap also fills.
 export const MARK_SIZE = 52
-// The dock's side padding. A screen's edge-swipe strip is this wide, so the
-// first button in the dock keeps its whole hit area.
 export const DOCK_INSET = 16
-// Shared by the custom color slider's track math and its knob style.
 export const SLIDER_KNOB_SIZE = 28
 
-// The knob stays inside the track instead of overhanging it, where the
-// sheet's scroll view clips it flat at the ends. The picked fraction is the
-// knob center's travel between the two inset ends.
 export function knobPosition(x: number, width: number) {
   'worklet'
   return Math.min(
@@ -100,7 +87,6 @@ export function knobPosition(x: number, width: number) {
 
 export const keyboardBehavior = 'padding'
 
-// A promise that settles after the component is gone must not touch its state.
 export function useAlive() {
   const alive = useRef(true)
   useEffect(() => {

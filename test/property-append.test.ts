@@ -4,11 +4,6 @@ import { appendToEnd, appendToSection, listHeadings } from '../src/append'
 import { autoEdit } from '../src/editor/typing'
 import { escapeTypstText } from '../src/typst-escape'
 
-// Quick-append insertion and editor auto-edit properties. The document
-// generator builds sections with known bullets, placeholders, and following
-// headings, so the insertion point and marker can be asserted exactly
-// instead of sampled from examples.
-
 const run = { numRuns: 200, seed: 20261210 } as const
 
 const word = fc
@@ -93,22 +88,18 @@ describe('appendToSection', () => {
         const out = result.split(newline)
         const at = out.indexOf(doc.expectedFirst)
         expect(at).toBeGreaterThan(-1)
-        // Continuation lines indent under the entry text.
         const indent = doc.expectedIndent
         for (const line of doc.entryLines.slice(1)) expect(out).toContain(`${indent}  ${line}`)
-        // Everything before the section and after it survives in order.
         const headAt = out.indexOf(doc.lines[2])
         expect(out.slice(0, headAt + 1)).toEqual(doc.lines.slice(0, 3))
         expect(out.indexOf(doc.nextHeading)).toBeGreaterThan(at)
         expect(out.indexOf('after prose')).toBeGreaterThan(out.indexOf(doc.nextHeading))
         if (doc.lastKind === 'empty') {
-          // The placeholder bullet is replaced, not kept above the entry.
           const placeholder = doc.lastLine
           expect(out.filter((line) => line === placeholder)).toHaveLength(0)
         } else if (doc.lastKind === 'bullet') {
           expect(out.indexOf(doc.lastLine)).toBeLessThan(at)
         }
-        // The section heading appears exactly once in the result.
         expect(out.filter((line) => line === doc.lines[2])).toHaveLength(1)
       }),
       run
@@ -158,8 +149,6 @@ describe('autoEdit', () => {
         }),
         ({ indent, marker, body, at }) => {
           const line = `${indent}${marker} ${body.join('')}`
-          // The separator run can grow into a body that starts with spaces, so
-          // the marker prefix is whatever the list pattern matches.
           const prefixLength =
             /^([ \t]*)(?:([-+])|(\d+)\.)[ \t]+/u.exec(line)?.[0].length ?? line.length
           const caret = Math.min(at, line.length)
@@ -210,7 +199,6 @@ describe('autoEdit', () => {
           body: fc.constantFrom('task', 'a b', 'done ', 'x'),
         }),
         ({ indent, marker, box, body }) => {
-          // A box after a term marker is body text, not a task box.
           const taskBox = marker === '/ Term:' ? '' : box ? ' [ ]' : ''
           const line = `${indent}${marker === '/ Term:' ? '/ Term:' : marker}${marker === '/ Term:' ? '' : box} ${body}`
           const got = autoEdit(line, line.length, '\n')

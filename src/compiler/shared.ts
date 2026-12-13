@@ -1,7 +1,5 @@
 import { sha256 } from '../hash'
 
-// Mirrors the notes vault's sharedHash: every .typ file under style and the
-// root bibliography are part of every note's rendered result.
 export function sharedStamp(hashes: Map<string, string>): string {
   const shared = [...hashes]
     .filter(

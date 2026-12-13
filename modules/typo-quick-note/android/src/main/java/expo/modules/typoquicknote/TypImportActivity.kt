@@ -27,8 +27,6 @@ class TypImportActivity : QuickNoteActivity() {
     val extra = intent.extras?.get(Intent.EXTRA_STREAM)
     val uri = extra as? Uri ?: (extra as? Collection<*>)?.firstOrNull() as? Uri
     if (uri == null) return error("That share does not include a file.")
-    // Keep the provider URI. The React sheet reads it asynchronously, so a slow
-    // provider cannot stall this activity before its first frame.
     val title = intent.getStringExtra(Intent.EXTRA_TITLE)
     val candidates =
       listOfNotNull(

@@ -93,9 +93,6 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
       setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
       return
     }
-    // The picker opens on the cached folders (or the root alone). The file
-    // read and any folder scan finish behind it, and an import that beats
-    // them awaits the same promises.
     const bytes = (async () => {
       const read = await new File(uri).bytes()
       sharedTypSource(read)
@@ -185,8 +182,6 @@ function sharedName(uri: string, title: string): string {
     const segment = decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1))
     const candidate = segment.slice(segment.lastIndexOf('/') + 1)
     if (/\.typ$/iu.test(candidate)) return candidate
-  } catch {
-    // A provider can return an URI that cannot be decoded as a filename.
-  }
+  } catch {}
   return title
 }

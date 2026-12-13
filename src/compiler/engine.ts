@@ -25,9 +25,6 @@ export async function initializeCompiler(wasm: Uint8Array) {
   await init({ module_or_path: wasm as Uint8Array<ArrayBuffer> })
 }
 
-// Reading fonts costs more than compiling a short note, and the same bytes arrive for every
-// compiler until the user adds a font, so the parsed result is kept for the exact list of font
-// buffers we were handed.
 let fontsRead: { fonts: Uint8Array[]; resolver: Promise<TypstFontResolver> } | null = null
 
 function fontResolver(fonts: Uint8Array[]): Promise<TypstFontResolver> {
@@ -41,8 +38,8 @@ function fontResolver(fonts: Uint8Array[]): Promise<TypstFontResolver> {
   const builder = new TypstFontResolverBuilder()
   for (const font of fonts) builder.add_raw_font(font)
   const resolver = builder.build()
-  // The replaced resolver is dropped rather than freed: a compiler that already received it may
-  // still be awaiting it, and wasm-bindgen releases it once it is unreachable.
+  // Do not free the replaced resolver. A compiler may still await
+  // it, and wasm-bindgen releases it once unreachable.
   fontsRead = { fonts: [...fonts], resolver }
   return resolver
 }
@@ -58,10 +55,6 @@ export async function createCompiler(
     if (name.startsWith(VAULT)) dependencies.add(name.slice(VAULT.length))
     return name
   }
-  // The vault is only sized once a package actually needs to be unpacked. The
-  // worker mutates this same map between compiles, so a cached total is only
-  // trusted while the file count is unchanged, and each extraction re-sizes
-  // once to catch same-count content swaps.
   let total = 0
   let sizedCount = -1
   const size = (force = false) => {
@@ -72,7 +65,6 @@ export async function createCompiler(
     }
     return total
   }
-  // A note reaches shared style, asset and bibliography resources at the vault root.
   const canonical = (name: string): string => {
     track(name)
     if (files.has(name) || !name.startsWith(VAULT)) return name
@@ -125,15 +117,11 @@ export async function createCompiler(
         stagedBytes += bytes.length
         staged.set(`${root}/${relative}`, bytes)
       })
-      // Commit only after the whole archive passed, so a rejected archive
-      // leaves no partial package behind for the next compile to reuse.
       for (const [path, bytes] of staged) files.set(path, bytes)
       total = base + stagedBytes
       sizedCount = files.size
       return root
     })
-    // Reusing the parsed fonts keeps the compiler's font database stable, so Typst can reuse the
-    // compilation of any source and dependency that did not change since the last compiler.
     const resolver = fonts.length ? await fontResolver(fonts) : null
     const compiler = await builder.build()
     built = true
@@ -142,7 +130,6 @@ export async function createCompiler(
       compile(path: string): CompileOutput {
         missing.clear()
         dependencies.clear()
-        // Keep the font database and package files, but invalidate previous source reads.
         compiler.reset()
         const world = compiler.snapshot('/vault', vaultPath(path), [])
         try {

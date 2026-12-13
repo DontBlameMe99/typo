@@ -1,5 +1,3 @@
-// Routes the Quick Settings tiles send when they are unavailable. Kotlin owns
-// the URL strings in QuickTileService, this parser owns what they mean in JS.
 export type SetupRoute = 'vault-setup' | 'settings-library'
 
 const SETUP_ROUTES: Record<string, SetupRoute> = {

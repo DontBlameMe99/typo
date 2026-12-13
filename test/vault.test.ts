@@ -38,7 +38,6 @@ let handleWriteError: Error | undefined
 let writeFailure: ((uri: string) => boolean) | undefined
 let writeFailureError: Error | undefined
 let downloadStatus = 200
-// Paths read through the synchronous startup API, in call order.
 const syncReads: string[] = []
 const downloadedBytes = Bun.gzipSync('archive')
 
@@ -138,8 +137,6 @@ const removeEntry = (uri: string) => {
     removeLinks(uri)
     return
   }
-  // SAF encodes the whole document path in the document ID, so children are
-  // nested in the decoded ID instead of the URI prefix.
   const prefix = `${uri}/`
   const id = decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1))
   const nested = (key: string) => {
@@ -163,7 +160,6 @@ const deleteAsync = mock(async (uri: string) => {
     await deleteGate
   }
   removeEntry(uri)
-  // A provider can remove the document and still report a failure.
   if (deleteAfterRemoveFor?.(uri)) throw new Error('Provider reported a failure after removing it')
 })
 const readDirectoryAsync = mock(async (uri: string) => {
@@ -236,8 +232,6 @@ const listVaultEntries = mock(async (uri: string) => {
   if (unreadable.has(uri)) throw new Error('Directory access denied')
   const children = directories.get(uri)
   if (!children) throw new Error('No such directory')
-  // A provider answers with the folder as it was when the read arrived, which
-  // is how a listing can overlap a mutation.
   const snapshot = [...children]
   if (listingGateUri === uri) {
     listingGateUri = null
@@ -723,7 +717,6 @@ test('scan publishes all sources before visiting output folders', async () => {
     folderBatches.push(folders)
     expect(readDirectoryAsync.mock.calls.some(([uri]) => uri === output)).toBe(false)
   })
-  // The folder is published before its first note finishes reading.
   expect(batches[0]).toBe(0)
   expect(folderBatches[0]).toEqual(['', 'notes'])
   expect(batches.at(-1)).toBe(20)
@@ -747,7 +740,6 @@ test('scan cancellation during a batch drains reads without visiting more folder
   ).rejects.toThrow('cancelled')
   expect(readCount).toBe(0)
   expect(readText.mock.calls.length).toBeLessThan(128)
-  // The walk finishes before reads start, so a cancel during reads visits no more folders.
   expect(readDirectoryAsync.mock.calls.map(([uri]) => uri)).toEqual([root, folder])
 })
 
@@ -1188,8 +1180,6 @@ test('a failed folder deletion keeps the trash copy of every child', async () =>
   const notes = addDirectory('notes')
   addFile('notes/one.typ', '#title[Still here]\n', notes)
   deleteError = new Error('Permission denied')
-  // Only the folder delete fails. The cleanup of the trash copy still works, so
-  // the test fails if a partial delete throws the copy away.
   deleteErrorFor = (target) => target === uriFor('notes')
 
   setSystemTime(new Date('2025-01-02T03:04:05.678Z'))
@@ -1320,8 +1310,6 @@ test('a trash mutation during a listing cannot republish the old listing', async
   bulkMetadata = true
   await listTrashedItems(vault)
 
-  // The provider answers the walk with the trash as it was when the read
-  // arrived, and the mutation lands before the walk returns.
   listingGateUri = uriFor('.trash')
   const pending = listTrashedItems(vault)
   for (let wait = 0; wait < 50 && !listingGateReached; wait++)
@@ -1362,8 +1350,6 @@ test('a trash listing waits for a removal that is already running', async () => 
     await new Promise((resolve) => setTimeout(resolve, 1))
   expect(deleteGateReached).toBe(true)
 
-  // A sheet reopened while the trash is deleted must not walk a folder that is
-  // still being removed.
   let listed = false
   const pending = listTrashedItems(vault).then((items) => {
     listed = true

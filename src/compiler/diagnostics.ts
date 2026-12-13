@@ -15,8 +15,6 @@ export function formatDiagnostic(diagnostic: string): string {
     .replace(/, hints: /gu, '\nHint: ')
 }
 
-// Typst reports one location per line, and a single failure can name several
-// places. Flatten them so the editor can mark the one that actually broke.
 export function parseDiagnostics(diagnostics: string[]): Diagnostic[] {
   const issues: Diagnostic[] = []
   for (const diagnostic of diagnostics)

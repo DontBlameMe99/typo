@@ -2,8 +2,6 @@ const fs = require('node:fs')
 const path = require('node:path')
 
 const COMMENT_MARKER = '<!-- performance-report -->'
-// Timing method. Measurements taken another way are not comparable, so their
-// ceilings are ignored until a run on the current method records them again.
 const METHOD = 2
 const NAME = /^[a-z0-9][a-z0-9/_-]*$/u
 const SHA = /^[0-9a-f]{40}$/u
@@ -40,7 +38,6 @@ function validateReport(value, label) {
       fail(`${label}.results[${index}].name is invalid`)
     if (names.has(result.name)) fail(`${label} has duplicate metric ${result.name}`)
     names.add(result.name)
-    // Commits measured before the criterion was declared still validate.
     if (
       result.criterion !== undefined &&
       (typeof result.criterion !== 'string' || !result.criterion)
@@ -101,20 +98,12 @@ function percent(base, value) {
   return (value / base - 1) * 100
 }
 
-// A loaded runner can shift both sides of a comparison by more than 5% even
-// when each side's three rounds agree. Keep the budget gate at 5%, but give the
-// ceiling gate a 20% floor so unchanged work does not fail the audit.
+// A loaded runner can shift both sides by more than 5%.
+// The ceiling gate therefore has a 20% floor.
 const BUDGET_MARGIN = 0.05
 const CEILING_MARGIN = 0.2
-// Timer resolution and scheduler jitter move a sub-microsecond workload by a few
-// thousandths of a millisecond, so allow that much absolute difference too.
 const JITTER_MS = 0.001
 
-// Both thresholds are measured from the ceiling's worst run, so a PR has to
-// leave the ceiling's observed range before it is reported. Comparing with the
-// ceiling's best run instead would warn on about half of all unchanged
-// workloads, because both sides are several noisy rounds: three for the commit
-// under test, two for the ceiling it is measured against.
 function regression(
   label,
   value,
@@ -128,10 +117,6 @@ function regression(
   const ceilingSpan = worst === undefined ? 0 : worst - best
   const ownSpan = ownWorst - ownBest
   const margin = Math.max(bound * CEILING_MARGIN, ceilingSpan, ownSpan, JITTER_MS)
-  // A tail is the slowest of a handful of operations, so one scheduler stall
-  // moves it by more than the margin while the median stays put. Tails warn
-  // against the ceiling and only fail over budget, where a stall is a dropped
-  // frame a user can feel. The median is stable across rounds, so it fails.
   if (value > bound + margin)
     return {
       kind: 'ceiling',
@@ -153,8 +138,6 @@ function assess({ after, reference, budget }) {
     findings.push({ kind: 'criterion', status: 'fail', note: 'no criterion declared' })
   if (!(budget > 0)) findings.push({ kind: 'budget', status: 'fail', note: 'no budget declared' })
   else if (after.medianMs > budget * (1 + BUDGET_MARGIN)) {
-    // A runner that is slow for the PR is slow for the re-measured ceiling too, so
-    // an over-budget ceiling means the budget cannot be judged on this runner.
     const judgeable = reference ? reference.medianMs <= budget : false
     findings.push({
       kind: 'budget',
@@ -213,7 +196,6 @@ function assess({ after, reference, budget }) {
   return { status, findings }
 }
 
-// Every workload is compared with its recorded ceiling. Workloads without one fall back to main.
 function referenceFor({ floor, variants, base, baseSha, method }) {
   const reference = new Map()
   for (const [name, sha] of Object.entries(floor)) {
@@ -244,11 +226,8 @@ function compare({ reference, current, base = null, budgets = {} }) {
     const ceiling = reference.get(name) ?? null
     const after = currentByName.get(name) ?? null
     const main = baseByName.get(name) ?? null
-    // The trusted budget is the ceiling branch's record. A ceiling measurement from
-    // merged code also carries the budget that code declared.
     const trusted = budgets[name] ?? (ceiling?.recorded ? (ceiling.result.budgetMs ?? null) : null)
     const declared = after?.budgetMs ?? null
-    // A budget may only tighten.
     const budget = trusted === null ? declared : Math.min(trusted, declared ?? trusted)
     const baseChange = main && after ? percent(main.medianMs, after.medianMs) : null
     const row = {
@@ -310,7 +289,6 @@ function milliseconds(value) {
   return `${count(Math.round(value))} ms`
 }
 
-// Notes compare two values, so they must never round to the same number.
 function precise(value) {
   if (value === null || value === undefined) return 'n/a'
   if (value < 0.01) return `${value.toFixed(6)} ms`
@@ -325,7 +303,6 @@ function signed(value) {
 
 const icons = { ok: '✅', warn: '⚠️', fail: '❌', missing: '❌', new: '🆕' }
 
-// The criterion comes from the measured commit, so it must not break the table.
 function criterionText(value) {
   return value
     .replace(/\\/gu, '\\\\')
@@ -382,7 +359,6 @@ function markdown({ rows, failed, methodChanged = false }) {
       row.afterP95Ms === null
         ? 'n/a'
         : `${milliseconds(row.afterP95Ms)} / ${milliseconds(row.afterWorstMs)}`
-    // The gate uses the ceiling's worst run, so show it next to its best.
     const ceiling =
       row.ceilingWorstMs === null ||
       milliseconds(row.ceilingWorstMs) === milliseconds(row.ceilingMs)

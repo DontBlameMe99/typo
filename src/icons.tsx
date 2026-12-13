@@ -98,6 +98,4 @@ function IconGlyph({
   )
 }
 
-// Memoized because rows re-render for reasons unrelated to their icons, and
-// each icon is an SVG tree. Theme changes still reach it through context.
 export const Icon = memo(IconGlyph)

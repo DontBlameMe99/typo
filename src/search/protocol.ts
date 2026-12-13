@@ -46,7 +46,6 @@ export function searchMessage(json: string): SearchMessage | null {
     case 'results': {
       if (!Number.isSafeInteger(record.id)) return null
       const results = readHits(record.results)
-      // The host reports a malformed reply instead of waiting for the deadline.
       if (!results) throw new Error('Invalid search results.')
       return { type: 'results', id: record.id as number, results }
     }

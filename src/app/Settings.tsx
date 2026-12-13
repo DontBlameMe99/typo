@@ -28,7 +28,6 @@ import { useStyles } from './styles'
 import { TrashSheet } from './TrashSheet'
 import { BarButton, type Dismiss, inert, Screen, SheetRow } from './ui'
 
-// The AMOLED track is 52 wide and the 24 thumb sits 4 from each edge.
 const TOGGLE_TRAVEL = 20
 
 const APPEARANCE_MODE_OPTIONS: readonly { value: AppearanceMode; label: string }[] = [
@@ -352,9 +351,6 @@ function AccentSwatch({
   const mark = useSharedValue(selected ? 1 : 0)
   const settle = useSharedValue(1)
   useEffect(() => {
-    // The switch itself is immediate: the ring lands on the new color in the
-    // frame of the tap, and only the little settle after it animates. A swatch
-    // that mounts already selected has nothing to settle.
     const next = selected ? 1 : 0
     if (mark.value === next) return
     mark.value = next

@@ -1,21 +1,5 @@
-// Cold-start measurement for a release build on an Android device or emulator.
-//
-// The probe build logs one `[startup]` line with its own marks when the
-// library's first frame is painted. This script launches the app from a dead
-// process, reads that line and the process start event from logcat, and reports
-// the wall time a user waits: process start, native splash, bundle load, fonts,
-// and the first library frame.
-//
-// Usage:
-//   EXPO_PUBLIC_TYPO_STARTUP=1 bun run build:web && bunx expo prebuild -p android
-//   cd android && ./gradlew assembleRelease -PreactNativeArchitectures=x86_64
-//   bun scripts/startup-seed.ts
-//   bun scripts/startup.ts --apk android/app/build/outputs/apk/release/app-release.apk
-//
-// Both ends come from the device clock, so adb latency cannot skew the result.
-// A WebView sandbox process also names the app in its arguments, so the process
-// start event is matched on its package field.
-
+// The startup workflow reads the `[startup]` line, so keep mark
+// names stable. Probe builds set EXPO_PUBLIC_TYPO_STARTUP=1.
 import { ADB, ADB_ARGS, AdbError, adb, tryAdb, wait, waitForBoot } from './android'
 import { parseArgs } from './args'
 
@@ -37,8 +21,6 @@ export type Sample = {
 export type StartupReport = {
   package: string
   runs: number
-  // The fastest launch is the cleanest one: contention only adds time, so the
-  // best sample is the most stable measure across runner instances.
   bestMs: number
   medianMs: number
   phases: Record<string, number>
@@ -47,17 +29,13 @@ export type StartupReport = {
 
 const EPOCH = /^\s*(\d+\.\d+)\s+\d+\s+\d+\s/u
 
-/** Device wall-clock milliseconds at the start of a logcat line. */
 export function logcatTime(line: string): number | null {
   const match = EPOCH.exec(line)
   return match ? Math.round(Number(match[1]) * 1000) : null
 }
 
-/**
- * The process start event for exactly one package, not for a child process.
- * The fields are [userId, pid, uid, package, type, ...], and a WebView sandbox
- * process carries the app name further along, so match the package field only.
- */
+// am_proc_start fields are [userId, pid, uid, package, type, ...].
+// A WebView sandbox also carries the app name. Match package only.
 export function isProcessStart(line: string, packageName: string): boolean {
   const marker = 'am_proc_start: ['
   const start = line.indexOf(marker)
@@ -65,7 +43,6 @@ export function isProcessStart(line: string, packageName: string): boolean {
   return line.slice(start + marker.length).split(',')[3] === packageName
 }
 
-/** The JSON object after the probe marker, or null when the line has none. */
 export function parseMarks(line: string): Record<string, number> | null {
   const index = line.indexOf(MARK)
   if (index === -1) return null
@@ -116,14 +93,10 @@ if (import.meta.main) {
 
   async function sample(): Promise<Sample> {
     await adb('shell', 'am', 'force-stop', PACKAGE)
-    // A force-stop is asynchronous. Launching while the old process is still
-    // alive measures a warm start.
     for (let attempt = 0; attempt < 50; attempt++) {
       if (!(await tryAdb('shell', 'pidof', PACKAGE)).stdout.trim()) break
       await wait(100)
     }
-    // Clearing only main and system leaves old events, and a stale
-    // am_proc_start makes every cold start look minutes long.
     await adb('logcat', '-b', 'all', '-c')
 
     const lines: string[] = []

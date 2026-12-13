@@ -107,8 +107,6 @@ export function SwapIcon({
   )
 }
 
-// One face shrinks away while the other settles in, so a control that swaps
-// what it shows keeps its frame.
 export function SwapFaces({
   front,
   back,
@@ -164,8 +162,6 @@ export function IconFade({
   )
 }
 
-// A counter that ticks like an odometer: every digit is its own column, so only
-// the digits that changed roll, and the rest hold still.
 const TICKER_LINE = 16
 
 export function Ticker({
@@ -179,7 +175,6 @@ export function Ticker({
 }) {
   const s = useStyles()
   const { fontScale } = useWindowDimensions()
-  // The slot follows the scaled line box, so enlarged digits are not clipped.
   const slot = Math.round(TICKER_LINE * fontScale)
   const text: StyleProp<TextStyle> = [style, { lineHeight: slot }]
   return (
@@ -209,7 +204,6 @@ function TickerNumber({
   const s = useStyles()
   const digits = [...String(value)].map((digit, at, all) => ({
     digit,
-    // A digit's place is its identity: 11 to 12 keeps the tens column as it is.
     place: all.length - at,
   }))
   return (
@@ -286,7 +280,6 @@ export function PillTabs<T extends string>({
     options.findIndex((option) => option.value === value)
   )
   const measured = options.every((_, at) => !!boxes[at])
-  // Snapping the first placement keeps the pill from growing out of the corner.
   const placed = useRef(false)
   const position = useSharedValue(selected)
   const left = useSharedValue(0)

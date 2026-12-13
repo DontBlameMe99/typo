@@ -27,8 +27,6 @@ export function noteFilename(title: string): string {
     .toLowerCase()
     .replace(/\s+/gu, '_')
     .replace(/\.typ$/u, '')
-  // encodeURIComponent throws a raw URIError on a lone surrogate. Count it as
-  // over the limit so the caller gets the same friendly error as other titles.
   let encodedLength = 0
   try {
     encodedLength = encodeURIComponent(stem).replace(/%[A-F\d]{2}/gu, '_').length
@@ -67,8 +65,6 @@ function fillTemplate(template: string, escapedTitle: string, body: string): str
   return result
 }
 
-// Card previews keep the note's prose and drop the Typst scaffolding: the
-// title call, set/show/import rules, comments, and markup punctuation.
 const DIRECTIVE = /^\s*#(?:set|show|import|include|let|title)\b/u
 const COMMENT = /^\s*\/\//u
 const HEADING = /^\s*=+\s*/u
@@ -138,7 +134,6 @@ export function notePreview(note: Note, limit = 220): string {
   const joined = preview
   const cut = joined.lastIndexOf(' ', limit)
   let end = cut > 0 ? cut : limit
-  // Do not split a surrogate pair at the cut.
   if (end > 0 && end < joined.length) {
     const code = joined.charCodeAt(end - 1)
     if (code >= 0xd800 && code <= 0xdbff) end--
@@ -156,10 +151,6 @@ let weekdayFormatter = new Intl.DateTimeFormat(undefined, WEEKDAY)
 let monthDayFormatter = new Intl.DateTimeFormat(undefined, MONTH_DAY)
 let monthDayYearFormatter = new Intl.DateTimeFormat(undefined, MONTH_DAY_YEAR)
 
-// Every rendered card formats its date again on each render, and the formatted
-// strings depend only on the timestamp, so they are cached per timestamp and
-// filled in only for the branch a card actually shows. The cache resets with
-// the formatters, since locale and timezone changes alter the strings.
 type DateInfo = {
   dayStart: number
   year: number
@@ -195,8 +186,6 @@ function dateInfo(time: number): DateInfo {
   return entry
 }
 
-// Local midnight boundaries for the day containing `now`, so a render batch
-// sharing one calendar day pays for one Date instead of one per card.
 function today(now: number): { dayStart: number; year: number } {
   if (todayInfo && now >= todayInfo.from && now < todayInfo.to) return todayInfo
   const dayStart = startOfDay(now)
@@ -207,8 +196,6 @@ function today(now: number): { dayStart: number; year: number } {
   return todayInfo
 }
 
-// Library cards answer "when did I last touch this" at a glance instead of
-// spelling out a timestamp.
 export function noteTime(modifiedAt: number | null, now = Date.now()): string {
   if (modifiedAt === null || !Number.isFinite(modifiedAt)) return ''
   const elapsed = now - modifiedAt
@@ -261,8 +248,6 @@ type SortEntry = {
   nameKey?: string
   modifiedAscDate?: string
   modifiedDescDate?: string
-  // The sort key with the note's position appended, for the mode and position it
-  // was built for.
   tagged: string
   taggedFor: number
 }
@@ -271,15 +256,13 @@ const sortEntries = new WeakMap<Note, SortEntry>()
 const DIGIT_RUN = /[0-9]+/gu
 const MAX_MODIFIED = 99999999999999
 
-// Every locale-aware compare is a native call on Hermes, so a few thousand notes
-// block the UI for over a hundred milliseconds. Fold the text and encode number
-// runs instead, letting a plain string sort order notes naturally.
+// Hermes localeCompare is a native call per comparison and blocks
+// the UI on large vaults. This key sorts as a plain string.
 function sortText(text: string): string {
   return foldSearchText(text).replace(DIGIT_RUN, (run) => {
     let start = 0
     while (start < run.length && run.charCodeAt(start) === 0x30) start++
     const digits = start === run.length ? '' : run.slice(start)
-    // The length prefix puts "2" before "10"; long runs keep their digits after it.
     const length = Math.min(digits.length, 99)
     return String.fromCharCode(0x30 + Math.floor(length / 10), 0x30 + (length % 10)) + digits
   })
@@ -307,14 +290,11 @@ function nameKey(entry: SortEntry): string {
   return entry.nameKey
 }
 
-// Unknown dates stay last in both directions.
 function modifiedDate(entry: SortEntry, desc: boolean): string {
   if (desc) {
     entry.modifiedDescDate ??=
       entry.modifiedAt === null || !Number.isFinite(entry.modifiedAt)
-        ? // Past the epoch key too, so a note dated at 0 still precedes the
-          // undated ones.
-          `${MAX_MODIFIED}`
+        ? `${MAX_MODIFIED}`
         : String(MAX_MODIFIED - entry.modifiedAt).padStart(14, '0')
     return entry.modifiedDescDate
   }
@@ -325,19 +305,10 @@ function modifiedDate(entry: SortEntry, desc: boolean): string {
   return entry.modifiedAscDate
 }
 
-// Keys are built for the requested sort only, so an import that never shows
-// modification order does not pay for it. Each key carries the note's position as
-// a trailing tag, which lets the native sort carry it through and removes the
-// key to note map from every call.
-//
-// Sorting keys in a native string sort avoids a JavaScript comparator, which
-// Hermes calls once per comparison.
 export function sortNotes(notes: Note[], sort: NoteSort): Note[] {
   const name = sort.startsWith('name')
   const desc = sort.endsWith('-desc')
   const count = notes.length
-  // Notes touched on the same days share most of their date key, and comparing
-  // characters every key shares is what makes date sorts slow. Drop them.
   let shared = 0
   if (!name && count > 0) {
     let low = Infinity
@@ -371,8 +342,6 @@ export function sortNotes(notes: Note[], sort: NoteSort): Note[] {
       const body = name
         ? nameKey(entry)
         : `${modifiedDate(entry, desc).slice(shared)}\u0000${pathKey(entry)}`
-      // Three single byte characters, so the key stays a one byte string: a wider
-      // tag turns every comparison into a two byte one.
       key = `${body}\u0000${String.fromCharCode(
         index & 0xff,
         (index >>> 8) & 0xff,

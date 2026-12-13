@@ -11,11 +11,6 @@ import {
 import { pdfFingerprint, sha256 } from '../src/hash'
 import { hasCurrentPdf, type Note } from '../src/types'
 
-// Generalizations of the core naming, sorting, and refresh examples: an
-// Generalizations of the core naming, sorting, and refresh examples: an
-// accepted title always yields a safe filename, unknown dates stay last in
-// both directions, and reconcile reuses an object exactly when every field survived.
-
 const run = { numRuns: 200, seed: 20261210 } as const
 
 type RawNote = {
@@ -35,8 +30,6 @@ const notesArbitrary = fc.array(
   { maxLength: 12 }
 )
 
-// Notes are built inside each run, so uris follow array position and a
-// printed counterexample rebuilds the same notes.
 function makeNotes(raw: RawNote[]): Note[] {
   return raw.map(({ title, pathDigit, modifiedAt }, index) => ({
     uri: `content://vault/document/n${index}.typ`,
@@ -221,7 +214,6 @@ describe('notePreview and noteTime', () => {
           const preview = notePreview(note, limit)
           expect(preview.length).toBeLessThanOrEqual(limit + 1)
           if (preview.length > limit) expect(preview.endsWith('…')).toBe(true)
-          // The cache follows the object, so a changed source is not served stale.
           note.source = '#set page()\nPlain words here today'
           const after = notePreview(note, limit)
           expect(after.startsWith('Plain')).toBe(true)

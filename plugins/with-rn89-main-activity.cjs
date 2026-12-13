@@ -1,10 +1,7 @@
 const { withMainActivity } = require('expo/config-plugins')
 
-// React Native 0.89 removed DefaultNewArchitectureEntryPoint.fabricEnabled
-// (the New Architecture is always on), but the Expo SDK 58 template still
-// passes it to DefaultReactActivityDelegate. Drop the import and argument
-// from the generated MainActivity so prebuild output compiles on RN 0.89.
-// This is a no-op once the upstream template stops emitting fabricEnabled.
+// RN 0.89 removed fabricEnabled, but the Expo SDK 58 template still
+// passes it. Drop it so prebuild compiles on RN 0.89.
 function withRn89MainActivity(config) {
   return withMainActivity(config, (config) => {
     const { modResults } = config

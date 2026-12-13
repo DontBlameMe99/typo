@@ -1,12 +1,4 @@
 #!/usr/bin/env bash
-# Start a Metro server for testing a worktree in Expo Go. A server stops on its
-# own once its worktree is deleted.
-#
-#   ./scripts/dev-mobile.sh start [--host <host>] [--port <port>]
-#   ./scripts/dev-mobile.sh status
-#   ./scripts/dev-mobile.sh rebuild
-#
-# See AGENTS.md and .agents/skills/mobile-testing/SKILL.md.
 # shellcheck disable=SC2153
 set -euo pipefail
 
@@ -19,8 +11,6 @@ die() {
   exit 1
 }
 
-# The lock is held on fd 10 through exec, so the kernel releases the slot when
-# the server exits, even if no agent stops it.
 acquire_slot() {
   local i
   mkdir -p "$slot_dir"
@@ -45,7 +35,6 @@ case "$cmd" in
   *) usage >&2; exit 2 ;;
 esac
 
-# Re-run inside the Nix shell before parsing options, so all arguments survive.
 if [[ $cmd == start || $cmd == rebuild ]]; then
   if ! command -v bun >/dev/null || ! command -v wasm-opt >/dev/null || ! command -v node >/dev/null; then
     if [[ -n ${TYPO_DEV_MOBILE_NIX:-} ]]; then
@@ -112,21 +101,15 @@ kill_server() {
   fi
 }
 
-# Prints the directory a live PID holds, with a trailing " (deleted)" once that
-# directory is gone.
 process_cwd() {
   readlink "/proc/$1/cwd" 2>/dev/null || true
 }
 
-# True when the PID is this worktree's Expo CLI, not a recycled PID. PIDs get
-# reused, so prove that before killing anything.
 owns_server() {
   [[ "$(process_cwd "$1")" == "$root" ]] || return 1
   grep -qaF -- "$root/node_modules/.bin/expo" "/proc/$1/cmdline" 2>/dev/null
 }
 
-# Removes reservations whose server is gone. The port lock also excludes a start
-# that is reserving that port right now.
 prune_state() {
   local dir port pid
   for dir in "${ports_dir:?}"/*/; do
@@ -229,7 +212,6 @@ try_reserve_port() {
 }
 
 pick_port() {
-  # Stable per worktree, so the link stays the same.
   local base p i
   base="$(
     node -e 'const h=require("crypto").createHash("sha1").update(process.argv[1]).digest().readUInt16BE(0);process.stdout.write(String(8100+(h%100)))' \
@@ -298,11 +280,8 @@ start_server() {
         echo "Log: $LOG"
         return
       fi
-      # Alive but not answering: the server is wedged. Kill its group so its
-      # port can be reused.
       if owns_server "$PID"; then
         kill_server "$PID"
-        # The listening socket can outlive the process for a moment.
         for _ in {1..25}; do
           port_free "$PORT" && break
           sleep 0.2
@@ -311,7 +290,6 @@ start_server() {
       fi
     fi
     rm -f "$state"
-    # A stale state file can name a port another worktree now owns.
     if [[ "$(cat "$ports_dir/$PORT/worktree" 2>/dev/null)" == "$root" ]]; then
       rm -rf "${ports_dir:?}/${PORT:?}"
     fi
@@ -326,7 +304,6 @@ start_server() {
   if [[ -n $port ]]; then
     try_reserve_port "$port" || die "Port $port is in use."
   elif [[ -n $heal_port ]] && try_reserve_port "$heal_port"; then
-    # Keep the link the user already holds.
     port="$heal_port"
   else
     pick_port
@@ -339,10 +316,8 @@ start_server() {
 
   acquire_slot
   echo "Starting Metro on port $port..."
-  # A watcher in the server's session kills the group once .git is gone, so a
-  # deleted worktree never leaves Metro behind. Poll .git, never the root:
-  # Metro recreates paths under its root, and .git is a file in a linked
-  # worktree and a directory in a primary checkout.
+  # Poll .git, not the root. Metro recreates paths under its root,
+  # and .git is a file in a linked worktree, a directory in a primary checkout.
   # shellcheck disable=SC2016
   local watcher='if [ -e "$1/.git" ]; then
     ( while [ -e "$1/.git" ] && kill -0 $$; do sleep "$2"; done; kill -TERM 0 ) 10>&- &

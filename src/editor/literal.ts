@@ -24,17 +24,12 @@ export function isLiteralPosition(
     sourcePositions[0] = inverse.mapPos(sourcePositions[0], -1)
     sourcePositions[1] = inverse.mapPos(sourcePositions[1], 1)
   }
-  // Both associations usually land on the same source position, and the
-  // mapped bounds of a candidate range do not depend on which position found
-  // it, so each distinct position and range is only processed once.
   const mapped = new Map<number, { from: number; to: number }>()
   let previousSourcePos = -1
   for (const sourcePos of sourcePositions) {
     if (sourcePos === previousSourcePos) continue
     previousSourcePos = sourcePos
     const first = firstAfter(ranges, sourcePos)
-    // Edits can collapse a range at the caret. Map neighboring source ranges
-    // through every edit instead of scanning all highlights in the note.
     for (
       let index = Math.max(0, first - 1);
       index <= Math.min(ranges.length - 1, first + 1);

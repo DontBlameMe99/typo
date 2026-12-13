@@ -10,7 +10,6 @@ test('sha256 hashes UTF-8 source bytes like sha256sum', () => {
     '\uFEFF#title[📝 Café]\r\nÜber das Lernen.\r\n',
     '#set text(font: "Libertinus Serif")\n$ sum_(n=0)^infinity x^n $\n',
     'x'.repeat(200_000),
-    // Padding and block boundaries, where a wrong length encoding hides.
     ...[0, 1, 54, 55, 56, 57, 63, 64, 65, 119, 120, 127, 128, 129].map((length) =>
       'x'.repeat(length)
     ),

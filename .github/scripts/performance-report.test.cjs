@@ -115,8 +115,6 @@ test('a slowdown beyond the ceiling spread fails at the median and warns on the 
 })
 
 test('a tail beyond the ceiling margin warns when the median and budget hold', () => {
-  // PR 197: search/1000/reindex held its median and ceiling, and only the
-  // p95/p99 tail of a handful of operations drifted past the margin.
   const compared = report.compare({
     reference: reference([
       metric('search/1000/reindex', {

@@ -19,7 +19,6 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
-      # Check out the PR head so coverage line numbers match the diff.
       - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
@@ -73,14 +72,10 @@ jobs:
       RUN_KIND: ${{ github.event_name == 'pull_request' && 'pull_request' || 'push' }}
       SHARDS: 4
     strategy:
-      # Every shard is needed to publish a complete measurement, so a failure is
-      # reported once the rest have finished rather than cancelling them.
       fail-fast: false
       matrix:
         shard: [0, 1, 2, 3]
     steps:
-      # pull_request checks out the merge commit, so base-only changes are
-      # included in the PR measurement.
       - uses: actions/checkout@v5
 
       - uses: ./.github/actions/setup
@@ -88,7 +83,7 @@ jobs:
       - name: Plan shard
         run: |
           mkdir -p performance/raw performance/raw-anchors
-          # The floors live on their own branch so no contributor can move them in a PR.
+          # The floors live on their own branch so a PR cannot move them.
           floor="$RUNNER_TEMP/performance-floor.json"
           if git fetch --depth=1 origin floors; then
             git show FETCH_HEAD:.github/performance-floor.json > "$floor" || rm -f "$floor"
@@ -122,12 +117,6 @@ jobs:
             printf '%s %s\n' "$sha" "$dir" >> "$RUNNER_TEMP/variant-dirs.txt"
           done < "$shas"
 
-      # Every commit is measured in the same session, so runner speed cancels out.
-      # The commit under test and its base are timed three times: they are the two
-      # sides of the comparison that can fail a pull request. A ceiling anchor is
-      # already merged code, so it is timed twice, which is enough for the
-      # comparison to see its spread. A single round would leave the anchor with no
-      # worst run, and the gate would tighten against one draw instead of a range.
       - name: Measure
         run: |
           set -euo pipefail
@@ -151,16 +140,12 @@ jobs:
             if [ -n "$BASE_SHA" ]; then
               measure "$RUNNER_TEMP/variants/$BASE_SHA" "performance/raw/$BASE_SHA-$run.json"
             fi
-            # The anchor rounds sit between the head rounds, so both sides are
-            # sampled under the same conditions.
             if [ "$run" -lt 3 ]; then anchor_round "$run"; fi
           done
           bun scripts/performance-aggregate.ts performance/raw performance 3
           if [ -n "$(ls -A performance/raw-anchors)" ]; then
             bun scripts/performance-aggregate.ts performance/raw-anchors performance 2
           fi
-          # Shards keep only the workloads whose ceiling they measured, so that
-          # each one is compared with a head measured on the same runner.
           node .github/scripts/performance-shard.cjs filter \
             --meta performance/meta.json \
             --report "performance/$head.json" \
@@ -183,11 +168,8 @@ jobs:
           name: performance-shard-${{ matrix.shard }}
           path: performance/*.json
           if-no-files-found: error
-          # The merge job downloads these within minutes.
           retention-days: 1
 
-  # Publishers on the default branch read one performance artifact, so the shards
-  # are joined back into the same three names they have always had.
   performance-merge:
     name: Performance
     needs: performance
@@ -213,7 +195,6 @@ jobs:
             --dir performance \
             --shards "$SHARDS" \
             --base "$BASE_SHA"
-          # Publishers on the default branch still read the pr.json and base.json names.
           if [ "$RUN_KIND" = "pull_request" ]; then
             cp performance/head.json performance/pr.json
           fi

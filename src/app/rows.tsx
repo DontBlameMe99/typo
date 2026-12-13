@@ -68,8 +68,6 @@ function HighlightedText({
   const terms = needle.split(/\s+/u).filter(Boolean)
   let parts: { text: string; hit: boolean }[] = []
   if (terms.length > 1) {
-    // Multi-term snippets rarely contain the whole query in one run, so light
-    // up every term that made the note a hit.
     const pattern = new RegExp(terms.map(escapePattern).join('|'), 'giu')
     let offset = 0
     for (const match of text.matchAll(pattern)) {
@@ -93,8 +91,6 @@ function HighlightedText({
     }
     if (offset < text.length) parts.push({ text: text.slice(offset), hit: false })
     if (fuzzy && !parts.some((part) => part.hit)) {
-      // Fuzzy matches still need a visible anchor. Highlight the shared prefix,
-      // so a search like "tesg" lights up "Tes" in "Test".
       const shared = commonPrefixLength(haystack.text, needle)
       const prefix = shared > 0 ? haystack.map(0, shared).end : 0
       if (prefix > 0) {
@@ -167,8 +163,6 @@ export const SearchResultRow = memo(
     const needle = query.trim().toLocaleLowerCase()
     const terms = needle.split(/\s+/u).filter(Boolean)
     const preview = result.snippet ?? searchPreview(result.note, query)
-    // A fuzzy single-term hit may have no literal query to highlight, so hide
-    // that excerpt. Multi-term snippets are always from real term hits.
     const snippet =
       preview && (terms.length > 1 || (needle && preview.toLocaleLowerCase().includes(needle)))
         ? preview
@@ -220,10 +214,6 @@ export const SearchResultRow = memo(
     previous.onToggleStar === next.onToggleStar &&
     previous.onTrash === next.onTrash
 )
-
-// A row owns its pan so the translation, pane, and spring run on the UI
-// thread. React only hears about the chosen side and the arm threshold, never
-// about individual frames.
 
 function SwipePane({
   pane,
@@ -313,9 +303,6 @@ function SwipeRow({
   const side = useSharedValue(0)
   const armedValue = useSharedValue(false)
   const [pane, setPane] = useState<RowAction | null>(null)
-  // A hardware layer makes the row's own swipe smooth, but holding one for
-  // every row at rest costs a layer per card in the first frame. Take it when
-  // the swipe starts and drop it once the row settles.
   const [swiping, setSwiping] = useState(false)
   const [armed, setArmed] = useState(false)
   const live = useRef({ onPressIn, onPress, onLongPress, onToggleStar, onTrash })
@@ -367,8 +354,6 @@ function SwipeRow({
           } else return
         }
         const raw = event.translationX
-        // Clamp at the origin so crossing back never reveals the other
-        // action's color on the wrong edge.
         const travel = side.value === 1 ? Math.max(raw, 0) : Math.min(raw, 0)
         let next = travel
         if (side.value === 1 && travel > reveal)
@@ -384,8 +369,6 @@ function SwipeRow({
       })
       .onEnd(() => {
         const current = side.value
-        // The label is the contract: commit only while it reads Release, so a
-        // quick flick back below the threshold cannot trigger the action.
         if (current === 0 || !armedValue.value) return
         translateX.value = 0
         side.value = 0
@@ -405,8 +388,6 @@ function SwipeRow({
       .maxDistance(10)
       .onBegin(() => {
         runOnJS(invokePressIn)()
-        // Show the hold affordance after a short delay, so a swipe never
-        // flashes it and a quick tap stays quiet.
         cancelAnimation(pressed)
         pressed.value = withDelay(
           180,

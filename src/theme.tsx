@@ -16,10 +16,6 @@ const ThemeContext = createContext<ThemeContextValue | null>(null)
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const systemDark = useColorScheme() === 'dark'
-  // The file is small and local, so the first render reads it instead of waiting
-  // for an effect. That keeps the saved theme out of a second render pass.
-  // Read on each mount: the quick note sheet shares the runtime and must start
-  // from the appearance the main app may have saved since startup.
   const [initialTheme] = useState(readTheme)
   const [settings, setSettings] = useState(initialTheme.settings)
   const [persistenceError, setPersistenceError] = useState<string | null>(initialTheme.error)

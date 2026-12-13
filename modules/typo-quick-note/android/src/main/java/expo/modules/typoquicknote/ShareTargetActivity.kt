@@ -12,7 +12,6 @@ class ShareTargetActivity : QuickNoteActivity() {
   override fun getMainComponentName(): String = "shareTarget"
 
   override fun onCreate(savedInstanceState: Bundle?) {
-    // The delegate reads launch options while super starts the React root.
     sharedText = readSharedText(intent)
     super.onCreate(null)
   }
@@ -23,8 +22,8 @@ class ShareTargetActivity : QuickNoteActivity() {
     }
 
   private fun readSharedText(intent: Intent): String {
-    // URI-backed text would need I/O before the React root starts, so this
-    // share target only accepts the inline text extras a snippet sender uses.
+    // URI-backed text needs I/O before the React root starts. Accept only
+    // the inline text extras a snippet sender uses.
     val text =
       intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()
         ?: intent.getCharSequenceExtra(Intent.EXTRA_SUBJECT)?.toString()

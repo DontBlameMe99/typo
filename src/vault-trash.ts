@@ -121,9 +121,8 @@ export async function trashNote(vault: Vault, note: Note): Promise<TrashedNote> 
     try {
       await FileSystem.deleteAsync(note.uri, { idempotent: false })
     } catch (cause) {
-      // A provider can report a delete failure after removing the document, so
-      // only drop the trash copy when the source is confirmed present. An
-      // unknown answer keeps the trash copy instead of risking the note.
+      // A provider can report delete failure after removing the
+      // document. Drop the copy only when the source is present.
       const exists = await FileSystem.getInfoAsync(note.uri)
         .then((info) => info.exists)
         .catch(() => undefined)
@@ -266,8 +265,6 @@ export async function trashFolder(vault: Vault, path: string): Promise<TrashedNo
   try {
     await copyVaultTree(source.uri, created, source.path)
     removing = true
-    // A folder delete is not atomic: part of the tree can be gone before the
-    // provider reports a failure, so the trash copy always stays on error.
     await FileSystem.deleteAsync(source.uri, { idempotent: false })
   } catch (cause) {
     if (!removing) await discard(created)
@@ -302,8 +299,8 @@ async function trashRoot(vault: Vault): Promise<ListedEntry | undefined> {
   return roots.find((entry) => entry.info.isDirectory)
 }
 
-// SAF encodes the whole document path in the final URI segment, so a child
-// document does not start with its parent URI plus a slash.
+// SAF encodes the whole document path in the final URI segment.
+// A child does not start with the parent URI plus a slash.
 function inTrash(root: ListedEntry, uri: string): boolean {
   if (uri.startsWith(`${root.uri}/`)) return true
   try {
@@ -315,14 +312,8 @@ function inTrash(root: ListedEntry, uri: string): boolean {
   }
 }
 
-// Opening the sheet again shows the listing the last walk produced instead of
-// reading the same trash folders again. Every trash mutation drops it, and a
-// walk that overlapped one describes the trash as it was before, so it may not
-// publish.
 let trashedListing: { vault: string; items: TrashedItem[] } | null = null
 let trashGeneration = 0
-// A sheet can reopen while the trash is being removed. A walk that starts then
-// describes a half-deleted folder, so it waits for the removal to settle.
 let trashRemoval: Promise<void> | null = null
 let removalSequence = 0
 
@@ -347,16 +338,12 @@ export async function listTrashedItems(vault: Vault): Promise<TrashedItem[]> {
   const found: TrashedItem[] = []
   const walk = async (parent: string, path: string, depth: number): Promise<void> => {
     if (depth > TRASH_LISTING_DEPTH || found.length >= TRASH_LISTING_LIMIT) return
-    // Provider metadata lists a whole folder in one call. Statting every entry
-    // instead keeps the bridge busy long enough to stall the sheet.
     const entries = await listedEntries(parent, path || TRASH_DIRECTORY, true, 'compile')
     for (const entry of entries) {
       if (found.length >= TRASH_LISTING_LIMIT) break
       if (entry.name.startsWith('.')) continue
       const childPath = path ? `${path}/${entry.name}` : entry.name
       const originalPath = trashedOriginalPath(childPath)
-      // A stamped folder is the trashed folder itself. Other folders mirror the
-      // original parent path and hold whatever was trashed from inside it.
       const item =
         entry.info.isDirectory && originalPath === childPath
           ? null

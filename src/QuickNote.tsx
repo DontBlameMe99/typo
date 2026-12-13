@@ -63,8 +63,6 @@ function QuickNote() {
           setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
           return
         }
-        // Start the template read now. The form does not wait for it, so the
-        // first frame never sits on a SAF round trip.
         template.current = loadTemplate(vault)
         setState({ kind: 'ready', vault })
       } catch (cause) {
@@ -86,15 +84,12 @@ function QuickNote() {
     const vault = state.vault
     const name = title.trim()
     const text = body
-    // Close first. The template read and the file write finish behind the
-    // sheet, and a failure reports through a toast.
     close()
     void (async () => {
       const pending = template.current
       if (!pending) throw new Error('The note template is unavailable.')
       const result = await pending
       if ('error' in result) {
-        // Do not cache the failure: the next attempt re-reads the template.
         template.current = loadTemplate(vault)
         throw result.error
       }

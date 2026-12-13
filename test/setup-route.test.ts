@@ -18,8 +18,6 @@ test('unrelated URLs and empty values do not route', () => {
   expect(parseSetupRoute(undefined)).toBeNull()
 })
 
-// The route strings live in Kotlin. Renaming one there must fail here, since
-// no compiler on either side sees the other side's literals.
 test('the routes the tiles send still parse', () => {
   const kotlin = readFileSync(
     new URL(

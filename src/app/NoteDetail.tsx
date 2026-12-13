@@ -123,8 +123,6 @@ export function NoteDetail({
   const pendingSave = useRef<ReturnType<typeof setTimeout> | null>(null)
   const writing = useRef<Promise<string | null> | null>(null)
   const closing = useRef(false)
-  // The bar carries no title, so the note is named for screen readers once per
-  // open rather than on every title-changing autosave.
   const announced = useRef<string | null>(null)
   const dismiss = useRef<Dismiss>(() => {})
   const editState = useRef({ documentId, source, savedNote, active, opening })
@@ -142,12 +140,6 @@ export function NoteDetail({
     }
   }, [note])
   const autoPdf = useAutoPdf({ note: savedNote, source, workspace, enabled: active })
-  // Returning from another activity (a quick tile appends behind the open
-  // note) can leave disk ahead of savedNote. Re-reading the one open note
-  // here lands before the editor can be typed in again, instead of waiting
-  // for the whole-vault scan, whose clean-reload loses the race to the next
-  // keystroke. A diverged editor keeps its edits and the save guard keeps
-  // refusing to overwrite disk.
   async function checkDiskOnReturn() {
     const before = editState.current
     if (!alive.current || closing.current || !before.active || before.opening) return
@@ -160,8 +152,6 @@ export function NoteDetail({
     }
     const current = editState.current
     if (!alive.current || closing.current || current.documentId !== documentIdAtRead) return
-    // A save landed during the read, so this fresh copy is measured against
-    // an older base. The next save or return re-decides against current disk.
     if (current.savedNote.source !== before.savedNote.source) return
     const decision = noteReload(fresh.source, current.savedNote.source, current.source)
     if (decision === 'adopt') adoptDisk(fresh)
@@ -195,7 +185,6 @@ export function NoteDetail({
       announced.current = null
       return
     }
-    // The cached title can be stale until the opening read lands.
     if (opening) return
     if (announced.current === documentId) return
     announced.current = documentId
@@ -204,17 +193,10 @@ export function NoteDetail({
   useEffect(() => {
     if (autoPdf.preview?.uri) setPdfError(null)
   }, [autoPdf.preview?.uri])
-  // Counting matches lowercases the whole note, so it runs on the deferred
-  // source and never blocks a keystroke while the find bar is open. The count
-  // settles one frame later, which the ticker already tolerates.
   const deferredSource = useDeferredValue(source)
   const matches = useMemo(() => findSelections(deferredSource, find), [deferredSource, find])
   const matchCount = matches.length
   const matchCurrent = matchCount ? Math.min(matchIndex + 1, matchCount) : 0
-  // changeFind asks for the first match without scanning in the handler.
-  // The deferred memo above already scans for the count, so this applies
-  // matches[0] once that scan describes the current source. Navigation and
-  // edits clear the flag so a late settle cannot override their selection.
   const findSelectionPending = useRef(false)
   useLayoutEffect(() => {
     if (!findSelectionPending.current || deferredSource !== source) return
@@ -258,8 +240,6 @@ export function NoteDetail({
     setOpeningPdf(false)
     editor.current?.blur()
     Keyboard.dismiss()
-    // The save finishes behind the library instead of holding the note on
-    // screen. The library carries the failure: it is where the user now is.
     void flushSave().then((failure) => {
       if (failure) onSaveError(failure)
     })
@@ -274,7 +254,6 @@ export function NoteDetail({
     if (next === 'pdf') setEditing(false)
     setMode(next)
   }
-  // Callers share the write in flight, so two saves never race each other.
   function save(): Promise<string | null> {
     writing.current ??= write().finally(() => {
       writing.current = null
@@ -290,16 +269,11 @@ export function NoteDetail({
       try {
         const saved = await saveNote(current.savedNote, source)
         const updated = { ...current.savedNote, ...saved, pdfHash: undefined }
-        // Stay ahead of React so the next write compares against the file we just wrote.
         editState.current.savedNote = updated
         if (alive.current) setSavedNote(updated)
         onSave(updated)
       } catch (cause) {
         const message = errorText(cause)
-        // The disk copy moved since savedNote (a tile append, an external
-        // edit). A clean editor, or one already matching disk, adopts disk
-        // and finishes. A diverged editor keeps the guard's error and its
-        // edits; saving stays refused until the note is reopened.
         let fresh: Note | null = null
         try {
           fresh = await readNote(current.savedNote)
@@ -421,8 +395,6 @@ export function NoteDetail({
     findSelectionPending.current = true
   }
   function moveMatch(direction: number) {
-    // Deferred matches still describe the previous source, so navigation
-    // recomputes against the current text instead of applying stale offsets.
     findSelectionPending.current = false
     const currentMatches = deferredSource === source ? matches : findSelections(source, find)
     if (!currentMatches.length) return
@@ -433,8 +405,6 @@ export function NoteDetail({
     setSelection(currentMatches[next])
   }
 
-  // Back leaves Find before editing before the note, so the current step always closes first
-  // instead of the note closing.
   function leave(fromEditor = editing) {
     if (findOpen) {
       closeFind()
@@ -448,14 +418,11 @@ export function NoteDetail({
     Keyboard.dismiss()
   }
 
-  // Show whatever PDF already exists instead of waiting for the next compile.
   const pdfUri = autoPdf.preview?.uri ?? null
   const pdfSource = useMemo(() => (pdfUri ? { uri: pdfUri } : null), [pdfUri])
   const onPdfError = useCallback((cause: Error) => setPdfError(errorText(cause)), [])
   const compileError = autoPdf.error
   const issues = autoPdf.diagnostics
-  // Only the open note can be underlined. Issues from imports still show their
-  // file in the popup, so pass them through with their path.
   const editorIssues = useMemo(
     () =>
       issues.map(({ path, ...issue }) => (path === savedNote.path ? issue : { ...issue, path })),
@@ -471,12 +438,7 @@ export function NoteDetail({
       ? 'Check the source for the error.'
       : `The error is in ${firstIssue.path}, line ${firstIssue.line}.`
     : compileError
-  // In PDF mode the viewer also mounts before the first compile, so it can show the spinner
-  // and have its webview booted by the time the PDF is ready.
   const showPdf = !pdfError && (!!autoPdf.preview || (mode === 'pdf' && !autoPdf.error))
-  // A failure covers the page it replaced, so it rises over it instead of
-  // appearing whole. A failure found while the source is open plays the rise
-  // when the PDF is opened, not off-screen.
   const failureVisible = !!compileError && !pdfError && mode === 'pdf'
   const failureReveal = useSharedValue(0)
   useEffect(() => {
@@ -509,8 +471,6 @@ export function NoteDetail({
       dismissRef={dismiss}
     >
       <View style={s.screen}>
-        {/* Android does not resize the window for the keyboard, so pad on both
-            platforms. The offset is this screen's top safe-area padding. */}
         <KeyboardAvoidingView
           style={s.flex}
           enabled={active}
@@ -526,8 +486,6 @@ export function NoteDetail({
             style={[s.flex, s.contentClip]}
             onLayout={(event) => setContentWidth(event.nativeEvent.layout.width)}
           >
-            {/* Under the source on purpose: the page keeps its place, so the
-                viewer paints it before the slide instead of during it. */}
             <View style={StyleSheet.absoluteFill} {...inert(mode === 'pdf')}>
               {pdfError && (
                 <View style={s.errorInset}>
@@ -566,7 +524,6 @@ export function NoteDetail({
                       label="Check source"
                       onPress={() => {
                         switchMode('source')
-                        // Let the source view become visible before revealing the error.
                         setTimeout(() => editor.current?.revealIssue(revealIndex), 50)
                       }}
                     />
@@ -617,8 +574,6 @@ export function NoteDetail({
                 floating={false}
                 icon="close"
               />
-              {/* One track, two bars: the mode bar and the find field, so the
-                  field slides in over the buttons instead of squeezing them. */}
               <View
                 style={s.noteBarArea}
                 onLayout={(event) => setBarArea(event.nativeEvent.layout.width)}

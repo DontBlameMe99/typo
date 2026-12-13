@@ -14,8 +14,6 @@ import { createNoteSearch } from '../src/search/engine'
 import { SearchTransport } from '../src/search/transport'
 import type { Note } from '../src/types'
 
-// Measurements are only comparable within one method. Changing how a workload is
-// timed invalidates the recorded ceilings.
 export const METHOD = 2
 
 export type Measurement = {
@@ -26,9 +24,6 @@ export type Measurement = {
   repeat: number
   medianMs: number
   p95Ms: number
-  // Operation time at the 99th percentile, which is the maximum when a workload
-  // runs a handful of times. Timed per operation instead of sampled with a timer,
-  // so one scheduler stall in a batched workload cannot reach the ceiling gate.
   maxTimerGapMs: number
 }
 
@@ -55,8 +50,6 @@ type Workload = {
   name: string
   criterion: string
   budgetMs: number
-  // Repetitions per sample. Cheap operations repeat so one sample accumulates
-  // enough work to time reliably.
   repeat?: number
   samples?: number
   warmup?: number
@@ -66,9 +59,6 @@ export async function runBenchmarks(read: (path: string) => Promise<Uint8Array>,
   const results: Measurement[] = []
   async function measure(workload: Workload, run: () => unknown) {
     const { name, criterion, budgetMs, repeat = 1, samples = 15 } = workload
-    // Warm up for a whole sample so the JIT has optimized the hot path before the
-    // samples are timed. Otherwise the first round is the slow one and its spread
-    // loosens the ceiling comparison.
     for (let i = 0; i < (workload.warmup ?? (repeat > 1 ? repeat : 3)); i++) await run()
     const times: number[] = []
     for (let sample = 0; sample < samples; sample++) {
@@ -403,7 +393,6 @@ export async function runBenchmarks(read: (path: string) => Promise<Uint8Array>,
       name: 'compiler/initialize',
       criterion: 'compiler startup within 400 ms',
       budgetMs: 400,
-      // Only the first call initializes the module, so it is measured once.
       samples: 1,
       warmup: 0,
     },
@@ -568,9 +557,6 @@ export async function runBenchmarks(read: (path: string) => Promise<Uint8Array>,
       }
     }
   )
-  // The first library frame after launch: parsing the cached index and building
-  // the root rows. Native reads are outside this measurement, so a regression
-  // here is JS work that blocks the first paint on every device.
   for (const count of [100, 1000]) {
     const vault = {
       uri: 'content://com.android.externalstorage.documents/tree/primary%3APerf',
@@ -602,10 +588,6 @@ export async function runBenchmarks(read: (path: string) => Promise<Uint8Array>,
       }
     )
   }
-  // Opening a PDF is engine work before any pixels exist: parsing the document,
-  // measuring every page, and decoding the content stream and text of a page.
-  // These run last and load PDF.js here, so the workloads above are measured in
-  // the process they were measured in before this document viewer existed.
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
   files.set('/vault/main.typ', note(20))
   const viewerPdf = await (async () => {
@@ -642,7 +624,6 @@ export async function runBenchmarks(read: (path: string) => Promise<Uint8Array>,
       try {
         const pdf = await task.promise
         if (pdf.numPages !== 20) throw new Error('The PDF fixture changed its page count')
-        // The viewer measures every page in bounded batches before it lays out.
         for (let start = 1; start <= pdf.numPages; start += 16) {
           const numbers: number[] = []
           for (let number = start; number <= Math.min(start + 15, pdf.numPages); number++)
