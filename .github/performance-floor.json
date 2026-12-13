@@ -34,12 +34,12 @@
       "updatedAt": "2026-12-12T10:20:01.929Z"
     },
     "compiler/initialize": {
-      "sha": "cf59f089eb622dc3dccb25d37751906be6987070",
+      "sha": "e4390bea05d9bc23f712bba6100fc03f6fbc1f4d",
       "method": 2,
-      "medianMs": 147.43220999999994,
-      "worstMedianMs": 147.75099499999988,
+      "medianMs": 168.09669799999983,
+      "worstMedianMs": 174.8341129999999,
       "budgetMs": 400,
-      "updatedAt": "2026-12-12T09:56:43.923Z"
+      "updatedAt": "2026-12-13T05:01:00.728Z"
     },
     "editor/10000/change": {
       "sha": "20d4c10b430a9308e89da8917ef23baf7f13344a",
@@ -210,12 +210,12 @@
       "updatedAt": "2026-12-10T12:51:24.423Z"
     },
     "workspace/1000-files/unchanged-refresh": {
-      "sha": "51341865b37be2e6e0529a904b347df9b7fa4de7",
+      "sha": "e4390bea05d9bc23f712bba6100fc03f6fbc1f4d",
       "method": 2,
-      "medianMs": 0.10121900000012829,
-      "worstMedianMs": 0.11705799999981537,
+      "medianMs": 0.08890299999984563,
+      "worstMedianMs": 0.10425200000008772,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-12T10:20:01.929Z"
+      "updatedAt": "2026-12-13T05:01:00.728Z"
     },
     "startup/100/first-rows": {
       "sha": "cf00444628058eee84d0694b829ffb0255219db3",
