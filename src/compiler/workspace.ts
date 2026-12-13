@@ -1,8 +1,8 @@
+import { deferred } from '../deferred'
 import { hasCurrentPdf, type Note } from '../types'
-import { fingerprint, fingerprintAsync } from './fingerprint'
+import { fingerprint, fingerprintAsync, sharedFingerprint } from './fingerprint'
 import { CompilerInputs } from './inputs'
 import { type CompileInput, type CompileResult, isDiagnosticsFailure, isFontFile } from './protocol'
-import { sharedStamp } from './shared'
 
 export type PdfRecord = {
   sourceHash: string
@@ -106,6 +106,10 @@ export class PdfWorkspace {
     for (const listener of this.statusListeners) listener()
   }
 
+  private notifyInputs() {
+    for (const listener of this.inputListeners) listener()
+  }
+
   setActive(active: boolean) {
     this.active = active
     if (active) void this.pump()
@@ -146,7 +150,7 @@ export class PdfWorkspace {
         const files = await this.inputs.get(true)
         const previous = this.snapshot
         if (previous && sameFiles(previous.files, files)) {
-          if (this.errors.delete('inputs')) for (const listener of this.inputListeners) listener()
+          if (this.errors.delete('inputs')) this.notifyInputs()
         } else {
           const hashes = new Map<string, string>()
           const contentHashes = new Map<string, string>()
@@ -166,7 +170,7 @@ export class PdfWorkspace {
             }
             if (this.disposed) return
           }
-          const sharedHash = sharedStamp(hashes)
+          const sharedHash = sharedFingerprint(hashes)
           const fontsHash = fingerprint(
             JSON.stringify(
               [...hashes]
@@ -183,7 +187,7 @@ export class PdfWorkspace {
           }
           this.revision++
           this.errors.delete('inputs')
-          for (const listener of this.inputListeners) listener()
+          this.notifyInputs()
         }
         for (const note of this.notes.values())
           if (!this.current(note)) void this.render(note, note.source, false).catch(() => {})
@@ -191,7 +195,7 @@ export class PdfWorkspace {
         if ([...this.notes.values()].every((note) => this.current(note)))
           this.errors.delete('inputs')
         else this.errors.set('inputs', String(cause))
-        for (const listener of this.inputListeners) listener()
+        this.notifyInputs()
       } finally {
         this.notify()
       }
@@ -273,14 +277,6 @@ export class PdfWorkspace {
     if (this.disposed) throw new Error('The workspace was closed.')
     this.records.set(note.path, record)
     return { source, record, uri: record.uri }
-  }
-
-  private async readRecord(
-    note: Note,
-    sourceHash: string,
-    snapshot: Snapshot
-  ): Promise<PdfRecord | undefined> {
-    return this.reusableRecord(note, sourceHash, snapshot, true)
   }
 
   private async compileRecord(
@@ -384,37 +380,36 @@ export class PdfWorkspace {
       key,
       run: async () => {},
     }
-    const promise = new Promise<PdfPreview>((resolve, reject) => {
-      job.run = async () => {
-        try {
-          if (this.disposed) throw new Error('The workspace was closed.')
-          if (!priority && this.notes.get(note.uri)?.source !== source)
-            throw new Error('Superseded compilation.')
-          if (!this.snapshot) await this.refresh()
-          const snapshot = this.snapshot
-          if (!snapshot || this.errors.has('inputs'))
-            throw new Error(this.errors.get('inputs') || 'Cannot read compiler inputs.')
-          const failed = this.failures.get(note.path)
-          if (failed?.source === source && failed.snapshot === snapshot) throw failed.error
-          let record = await this.readRecord(note, sourceHash, snapshot)
-          if (!record) record = await this.compileRecord(note, source, sourceHash, snapshot)
-          if (this.disposed) throw new Error('The workspace was closed.')
-          this.records.set(note.path, record)
-          resolve({ source, record, uri: record.uri })
-          await this.persistRecord(note, source, snapshot, record)
-        } catch (error) {
-          if (!this.disposed && this.notes.get(note.uri)?.source === source)
-            this.errors.set(note.path, String(error))
-          reject(error)
-        }
+    const pending = deferred<PdfPreview>()
+    job.run = async () => {
+      try {
+        if (this.disposed) throw new Error('The workspace was closed.')
+        if (!priority && this.notes.get(note.uri)?.source !== source)
+          throw new Error('Superseded compilation.')
+        if (!this.snapshot) await this.refresh()
+        const snapshot = this.snapshot
+        if (!snapshot || this.errors.has('inputs'))
+          throw new Error(this.errors.get('inputs') || 'Cannot read compiler inputs.')
+        const failed = this.failures.get(note.path)
+        if (failed?.source === source && failed.snapshot === snapshot) throw failed.error
+        let record = await this.reusableRecord(note, sourceHash, snapshot, true)
+        if (!record) record = await this.compileRecord(note, source, sourceHash, snapshot)
+        if (this.disposed) throw new Error('The workspace was closed.')
+        this.records.set(note.path, record)
+        pending.resolve({ source, record, uri: record.uri })
+        await this.persistRecord(note, source, snapshot, record)
+      } catch (error) {
+        if (!this.disposed && this.notes.get(note.uri)?.source === source)
+          this.errors.set(note.path, String(error))
+        pending.reject(error)
       }
-    })
-    this.pending.set(key, { job, promise })
+    }
+    this.pending.set(key, { job, promise: pending.promise })
     const jobs = priority ? this.foreground : this.background
     jobs.push(job)
     this.notify()
     void this.pump()
-    return promise
+    return pending.promise
   }
 
   retry(path: string) {

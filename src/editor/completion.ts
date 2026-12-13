@@ -147,7 +147,7 @@ export function commandCompletion({
   return best ? best.name.slice(prefix.length) : null
 }
 
-export function commandPrefix(lineBefore: string): string | null {
+function commandPrefix(lineBefore: string): string | null {
   const start = commandStart(lineBefore)
   return start < 0 ? null : lineBefore.slice(start + 1)
 }
@@ -160,7 +160,7 @@ export function commandCompletionAt(doc: Text, pos: number, context: () => strin
   return commandCompletion({ lineBefore, lineAfter, context: context() })
 }
 
-export function localSymbols(source: string): Map<string, SymbolStat> {
+function localSymbols(source: string): Map<string, SymbolStat> {
   const symbols = new Map<string, SymbolStat>()
   const code = source
     .replace(/"(?:\\.|[^"\\])*"/gu, '""')

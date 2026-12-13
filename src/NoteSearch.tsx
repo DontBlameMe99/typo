@@ -28,17 +28,15 @@ export function NoteSearch(props: Props) {
   const transport = useRef(new SearchTransport())
   const sequence = useRef(0)
   const requested = useRef<{ at: number; mode: SearchMode } | null>(null)
-  const deadline = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const armed = useRef<string | null>(null)
+  const armed = useRef<{ query: string; timer: ReturnType<typeof setTimeout> } | null>(null)
   const restarted = useRef<string | null>(null)
   const [started, setStarted] = useState(false)
   const [session, setSession] = useState(0)
   const [booted, setBooted] = useState<{ session: number } | null>(null)
   const disarm = useCallback(() => {
-    armed.current = null
-    if (deadline.current !== null) {
-      clearTimeout(deadline.current)
-      deadline.current = null
+    if (armed.current !== null) {
+      clearTimeout(armed.current.timer)
+      armed.current = null
     }
   }, [])
   const restart = useCallback(() => setSession((value) => value + 1), [])
@@ -64,21 +62,22 @@ export function NoteSearch(props: Props) {
   }, !!uri)
   const arm = useCallback(
     (query: string) => {
-      if (armed.current === query) return
+      if (armed.current?.query === query) return
       disarm()
-      armed.current = query
-      deadline.current = setTimeout(() => {
-        deadline.current = null
-        const failed = latest.current.query
-        armed.current = null
-        if (restarted.current === failed) {
-          fail('The note search is not responding. Clear the search and try again.')
-          return
-        }
-        restarted.current = failed
-        fail('The note search stopped responding and is restarting.')
-        restart()
-      }, SEARCH_DEADLINE)
+      armed.current = {
+        query,
+        timer: setTimeout(() => {
+          armed.current = null
+          const failed = latest.current.query
+          if (restarted.current === failed) {
+            fail('The note search is not responding. Clear the search and try again.')
+            return
+          }
+          restarted.current = failed
+          fail('The note search stopped responding and is restarting.')
+          restart()
+        }, SEARCH_DEADLINE),
+      }
     },
     [disarm, fail, restart]
   )

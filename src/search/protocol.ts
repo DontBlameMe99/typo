@@ -1,7 +1,7 @@
 import type { Note, SearchMode } from '../types'
 
 export type SearchNote = Pick<Note, 'path' | 'title'> & { source?: string }
-export type SearchHit = { path: string; line?: number; snippet?: string }
+type SearchHit = { path: string; line?: number; snippet?: string }
 export type SearchRequest = {
   id: number
   query: string
@@ -10,7 +10,7 @@ export type SearchRequest = {
   removed: string[]
 }
 
-export type SearchMessage =
+type SearchMessage =
   | { type: 'boot' }
   | { type: 'error'; id?: number; message?: string }
   | { type: 'results'; id: number; results: SearchHit[] }

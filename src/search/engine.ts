@@ -148,11 +148,7 @@ function sourceLine(entry: ContentEntry, line: number): { left: number; right: n
   entry.sourceStarts ??= lineStarts(entry.text)
   const starts = entry.sourceStarts
   if (line >= starts.length) return { left: 0, right: 0 }
-  const end = line + 1 < starts.length ? starts[line + 1] - 1 : entry.text.length
-  let left = starts[line]
-  while (left < end && isSpace(entry.text.charCodeAt(left))) left++
-  let right = end
-  while (right > left && isSpace(entry.text.charCodeAt(right - 1))) right--
+  const { left, right } = lineAt(entry.text, starts, line)
   return { left, right }
 }
 

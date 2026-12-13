@@ -177,7 +177,7 @@ export async function scanVault(
 
 // A provider can rewrite a file without changing size or mtime.
 // Trust a stamp as a read for 60 seconds only, with both values.
-export type ScanStamp = {
+type ScanStamp = {
   size: number
   modifiedAt: number
   readAt: number

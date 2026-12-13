@@ -2,16 +2,17 @@ import { forwardRef, useCallback, useEffect, useImperativeHandle, useRef, useSta
 import { View } from 'react-native'
 import { WebView } from 'react-native-webview'
 import type { Diagnostic } from './compiler/diagnostics'
-import { compilerMessage } from './compiler/message'
 import { packageArchive } from './compiler/packages'
 import {
   type CompileFailureKind,
   type CompileInput,
   type CompileResult,
   compileFailure,
+  compilerMessage,
   packageKey,
 } from './compiler/protocol'
 import { CompilerTransport } from './compiler/transport'
+import { deferred } from './deferred'
 import { inlineJson } from './web-page'
 import { runtimeSourceProps, useWebRuntime } from './web-runtime'
 import { useWebViewForegroundReload } from './webview-resume'
@@ -72,23 +73,21 @@ export const CompilerHost = forwardRef<CompilerHandle>(function CompilerHost(_pr
         loadRuntime()
       }
       setStarted(true)
-      return new Promise<CompileResult>((resolve, reject) => {
-        job.current = {
-          id: ++sequence.current,
-          input,
-          archives: new Map(),
-          rounds: 0,
-          resolve,
-          reject,
-          timeout: setTimeout(() => {
-            fail(
-              'PDF generation took too long. Your source and previous PDF have not been changed.'
-            )
-            restart()
-          }, 120000),
-        }
-        setRevision((value) => value + 1)
-      })
+      const pending = deferred<CompileResult>()
+      job.current = {
+        id: ++sequence.current,
+        input,
+        archives: new Map(),
+        rounds: 0,
+        resolve: pending.resolve,
+        reject: pending.reject,
+        timeout: setTimeout(() => {
+          fail('PDF generation took too long. Your source and previous PDF have not been changed.')
+          restart()
+        }, 120000),
+      }
+      setRevision((value) => value + 1)
+      return pending.promise
     },
   }))
   useEffect(() => () => fail('The compiler was closed.'), [fail])

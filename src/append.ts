@@ -1,4 +1,4 @@
-export type Heading = {
+type Heading = {
   level: number
   text: string
   line: number

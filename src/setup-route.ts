@@ -1,4 +1,4 @@
-export type SetupRoute = 'vault-setup' | 'settings-library'
+type SetupRoute = 'vault-setup' | 'settings-library'
 
 const SETUP_ROUTES: Record<string, SetupRoute> = {
   'typo://setup/vault': 'vault-setup',

@@ -3,7 +3,7 @@ export const MAX_CANVAS_SIDE = 4096
 export const MAX_PDF_BYTES = 100 * 1024 * 1024
 const MIN_ZOOM = 0.5
 const MAX_ZOOM = 4
-export const MAX_CACHED_PAGES = 4
+const MAX_CACHED_PAGES = 4
 export const MAX_CACHED_PIXELS = 6_000_000
 
 export function clampZoom(zoom: number): number {
@@ -54,7 +54,7 @@ export function retainPages(
   return { keep, drop }
 }
 
-export const PAGE_GAP = 16
+const PAGE_GAP = 16
 export const PAGE_PADDING = 24
 
 export type PageGeometry = { tops: number[]; bottoms: number[] }

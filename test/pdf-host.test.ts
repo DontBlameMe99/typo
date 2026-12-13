@@ -3,7 +3,7 @@ import { runInNewContext } from 'node:vm'
 import fc from 'fast-check'
 
 const modules: Record<string, string> = {
-  react: 'export const {useEffect,useMemo,useRef,useState,memo}=globalThis.hooks',
+  react: 'export const {useCallback,useEffect,useMemo,useRef,useState,memo}=globalThis.hooks',
   'react/jsx-runtime': 'export const jsx=globalThis.jsx,jsxs=globalThis.jsx,Fragment="Fragment"',
   'expo-file-system/legacy': 'export const cacheDirectory="file:///cache/"',
   'react-native': `export const View="View",Text="Text",Pressable="Pressable",AccessibilityInfo={
@@ -126,6 +126,18 @@ async function host() {
         current.value = factory()
         current.deps = deps
         return current.value
+      },
+      useCallback(callback: unknown, deps: unknown[]) {
+        const current = slot()
+        if (
+          'value' in current &&
+          current.deps?.length === deps.length &&
+          current.deps.every((value, index) => Object.is(value, deps[index]))
+        )
+          return current.value
+        current.value = callback
+        current.deps = deps
+        return callback
       },
       memo(component: unknown) {
         return component

@@ -1,3 +1,5 @@
+import { sha256 } from '../hash'
+
 const SLICE = 1 << 16
 
 const encoder = new TextEncoder()
@@ -97,4 +99,18 @@ export async function fingerprintAsync(value: string): Promise<string> {
     }
   }
   return hash.value()
+}
+
+// Mirrors the notes vault's sharedHash: every .typ file under style and the
+// root bibliography are part of every note's rendered result.
+export function sharedFingerprint(hashes: Map<string, string>): string {
+  const shared = [...hashes]
+    .filter(
+      ([path]) =>
+        path === 'bibliography.yml' || (path.startsWith('style/') && path.endsWith('.typ'))
+    )
+    .sort(([left], [right]) => left.localeCompare(right))
+    .map(([path, hash]) => JSON.stringify([path, hash]))
+    .join('\n')
+  return sha256(shared)
 }

@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BackGate } from '../back-gate'
 import { type CompilerHandle, CompilerHost } from '../CompilerHost'
 import { DEFAULT_TEMPLATE, isRootTemplate, type NoteSort, reconcileNotes } from '../core'
+import { deferred } from '../deferred'
 import { ErrorSlot } from '../ErrorBanner'
 import { Icon } from '../icons'
 import { NOTE_IMPORTED } from '../import-events'
@@ -743,10 +744,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       },
       moving: MovingItem
     ) => {
-      let settle: (value: TrashedNote | null) => void = () => {}
-      const result = new Promise<TrashedNote | null>((resolve) => {
-        settle = resolve
-      })
+      const settled = deferred<TrashedNote | null>()
+      const result = settled.promise
       setTrashUndo({
         noticeId: trashed.noticeId,
         item: moving,
@@ -758,10 +757,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       trashQueue.current = trashQueue.current.then(async () => {
         try {
           const stored = await task()
-          settle(stored)
+          settled.resolve(stored)
           if (vaultRef.current?.uri === target.uri) settledTrash.current.push(trashed.path)
         } catch (cause) {
-          settle(null)
+          settled.resolve(null)
           if (vaultRef.current?.uri === target.uri) trashing.current.delete(trashed.path)
           if (!mounted.current || vaultRef.current?.uri !== target.uri) return
           setTrashNotice((current) => (current?.id === trashed.noticeId ? null : current))

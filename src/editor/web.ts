@@ -12,7 +12,6 @@ import {
   type ViewUpdate,
 } from '@codemirror/view'
 import { localBytes, send } from '../web-page'
-import { type EditorTheme, syntaxStyles } from './document'
 import { dismissGhost, ghostText, mapSyntaxRanges, recheckGhost, setSyntaxRanges } from './ghost'
 import { HighlightQueue, type HighlightResponse } from './highlight-queue'
 import {
@@ -24,7 +23,7 @@ import {
   revealIssue as revealEditorIssue,
   seedIssues,
 } from './issues'
-import type { EditorConfig } from './protocol'
+import type { EditorConfig, EditorTheme } from './protocol'
 import type { Highlight } from './syntax'
 import { trackTouchGestures } from './touch'
 import { autoEdit } from './typing'
@@ -55,6 +54,12 @@ const syntaxAssets = Promise.all([
 ])
 void font.catch(() => {})
 void syntaxAssets.catch(() => {})
+
+function syntaxStyles(theme: EditorTheme) {
+  return Object.fromEntries(
+    Object.entries(theme.syntax).map(([name, color]) => [`.ts-${name}`, { color }])
+  )
+}
 
 function editorTheme(theme: EditorTheme) {
   return EditorView.theme({

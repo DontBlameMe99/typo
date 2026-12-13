@@ -15,7 +15,7 @@ export function inlineJson(value: unknown): string {
     .replace(/\u2029/gu, '\\u2029')
 }
 
-export type LocalBytesOptions = {
+type LocalBytesOptions = {
   timeoutMs?: number
   signal?: AbortSignal
   maxBytes?: number

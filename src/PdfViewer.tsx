@@ -1,5 +1,5 @@
 import * as FileSystem from 'expo-file-system/legacy'
-import { memo, useEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import {
   Alert,
   Animated,
@@ -58,12 +58,12 @@ function PdfViewer(props: Props) {
   const place = useRef<{ key: string; scrollTop: number; scrollLeft: number; zoom: number } | null>(
     null
   )
-  const placeFor = (key: string) => {
+  const placeFor = useCallback((key: string) => {
     const saved = place.current
     return saved && saved.key === key
       ? { scrollTop: saved.scrollTop, scrollLeft: saved.scrollLeft, zoom: saved.zoom }
       : null
-  }
+  }, [])
   const shade = useRef(new Animated.Value(1)).current
   const requested = useRef<string | null>(null)
   const reloads = useRef(0)
@@ -190,15 +190,11 @@ function PdfViewer(props: Props) {
     if (!ready || !source || requested.current === source) return
     requested.current = source
     setDisplayed(null)
-    const saved = place.current
-    const restore =
-      saved && saved.key === props.placeKey
-        ? { scrollTop: saved.scrollTop, scrollLeft: saved.scrollLeft, zoom: saved.zoom }
-        : null
+    const restore = placeFor(props.placeKey)
     web.current?.injectJavaScript(
       `window.typoPdf?.load(${inlineJson(source)},${inlineJson(restore)});true;`
     )
-  }, [ready, source, props.placeKey])
+  }, [ready, source, props.placeKey, placeFor])
 
   function recover(cause: Error) {
     if (reloads.current++ < 1) {
