@@ -4,19 +4,29 @@ type FolderChild = { path: string; name: string }
 type FolderCrumb = { name: string; path: string }
 
 export function allowedFolders(folders: string[], excludeTree?: string): string[] {
-  return folders.filter(
-    (path) =>
-      excludeTree === undefined || (path !== excludeTree && !path.startsWith(`${excludeTree}/`))
+  const excluded = excludeTree?.replace(/\/+$/u, '')
+  return folders.filter((path) =>
+    excluded === undefined
+      ? true
+      : excluded
+        ? path !== excluded && !path.startsWith(`${excluded}/`)
+        : path !== ''
   )
 }
-
 export function folderChildren(allowed: string[], current: string): FolderChild[] {
-  return allowed
-    .filter((path) => path !== '' && parentFolder(path) === current)
-    .map((path) => ({ path, name: folderName(path) }))
-    .sort((a, b) => a.name.localeCompare(b.name))
+  const seen = new Set<string>()
+  const children: FolderChild[] = []
+  for (const path of allowed) {
+    if (!path || seen.has(path) || parentFolder(path) !== current) continue
+    const name = folderName(path)
+    if (!name) continue
+    seen.add(path)
+    children.push({ path, name })
+  }
+  return children.sort(
+    (a, b) => a.name.localeCompare(b.name) || (a.path < b.path ? -1 : a.path > b.path ? 1 : 0)
+  )
 }
-
 export function folderCrumbs(current: string): FolderCrumb[] {
   let path = ''
   return current
@@ -31,7 +41,7 @@ export function newFolderParts(name: string): string[] {
   return name
     .split('/')
     .map((part) => part.trim())
-    .filter(Boolean)
+    .filter((part) => part && part !== '.')
 }
 
 export function folderPreview(current: string, parts: string[]): string[] {

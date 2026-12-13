@@ -32,5 +32,5 @@ export function runtimeErrorScript(component: string): string {
     true
   )
   window.addEventListener('unhandledrejection', (event) => send(describe(event.reason)))
-}`})(${JSON.stringify(component)})`
+}`})(${JSON.stringify(String(component)).replace(/</gu, '\\u003c')})`
 }

@@ -72,6 +72,33 @@ class Scanner {
 
   constructor(private readonly source: string) {}
 
+  // Astral characters span two code units. Single-unit tests and steps
+  // would split a pair across tokens or misclassify astral letters.
+  private widthAt(index: number, end: number): number {
+    const code = this.source.charCodeAt(index)
+    if (code < 0xd800 || code > 0xdbff || index + 1 >= end) return 1
+    const next = this.source.charCodeAt(index + 1)
+    return next >= 0xdc00 && next <= 0xdfff ? 2 : 1
+  }
+
+  private testAt(pattern: RegExp, index: number, end: number): boolean {
+    const width = this.widthAt(index, end)
+    return width === 1
+      ? pattern.test(this.source[index])
+      : pattern.test(this.source.slice(index, index + width))
+  }
+
+  private testBefore(pattern: RegExp, index: number): boolean {
+    if (index <= 0) return false
+    const code = this.source.charCodeAt(index - 1)
+    if (code >= 0xdc00 && code <= 0xdfff && index >= 2) {
+      const before = this.source.charCodeAt(index - 2)
+      if (before >= 0xd800 && before <= 0xdbff)
+        return pattern.test(this.source.slice(index - 2, index))
+    }
+    return pattern.test(this.source[index - 1])
+  }
+
   run(): HighlightToken[] {
     this.markup(0, this.source.length, null, true)
     return this.tokens
@@ -159,7 +186,7 @@ class Scanner {
       if (
         character === 'h' &&
         (this.source.startsWith('http://', index) || this.source.startsWith('https://', index)) &&
-        (index === 0 || !identifierCharacter.test(this.source[index - 1]))
+        (index === 0 || !this.testBefore(identifierCharacter, index))
       ) {
         flush(index)
         let to = index
@@ -181,7 +208,7 @@ class Scanner {
           continue
         }
       }
-      if (character === '@' && (index === 0 || !identifierCharacter.test(this.source[index - 1]))) {
+      if (character === '@' && (index === 0 || !this.testBefore(identifierCharacter, index))) {
         const ref = /^@[\p{L}\p{N}_:.-]+/u.exec(
           this.source.slice(index, Math.min(end, index + 200))
         )
@@ -319,10 +346,10 @@ class Scanner {
         chunk = index
         continue
       }
-      if (/\p{L}/u.test(character)) {
+      if (this.testAt(/[\p{L}]/u, index, end)) {
         flush(index)
-        let to = index + 1
-        while (to < end && /[\p{L}]/u.test(this.source[to])) to++
+        let to = index + this.widthAt(index, end)
+        while (to < end && this.testAt(/[\p{L}]/u, to, end)) to += this.widthAt(to, end)
         const word = this.source.slice(index, to)
         this.push(word, this.source[to] === '(' ? 'function' : 'variable')
         index = to
@@ -360,8 +387,7 @@ class Scanner {
   private opensMarkup(index: number, delimiter: string): boolean {
     const next = this.source[index + 1]
     if (!next || space.test(next) || next === delimiter) return false
-    const previous = index > 0 ? this.source[index - 1] : ''
-    if (previous && identifierCharacter.test(previous)) return false
+    if (this.testBefore(identifierCharacter, index)) return false
     return true
   }
 
@@ -378,7 +404,7 @@ class Scanner {
       }
       if (character === delimiter && !space.test(this.source[index - 1] ?? '')) {
         const after = this.source[index + 1] ?? ''
-        if (!after || !identifierCharacter.test(after)) return index
+        if (!after || !this.testAt(identifierCharacter, index + 1, end)) return index
       }
       index++
     }
@@ -454,12 +480,14 @@ class Scanner {
       this.push('#', 'keyword')
       return this.codeExpression(index + 1, end, base)
     }
-    if (!letter.test(character)) {
-      this.push(character, null)
-      return index + 1
+    const width = this.widthAt(index, end)
+    if (!this.testAt(letter, index, end)) {
+      this.push(this.source.slice(index, index + width), null)
+      return index + width
     }
-    let stop = index + 1
-    while (stop < end && identifierCharacter.test(this.source[stop])) stop++
+    let stop = index + width
+    while (stop < end && this.testAt(identifierCharacter, stop, end))
+      stop += this.widthAt(stop, end)
     const word = this.source.slice(index, stop)
     if (keywords.has(word)) {
       this.push(word, 'keyword')
@@ -581,7 +609,7 @@ class Scanner {
         chunk = index
         continue
       }
-      if (letter.test(character)) {
+      if (this.testAt(letter, index, end)) {
         flush(index)
         const wordStart = index
         const wordStop = this.wordEnd(index, end)
@@ -657,13 +685,14 @@ class Scanner {
       index++
       while (index < end && digit.test(this.source[index])) index++
     }
-    while (index < end && /[%\p{L}]/u.test(this.source[index])) index++
+    while (index < end && this.testAt(/[%\p{L}]/u, index, end)) index += this.widthAt(index, end)
     return index
   }
 
   private wordEnd(start: number, end: number): number {
     let index = start
-    while (index < end && identifierCharacter.test(this.source[index])) index++
+    while (index < end && this.testAt(identifierCharacter, index, end))
+      index += this.widthAt(index, end)
     return index
   }
 

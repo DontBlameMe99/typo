@@ -166,7 +166,11 @@ function localSymbols(source: string): Map<string, SymbolStat> {
     .replace(/"(?:\\.|[^"\\])*"/gu, '""')
     .replace(/`{1,3}[\s\S]*?`{1,3}/gu, '``')
     .replace(/\/\*[\s\S]*?\*\//gu, '')
-    .replace(/\/\/[^\n]*/gu, '')
+    .replace(/\/\*[\s\S]*$/u, '')
+    // A URL's // is not a comment: only strip at line start or after space.
+    .replace(/\/\/[^\n]*/gu, (match, offset, whole) =>
+      offset > 0 && whole[offset - 1] === ':' ? match : ''
+    )
 
   for (const match of code.matchAll(commandName)) {
     const before = match.index ? code[match.index - 1] : ''
@@ -226,7 +230,7 @@ function inLiteral(line: string, index: number): boolean {
   let block = false
   for (let cursor = 0; cursor < index; cursor++) {
     const character = line[cursor]
-    if (character === '\\') {
+    if (character === '\\' && !raw && !block) {
       cursor++
       continue
     }

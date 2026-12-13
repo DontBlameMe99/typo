@@ -73,3 +73,62 @@ test('an inward edge drag with no selection still reports back', () => {
   swipeFromRightEdge(fire)
   expect(reports).toEqual([{ type: 'back', editing: true }])
 })
+
+test('a click right after load is not swallowed as a back swipe', () => {
+  const { fire } = setup(true)
+  let prevented = false
+  const now = performance.now
+  performance.now = () => 100
+  try {
+    fire('click', {
+      type: 'click',
+      touches: [],
+      changedTouches: [],
+      preventDefault: () => {
+        prevented = true
+      },
+      stopPropagation: () => {},
+    } as TestTouchEvent)
+  } finally {
+    performance.now = now
+  }
+  expect(prevented).toBe(false)
+})
+
+test('focus is reported once for repeated pointerdowns before focus lands', () => {
+  const reports: unknown[] = []
+  const windowHandlers = new Map<string, ((event: never) => void)[]>()
+  const pointerHandlers: ((event: { clientX: number }) => void)[] = []
+  const view = {
+    hasFocus: false,
+    state: { selection: { main: { empty: true, head: 0 } } },
+    dispatch: () => {},
+    contentDOM: {
+      addEventListener: (_type: string, handler: (event: { clientX: number }) => void) => {
+        pointerHandlers.push(handler)
+      },
+      blur: () => {},
+    },
+  } as unknown as EditorView
+  const globals = globalThis as unknown as Record<string, unknown>
+  globals.window = {
+    innerWidth: 400,
+    addEventListener: (type: string, handler: (event: never) => void) => {
+      windowHandlers.set(type, [...(windowHandlers.get(type) ?? []), handler])
+    },
+  }
+  globals.requestAnimationFrame = (run: () => void) => run()
+  trackTouchGestures(view, {
+    enabled: () => true,
+    send: (report) => reports.push(report),
+  })
+  for (const handler of pointerHandlers) handler({ clientX: 200 })
+  for (const handler of pointerHandlers) handler({ clientX: 200 })
+  expect(reports).toEqual([{ type: 'focus', focused: true }])
+  for (const handler of windowHandlers.get('pointerup') ?? [])
+    (handler as (event: never) => void)({} as never)
+  expect(reports).toEqual([
+    { type: 'focus', focused: true },
+    { type: 'focus', focused: false },
+  ])
+})

@@ -29,7 +29,7 @@ export function folderName(path: string): string {
 export function noteFilename(title: string): string {
   const value = title.normalize('NFC').trim()
   if (!value) throw new Error('Give your note a title.')
-  if (/[/\\:*?"<>|\p{Cc}]/u.test(value) || value.startsWith('.')) {
+  if (/[/\\:*?"<>|\p{Cc}\u202a-\u202e\u2066-\u2069]/u.test(value) || value.startsWith('.')) {
     throw new Error('Use a title without slashes, control characters, or filename punctuation.')
   }
   const stem = value
@@ -83,8 +83,9 @@ const PLAIN_PREVIEW = /^[A-Za-z0-9]+(?: [A-Za-z0-9.,:;!?()'/-]+)*$/u
 const previews = new WeakMap<Note, { source: string; limit: number; text: string }>()
 
 export function notePreview(note: Note, limit = 220): string {
+  const lim = Number.isFinite(limit) ? Math.max(0, Math.floor(limit)) : 220
   const cached = previews.get(note)
-  if (cached?.source === note.source && cached.limit === limit) return cached.text
+  if (cached?.source === note.source && cached.limit === lim) return cached.text
   let preview = ''
   let directiveDepth = 0
   let fenced = false
@@ -95,7 +96,7 @@ export function notePreview(note: Note, limit = 220): string {
     (line.match(/[[{(]/gu)?.length ?? 0) - (line.match(/[\])}]/gu)?.length ?? 0)
   const append = (text: string) => {
     preview += `${preview ? ' ' : ''}${text}`
-    return preview.length > limit
+    return preview.length > lim
   }
   while (lineStart <= note.source.length) {
     const raw = note.source.slice(lineStart, lineEnd < 0 ? note.source.length : lineEnd)
@@ -140,14 +141,14 @@ export function notePreview(note: Note, limit = 220): string {
     if (text && append(text)) break
   }
   const joined = preview
-  const cut = joined.lastIndexOf(' ', limit)
-  let end = cut > 0 ? cut : limit
+  const cut = joined.lastIndexOf(' ', lim)
+  let end = cut > 0 ? cut : lim
   if (end > 0 && end < joined.length) {
     const code = joined.charCodeAt(end - 1)
     if (code >= 0xd800 && code <= 0xdbff) end--
   }
-  const text = joined.length > limit ? `${joined.slice(0, end).trimEnd()}…` : joined
-  previews.set(note, { source: note.source, limit, text })
+  const text = joined.length > lim ? `${joined.slice(0, end).trimEnd()}…` : joined
+  previews.set(note, { source: note.source, limit: lim, text })
   return text
 }
 
@@ -228,11 +229,11 @@ export function noteTime(modifiedAt: number | null, now = Date.now()): string {
 export function extractTitle(source: string, fallback: string): string {
   if (isRootTemplate(fallback)) return 'Template'
   const cleaned = fallback.replace(/\.typ$/iu, '').replace(/_/gu, ' ')
-  const start = /#title\s*\[/u.exec(source)
-  if (!start) return cleaned
+  const start = titleContentStart(source)
+  if (start < 0) return cleaned
   let depth = 1
   let title = ''
-  for (let i = start.index + start[0].length; i < source.length; i++) {
+  for (let i = start; i < source.length; i++) {
     const character = source[i]
     if (character === '\\' && i + 1 < source.length) {
       title += source[++i]
@@ -240,10 +241,94 @@ export function extractTitle(source: string, fallback: string): string {
     }
     if (character === '[') depth++
     if (character === ']') depth--
-    if (depth === 0) return title.replace(/\s+/gu, ' ').trim() || fallback
+    if (depth === 0) return title.replace(/\s+/gu, ' ').trim() || cleaned
     title += character
   }
   return cleaned
+}
+
+const TITLE_START = /#title\s*\[/u
+
+// The metadata call counts only outside comments and raw fences, where a
+// literal `#title[` is prose, not the note's title.
+function titleContentStart(source: string): number {
+  let fence = 0
+  let depth = 0
+  const lineCommentAt = (line: string, from: number): number => {
+    let at = line.indexOf('//', from)
+    while (at >= 0) {
+      if (at === 0 || line[at - 1] === ' ' || line[at - 1] === '\t') return at
+      at = line.indexOf('//', at + 1)
+    }
+    return -1
+  }
+  // The offset just past `#title[` on this line, or -1. Block comments nest.
+  const scanFrom = (line: string, startAt: number): number => {
+    let at = startAt
+    while (at < line.length) {
+      if (depth > 0) {
+        const open = line.indexOf('/*', at)
+        const close = line.indexOf('*/', at)
+        if (close < 0) return -1
+        if (open >= 0 && open < close) {
+          depth++
+          at = open + 2
+        } else {
+          depth--
+          at = close + 2
+        }
+        continue
+      }
+      const open = line.indexOf('/*', at)
+      const comment = lineCommentAt(line, at)
+      const match = TITLE_START.exec(line.slice(at))
+      const matchAt = match ? at + match.index : -1
+      if (
+        match &&
+        matchAt >= 0 &&
+        (open < 0 || matchAt < open) &&
+        (comment < 0 || matchAt < comment)
+      ) {
+        if (line[matchAt - 1] !== '\\') return matchAt + match[0].length
+        at = matchAt + 1
+        continue
+      }
+      if (comment >= 0 && (open < 0 || comment < open)) return -1
+      if (open < 0) return -1
+      depth = 1
+      at = open + 2
+    }
+    return -1
+  }
+  let lineStart = 0
+  while (lineStart <= source.length) {
+    let lineEnd = source.indexOf('\n', lineStart)
+    if (lineEnd < 0) lineEnd = source.length
+    const line = source.slice(lineStart, lineEnd)
+    const trimmed = line.trimStart()
+    const indent = line.length - trimmed.length
+    const run = /^`{3,}/u.exec(trimmed)?.[0].length ?? 0
+    if (fence > 0) {
+      if (run >= fence) {
+        fence = 0
+        const found = scanFrom(line, indent + run)
+        if (found >= 0) return lineStart + found
+      }
+    } else if (depth === 0 && run > 0) {
+      const closeAt = trimmed.indexOf('`'.repeat(run), run)
+      if (closeAt < 0) fence = run
+      else {
+        const found = scanFrom(line, indent + closeAt + run)
+        if (found >= 0) return lineStart + found
+      }
+    } else {
+      const found = scanFrom(line, 0)
+      if (found >= 0) return lineStart + found
+    }
+    if (lineEnd === source.length) break
+    lineStart = lineEnd + 1
+  }
+  return -1
 }
 
 export const noteSortValues = ['name-asc', 'name-desc', 'modified-desc', 'modified-asc'] as const
@@ -268,13 +353,17 @@ const MAX_MODIFIED = 99999999999999
 // Hermes localeCompare is a native call per comparison and blocks
 // the UI on large vaults. This key sorts as a plain string.
 function sortText(text: string): string {
-  return foldSearchText(text).replace(DIGIT_RUN, (run) => {
-    let start = 0
-    while (start < run.length && run.charCodeAt(start) === 0x30) start++
-    const digits = start === run.length ? '' : run.slice(start)
-    const length = Math.min(digits.length, 99)
-    return String.fromCharCode(0x30 + Math.floor(length / 10), 0x30 + (length % 10)) + digits
-  })
+  return foldSearchText(text)
+    .replaceAll('\u0000', '\uFFFD')
+    .replace(DIGIT_RUN, (run) => {
+      let start = 0
+      while (start < run.length && run.charCodeAt(start) === 0x30) start++
+      const digits = start === run.length ? '' : run.slice(start)
+      // Digit count first, then the length itself: longer runs have more
+      // length digits, so runs of any length order naturally.
+      const length = String(digits.length)
+      return String.fromCharCode(0x30 + length.length) + length + digits
+    })
 }
 
 function sortEntry(note: Note): SortEntry {
@@ -294,27 +383,39 @@ function pathKey(entry: SortEntry): string {
   return entry.pathKey
 }
 
+function rawKey(text: string): string {
+  return text.replaceAll('\u0000', '\uFFFD')
+}
+
 function nameKey(entry: SortEntry): string {
-  entry.nameKey ??= `${sortText(entry.title)}\u0000${pathKey(entry)}`
+  // Raw title and path after the folded keys: notes whose names fold alike
+  // (case, accents, zero padding) still order by their own text, so the
+  // result depends on the set of notes alone.
+  entry.nameKey ??= `${sortText(entry.title)}\u0000${pathKey(entry)}\u0000${rawKey(entry.title)}\u0000${rawKey(entry.path)}`
   return entry.nameKey
 }
 
+function clampedModified(modifiedAt: number | null): number | null {
+  if (modifiedAt === null || !Number.isFinite(modifiedAt)) return null
+  return Math.min(MAX_MODIFIED, Math.max(0, Math.trunc(modifiedAt)))
+}
+
+// Unknown dates stay last in both directions.
 function modifiedDate(entry: SortEntry, desc: boolean): string {
+  const value = clampedModified(entry.modifiedAt)
   if (desc) {
     entry.modifiedDescDate ??=
-      entry.modifiedAt === null || !Number.isFinite(entry.modifiedAt)
-        ? `${MAX_MODIFIED}`
-        : String(MAX_MODIFIED - entry.modifiedAt).padStart(14, '0')
+      value === null ? `${MAX_MODIFIED}\u0001` : String(MAX_MODIFIED - value).padStart(14, '0')
     return entry.modifiedDescDate
   }
   entry.modifiedAscDate ??=
-    entry.modifiedAt === null || !Number.isFinite(entry.modifiedAt)
-      ? `${String(MAX_MODIFIED)}~`
-      : String(entry.modifiedAt).padStart(14, '0')
+    value === null ? `${String(MAX_MODIFIED)}~` : String(value).padStart(14, '0')
   return entry.modifiedAscDate
 }
 
 export function sortNotes(notes: Note[], sort: NoteSort): Note[] {
+  if (!(noteSortValues as readonly string[]).includes(sort))
+    throw new Error(`Unknown note sort "${String(sort)}".`)
   const name = sort.startsWith('name')
   const desc = sort.endsWith('-desc')
   const count = notes.length
@@ -324,8 +425,8 @@ export function sortNotes(notes: Note[], sort: NoteSort): Note[] {
     let high = -Infinity
     for (let index = 0; index < count; index++) {
       const at = notes[index].modifiedAt
-      const value =
-        at === null || !Number.isFinite(at) ? MAX_MODIFIED : desc ? MAX_MODIFIED - at : at
+      const clamped = clampedModified(at)
+      const value = clamped === null ? MAX_MODIFIED : desc ? MAX_MODIFIED - clamped : clamped
       if (value < low) low = value
       if (value > high) high = value
     }
@@ -333,7 +434,7 @@ export function sortNotes(notes: Note[], sort: NoteSort): Note[] {
     const to = String(high).padStart(14, '0')
     while (shared < 14 && from[shared] === to[shared]) shared++
   }
-  const base = ((name ? 0 : desc ? 2 : 1) * 16 + (name ? 0 : shared)) * 0x1000000
+  const base = ((name ? (desc ? 4 : 0) : desc ? 2 : 1) * 16 + (name ? 0 : shared)) * 0x1000000
   const keys = new Array<string>(count)
   for (let index = 0; index < count; index++) {
     const note = notes[index]
@@ -350,11 +451,12 @@ export function sortNotes(notes: Note[], sort: NoteSort): Note[] {
     if (entry.taggedFor !== state) {
       const body = name
         ? nameKey(entry)
-        : `${modifiedDate(entry, desc).slice(shared)}\u0000${pathKey(entry)}`
+        : `${modifiedDate(entry, desc).slice(shared)}\u0000${pathKey(entry)}\u0000${rawKey(entry.path)}`
+      const tag = name && desc ? 0xffffff - index : index
       key = `${body}\u0000${String.fromCharCode(
-        index & 0xff,
-        (index >>> 8) & 0xff,
-        (index >>> 16) & 0xff
+        (tag >>> 16) & 0xff,
+        (tag >>> 8) & 0xff,
+        tag & 0xff
       )}`
       entry.tagged = key
       entry.taggedFor = state
@@ -367,8 +469,8 @@ export function sortNotes(notes: Note[], sort: NoteSort): Note[] {
   for (let index = 0; index < count; index++) {
     const key = keys[index]
     const at = key.length - 3
-    sorted[index] =
-      notes[key.charCodeAt(at) | (key.charCodeAt(at + 1) << 8) | (key.charCodeAt(at + 2) << 16)]
+    const tag = (key.charCodeAt(at) << 16) | (key.charCodeAt(at + 1) << 8) | key.charCodeAt(at + 2)
+    sorted[index] = notes[name && desc ? 0xffffff - tag : tag]
   }
   return sorted
 }

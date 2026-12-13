@@ -190,12 +190,31 @@ export function mergeThemeSettings(
   previous: ThemeSettings,
   patch: Partial<ThemeSettings>
 ): ThemeSettings {
-  const result = { ...previous }
+  // A corrupt previous value normalizes first, so invalid fields in it fall
+  // back to defaults instead of propagating into every later merge.
+  const raw = (previous ?? {}) as Partial<ThemeSettings>
+  const base: ThemeSettings = {
+    mode: ['system', 'light', 'dark'].includes(raw.mode as string)
+      ? (raw.mode as AppearanceMode)
+      : defaultThemeSettings.mode,
+    lightFlavor: normalizeFlavor(
+      raw.lightFlavor,
+      lightFlavorNames,
+      defaultThemeSettings.lightFlavor
+    ),
+    darkFlavor: normalizeFlavor(raw.darkFlavor, darkFlavorNames, defaultThemeSettings.darkFlavor),
+    accent: accentNames.includes(raw.accent as Accent)
+      ? (raw.accent as Accent)
+      : defaultThemeSettings.accent,
+    customAccent: parseCustomAccent(raw.customAccent),
+    amoled: typeof raw.amoled === 'boolean' ? raw.amoled : defaultThemeSettings.amoled,
+  }
+  const result = { ...base }
   if (!patch || typeof patch !== 'object') return result
   if (['system', 'light', 'dark'].includes(patch.mode as string))
     result.mode = patch.mode as AppearanceMode
-  result.lightFlavor = normalizeFlavor(patch.lightFlavor, lightFlavorNames, previous.lightFlavor)
-  result.darkFlavor = normalizeFlavor(patch.darkFlavor, darkFlavorNames, previous.darkFlavor)
+  result.lightFlavor = normalizeFlavor(patch.lightFlavor, lightFlavorNames, base.lightFlavor)
+  result.darkFlavor = normalizeFlavor(patch.darkFlavor, darkFlavorNames, base.darkFlavor)
   if (accentNames.includes(patch.accent as Accent)) result.accent = patch.accent as Accent
   if (typeof patch.customAccent === 'string' && parseHex(patch.customAccent) !== null)
     result.customAccent = patch.customAccent.toUpperCase()
@@ -205,7 +224,7 @@ export function mergeThemeSettings(
 }
 
 function accentColor(settings: ThemeSettings, palette: Palette): string {
-  return parseCustomAccent(settings.customAccent) ?? palette[settings.accent]
+  return parseCustomAccent(settings.customAccent) ?? palette[settings.accent] ?? palette.mauve
 }
 
 export function onColor(hex: string): string {
@@ -213,15 +232,16 @@ export function onColor(hex: string): string {
 }
 
 export function resolveTheme(settings: ThemeSettings, systemDark: boolean) {
-  const darkSlot = settings.mode === 'dark' || (settings.mode === 'system' && systemDark)
+  const safe = parseThemeSettings(settings)
+  const darkSlot = safe.mode === 'dark' || (safe.mode === 'system' && systemDark)
   const flavor = darkSlot
-    ? normalizeFlavor(settings.darkFlavor, darkFlavorNames, defaultThemeSettings.darkFlavor)
-    : normalizeFlavor(settings.lightFlavor, lightFlavorNames, defaultThemeSettings.lightFlavor)
+    ? normalizeFlavor(safe.darkFlavor, darkFlavorNames, defaultThemeSettings.darkFlavor)
+    : normalizeFlavor(safe.lightFlavor, lightFlavorNames, defaultThemeSettings.lightFlavor)
   const palette = palettes[flavor]
   const isDark = flavor !== 'latte'
-  const accent = accentColor(settings, palette)
+  const accent = accentColor(safe, palette)
   const colors = {
-    paper: isDark && settings.amoled ? '#000000' : palette.base,
+    paper: isDark && safe.amoled ? '#000000' : palette.base,
     ink: palette.text,
     muted: palette.subtext0,
     subtle: palette.subtext1,
@@ -234,8 +254,8 @@ export function resolveTheme(settings: ThemeSettings, systemDark: boolean) {
     sage: accent,
     accent,
     onAccent: onColor(accent),
-    soft: isDark && settings.amoled ? palette.crust : palette.mantle,
-    white: isDark && settings.amoled ? palette.mantle : palette.base,
+    soft: isDark && safe.amoled ? palette.crust : palette.mantle,
+    white: isDark && safe.amoled ? palette.mantle : palette.base,
     coral: palette.red,
     coralSoft: palette.surface0,
   }

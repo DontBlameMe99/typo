@@ -18,12 +18,15 @@ type SearchMessage =
 function readHits(value: unknown): SearchHit[] | null {
   if (!Array.isArray(value)) return null
   const hits: SearchHit[] = []
+  const seen = new Set<string>()
   for (const item of value) {
     if (!item || typeof item !== 'object') return null
     const { path, line, snippet } = item as Record<string, unknown>
     if (typeof path !== 'string') return null
+    if (seen.has(path)) continue
+    seen.add(path)
     const hit: SearchHit = { path }
-    if (typeof line === 'number') hit.line = line
+    if (typeof line === 'number' && Number.isSafeInteger(line) && line >= 1) hit.line = line
     if (typeof snippet === 'string') hit.snippet = snippet
     hits.push(hit)
   }
@@ -32,7 +35,7 @@ function readHits(value: unknown): SearchHit[] | null {
 
 export function searchMessage(json: string): SearchMessage | null {
   const value: unknown = JSON.parse(json)
-  if (typeof value !== 'object') return null
+  if (typeof value !== 'object' || value === null) return null
   const record = value as Record<string, unknown>
   switch (record.type) {
     case 'boot':

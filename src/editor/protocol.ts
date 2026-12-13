@@ -1,3 +1,4 @@
+import { hasLoneSurrogate } from '../text'
 import type { EditorIssue } from './issues'
 
 export type EditorTheme = {
@@ -13,7 +14,6 @@ export type EditorTheme = {
   activeLine?: string
   syntax: Record<string, string>
 }
-
 export type EditorConfig = {
   documentId: string
   source: string
@@ -59,6 +59,8 @@ function change(value: unknown): value is EditorChange {
   const { from, to, insert } = value as Record<string, unknown>
   return (
     typeof insert === 'string' &&
+    !insert.includes('\r') &&
+    !hasLoneSurrogate(insert) &&
     Number.isSafeInteger(from) &&
     Number.isSafeInteger(to) &&
     (from as number) >= 0 &&
@@ -128,6 +130,9 @@ function readNumber(json: string, at: number): number {
 
 function fastChange(json: string, documentId: string): EditorMessage | null | undefined {
   if (!json.startsWith(fastHead)) return undefined
+  // A documentId with characters JSON escapes would let the raw match
+  // below realign onto a forged field. Those ids take the slow path.
+  if (/["\\\p{Cc}]/u.test(documentId)) return undefined
   let at = fastHead.length
   if (!json.startsWith(documentId, at)) return undefined
   at += documentId.length
@@ -163,7 +168,12 @@ function fastChange(json: string, documentId: string): EditorMessage | null | un
 export function editorMessage(json: string, documentId: string): EditorMessage | null {
   const fast = fastChange(json, documentId)
   if (fast !== undefined) return fast
-  const value: unknown = JSON.parse(json)
+  let value: unknown
+  try {
+    value = JSON.parse(json)
+  } catch {
+    throw new Error('Invalid editor message.')
+  }
   if (!value || typeof value !== 'object' || !('type' in value))
     throw new Error('Invalid editor message.')
   if (value.type === 'boot' || value.type === 'ready') return { type: value.type }
@@ -179,9 +189,10 @@ export function editorMessage(json: string, documentId: string): EditorMessage |
   )
     return { type: value.type, message: value.message }
   if (value.type === 'issue') {
+    if (!('documentId' in value) || typeof value.documentId !== 'string')
+      throw new Error('Invalid editor message.')
+    if (value.documentId !== documentId) return null
     if (
-      !('documentId' in value) ||
-      typeof value.documentId !== 'string' ||
       !('session' in value) ||
       !session(value.session) ||
       !('index' in value) ||
@@ -189,7 +200,6 @@ export function editorMessage(json: string, documentId: string): EditorMessage |
       (value.index as number) < -1
     )
       throw new Error('Invalid editor message.')
-    if (value.documentId !== documentId) return null
     return {
       type: 'issue',
       documentId,
@@ -198,17 +208,16 @@ export function editorMessage(json: string, documentId: string): EditorMessage |
     }
   }
   if (
-    (value.type === 'change' ||
-      value.type === 'save' ||
-      value.type === 'painted' ||
-      value.type === 'focus' ||
-      value.type === 'place') &&
-    'documentId' in value &&
-    typeof value.documentId === 'string' &&
-    'session' in value &&
-    session(value.session)
+    value.type === 'change' ||
+    value.type === 'save' ||
+    value.type === 'painted' ||
+    value.type === 'focus' ||
+    value.type === 'place'
   ) {
+    if (!('documentId' in value) || typeof value.documentId !== 'string')
+      throw new Error('Invalid editor message.')
     if (value.documentId !== documentId) return null
+    if (!('session' in value) || !session(value.session)) throw new Error('Invalid editor message.')
     if (value.type === 'change') {
       if (!('change' in value) || !change(value.change)) throw new Error('Invalid editor message.')
       return { type: 'change', documentId, session: value.session, change: value.change }

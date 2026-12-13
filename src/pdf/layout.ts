@@ -7,16 +7,25 @@ const MAX_CACHED_PAGES = 4
 export const MAX_CACHED_PIXELS = 6_000_000
 
 export function clampZoom(zoom: number): number {
-  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number.isFinite(zoom) ? zoom : 1))
+  return Math.min(MAX_ZOOM, Math.max(MIN_ZOOM, Number.isNaN(zoom) ? 1 : zoom))
 }
 
 export function viewportPages(firstVisible: number, lastVisible: number, count: number) {
-  const first = Math.max(0, firstVisible - 1)
-  const last = Math.min(count - 1, lastVisible + 1)
+  if (!(count > 0)) return { first: 0, last: -1, order: [] }
+  const visibleFirst = Math.min(
+    Math.max(0, Number.isFinite(firstVisible) ? Math.trunc(firstVisible) : 0),
+    count - 1
+  )
+  const visibleLast = Math.min(
+    Math.max(visibleFirst, Number.isFinite(lastVisible) ? Math.trunc(lastVisible) : visibleFirst),
+    count - 1
+  )
+  const first = Math.max(0, visibleFirst - 1)
+  const last = Math.min(count - 1, visibleLast + 1)
   const order: number[] = []
-  for (let index = firstVisible; index <= lastVisible; index++) order.push(index)
-  if (first < firstVisible) order.push(first)
-  if (last > lastVisible) order.push(last)
+  for (let index = visibleFirst; index <= visibleLast; index++) order.push(index)
+  if (first < visibleFirst) order.push(first)
+  if (last > visibleLast) order.push(last)
   return { first, last, order }
 }
 
@@ -85,7 +94,7 @@ export function pageAtOffset(geometry: PageGeometry, y: number): number {
 }
 
 export function contentHeight(geometry: PageGeometry): number {
-  return (geometry.bottoms[geometry.bottoms.length - 1] ?? PAGE_PADDING - PAGE_GAP) + PAGE_PADDING
+  return (geometry.bottoms[geometry.bottoms.length - 1] ?? PAGE_PADDING) + PAGE_PADDING
 }
 
 export type Column = { width: number; height: number }
@@ -145,7 +154,7 @@ export function pageLayout(
   const scale = Math.max(1, availableWidth - 48) / width
   const cssWidth = width * scale
   const cssHeight = height * scale
-  if (!Number.isFinite(cssWidth * cssHeight))
+  if (!Number.isFinite(cssWidth * cssHeight) || cssWidth <= 0 || cssHeight <= 0)
     throw new Error('The PDF page has invalid dimensions.')
   const ratio = Math.min(
     Math.max(1, Number.isFinite(pixelRatio) ? pixelRatio : 1),

@@ -27,7 +27,7 @@ export type StartupReport = {
   samples: number[]
 }
 
-const EPOCH = /^\s*(\d+\.\d+)\s+\d+\s+\d+\s/u
+const EPOCH = /^\s*(\d+(?:\.\d+)?)\s+\d+\s+\d+\s/u
 
 export function logcatTime(line: string): number | null {
   const match = EPOCH.exec(line)
@@ -61,9 +61,13 @@ export function parseMarks(line: string): Record<string, number> | null {
 export function median(values: number[]): number {
   if (values.length === 0) throw new Error('cannot take the median of no samples')
   const sorted = [...values].sort((a, b) => a - b)
-  const value = sorted[Math.floor(sorted.length / 2)]
-  if (value === undefined) throw new Error('cannot take the median of no samples')
-  return value
+  const middle = Math.floor(sorted.length / 2)
+  const upper = sorted[middle]
+  if (upper === undefined) throw new Error('cannot take the median of no samples')
+  if (sorted.length % 2 === 1) return upper
+  const lower = sorted[middle - 1]
+  if (lower === undefined) throw new Error('cannot take the median of no samples')
+  return (lower + upper) / 2
 }
 
 export function summarize(packageName: string, samples: Sample[]): StartupReport {

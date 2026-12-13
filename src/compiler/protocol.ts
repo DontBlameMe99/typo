@@ -19,12 +19,28 @@ export function compileFailure(
   return Object.assign(new Error(message), { compileFailure: kind, diagnostics })
 }
 
+function isDiagnostic(value: unknown): value is Diagnostic {
+  if (!value || typeof value !== 'object') return false
+  const { path, line, column, severity, message } = value as Record<string, unknown>
+  return (
+    typeof path === 'string' &&
+    typeof line === 'number' &&
+    Number.isSafeInteger(line) &&
+    line >= 1 &&
+    typeof column === 'number' &&
+    Number.isSafeInteger(column) &&
+    column >= 1 &&
+    (severity === 'error' || severity === 'warning' || severity === 'hint') &&
+    typeof message === 'string'
+  )
+}
+
 export function diagnosticsOf(cause: unknown): Diagnostic[] {
   const value =
     typeof cause === 'object' && cause !== null
       ? (cause as { diagnostics?: unknown }).diagnostics
       : undefined
-  return Array.isArray(value) ? (value as Diagnostic[]) : []
+  return Array.isArray(value) ? value.filter(isDiagnostic) : []
 }
 
 export function isDiagnosticsFailure(cause: unknown): boolean {
@@ -90,6 +106,8 @@ function readIssues(value: unknown): Diagnostic[] {
       typeof path !== 'string' ||
       !Number.isSafeInteger(line) ||
       !Number.isSafeInteger(column) ||
+      (line as number) < 1 ||
+      (column as number) < 1 ||
       (severity !== 'error' && severity !== 'warning' && severity !== 'hint') ||
       typeof message !== 'string'
     )
@@ -104,10 +122,28 @@ function readIssues(value: unknown): Diagnostic[] {
   }
   return issues
 }
+function readPackages(value: unknown): PackageSpec[] {
+  if (!Array.isArray(value)) return []
+  const packages: PackageSpec[] = []
+  for (const item of value) {
+    if (!item || typeof item !== 'object') continue
+    const { namespace, name, version } = item as Record<string, unknown>
+    if (typeof namespace !== 'string' || typeof name !== 'string' || typeof version !== 'string')
+      continue
+    const spec = { namespace, name, version }
+    try {
+      packageKey(spec)
+    } catch {
+      continue
+    }
+    packages.push(spec)
+  }
+  return packages
+}
 
 export function compilerMessage(json: string): CompilerMessage | null {
   const value: unknown = JSON.parse(json)
-  if (typeof value !== 'object') return null
+  if (typeof value !== 'object' || value === null) return null
   const record = value as Record<string, unknown>
   switch (record.type) {
     case 'boot':
@@ -146,7 +182,7 @@ export function compilerMessage(json: string): CompilerMessage | null {
     }
     case 'packages': {
       if (typeof record.id !== 'number' || !Array.isArray(record.packages)) return null
-      return { type: 'packages', id: record.id, packages: record.packages as PackageSpec[] }
+      return { type: 'packages', id: record.id, packages: readPackages(record.packages) }
     }
     default:
       return null

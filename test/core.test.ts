@@ -44,7 +44,7 @@ describe('vault naming and templates', () => {
     expect(extractTitle('#title[Unclosed', 'my_note.typ')).toBe('my note')
     expect(extractTitle('#title[a\\]b]', 'x.typ')).toBe('a]b')
     expect(extractTitle('#title[a\\\\]', 'x.typ')).toBe('a\\')
-    expect(extractTitle('#title[]', 'my_note.typ')).toBe('my_note.typ')
+    expect(extractTitle('#title[]', 'my_note.typ')).toBe('my note')
     expect(extractTitle('no title', 'template.typ')).toBe('Template')
   })
   test('only the root template name counts, and templates must use known placeholders', () => {

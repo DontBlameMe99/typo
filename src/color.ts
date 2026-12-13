@@ -36,7 +36,7 @@ export function hexToHsl(hex: string): Hsl {
   if (max === red) h = 60 * (((green - blue) / delta) % 6)
   else if (max === green) h = 60 * ((blue - red) / delta + 2)
   else h = 60 * ((red - green) / delta + 4)
-  return { h: (h + 360) % 360, s, l }
+  return { h: (h + 360) % 360, s: clamp(s, 0, 1), l }
 }
 
 export function hslToHex({ h, s, l }: Hsl): string {
@@ -79,5 +79,5 @@ export function contrastRatio(a: string, b: string): number {
 
 export function rgba(hex: string, alpha: number): string {
   const { r, g, b } = hexToRgb(hex)
-  return `rgba(${r}, ${g}, ${b}, ${alpha})`
+  return `rgba(${r}, ${g}, ${b}, ${clamp(alpha, 0, 1)})`
 }

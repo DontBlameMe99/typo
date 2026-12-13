@@ -18,12 +18,20 @@ export async function pruneRuntimeCache(
   files: Pick<typeof FileSystem, 'readDirectoryAsync' | 'getInfoAsync' | 'deleteAsync'>
 ): Promise<void> {
   const root = `${cacheDirectory}typo-runtime/`
+  const currentDir = current.replace(/\/+$/u, '')
   const names = await files.readDirectoryAsync(root)
   await Promise.all(
     names
-      .filter((name) => name.startsWith(`${kind}-`))
+      .filter(
+        (name) =>
+          name.startsWith(`${kind}-`) &&
+          !name.includes('/') &&
+          !name.includes('\\') &&
+          name !== '.' &&
+          name !== '..'
+      )
       .map((name) => `${root}${name}`)
-      .filter((directory) => `${directory}/` !== current)
+      .filter((directory) => directory !== currentDir)
       .map(async (directory) => {
         const info = await files.getInfoAsync(directory)
         if (info.exists && info.isDirectory)

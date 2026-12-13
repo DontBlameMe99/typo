@@ -1,6 +1,7 @@
 import { File } from 'expo-file-system'
 import * as FileSystem from 'expo-file-system/legacy'
 import { writeJsonAtomically } from './atomic-file'
+import { noteExcludedDirectories, notePathSegments } from './vault-io'
 
 export type QuickAppendTarget = {
   vaultUri: string
@@ -18,19 +19,24 @@ function validate(value: unknown): QuickAppendTarget {
   const target = value as Partial<QuickAppendTarget>
   if (
     typeof target.vaultUri !== 'string' ||
-    !target.vaultUri.startsWith('content://') ||
-    !target.vaultUri.includes('/tree/') ||
+    !target.vaultUri.startsWith('content://com.android.externalstorage.documents/tree/') ||
     typeof target.notePath !== 'string' ||
-    target.notePath.startsWith('/') ||
-    target.notePath.includes('\\') ||
-    target.notePath.split('/').some((part) => !part || part === '.' || part === '..') ||
-    !/\.typ$/iu.test(target.notePath) ||
     typeof target.section !== 'string' ||
     !target.section.trim() ||
     /[\r\n]/u.test(target.section)
   ) {
     throw new Error('The quick append target is invalid. Choose it again in Typo.')
   }
+  // The stored path must pass the same checks the append itself applies:
+  // safe segments, a visible .typ name, and no reserved directories.
+  let segments: string[]
+  try {
+    segments = notePathSegments(target.notePath)
+  } catch {
+    throw new Error('The quick append target is invalid. Choose it again in Typo.')
+  }
+  if (segments.slice(0, -1).some((segment) => noteExcludedDirectories.has(segment.toLowerCase())))
+    throw new Error('The quick append target is invalid. Choose it again in Typo.')
   return { vaultUri: target.vaultUri, notePath: target.notePath, section: target.section.trim() }
 }
 

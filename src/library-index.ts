@@ -25,16 +25,31 @@ function readIndexHeader(text: string, vault: Vault): IndexHeader | null {
     const lengths: number[] = value.sourceLengths
     if (!Array.isArray(notes) || !Array.isArray(folders) || !Array.isArray(lengths)) return null
     if (lengths.length !== notes.length) return null
-    for (let index = 0; index < folders.length; index++)
-      if (typeof folders[index] !== 'string') return null
+    // Folders and note paths must be exactly what a scan writes: normalized
+    // relative paths, no duplicates. Anything else is a corrupt cache, and
+    // rejecting it rebuilds the library by scanning instead of grouping
+    // notes under phantom parents.
+    const seenFolders = new Set<string>()
+    for (const folder of folders) {
+      if (typeof folder !== 'string' || seenFolders.has(folder)) return null
+      seenFolders.add(folder)
+      if (folder === '') continue
+      if (badRelativePath(folder)) return null
+    }
     return { notes, folders, lengths, offset: end + 1 }
   } catch {
     return null
   }
 }
+// True when a relative path has an empty, dot, or dot-dot segment, a
+// leading or trailing slash, a backslash, or a control character.
+function badRelativePath(path: string): boolean {
+  return /^\/|\/$|\/\/|\\|\p{Cc}|(^|\/)\.\.?(\/|$)/u.test(path)
+}
 
 function hydrateIndexSources(header: IndexHeader, text: string, vault: Vault): VaultIndex | null {
   const prefix = `${vault.uri}/document/`
+  const seenPaths = new Set<string>()
   let offset = header.offset
   try {
     for (let index = 0; index < header.notes.length; index++) {
@@ -43,6 +58,9 @@ function hydrateIndexSources(header: IndexHeader, text: string, vault: Vault): V
       if (
         !note ||
         typeof note.path !== 'string' ||
+        note.path === '' ||
+        badRelativePath(note.path) ||
+        seenPaths.has(note.path) ||
         typeof note.uri !== 'string' ||
         !note.uri.startsWith(prefix) ||
         typeof note.source !== 'string' ||
@@ -56,6 +74,7 @@ function hydrateIndexSources(header: IndexHeader, text: string, vault: Vault): V
         length < 0
       )
         return null
+      seenPaths.add(note.path)
       note.source = text.slice(offset, offset + length)
       offset += length
     }

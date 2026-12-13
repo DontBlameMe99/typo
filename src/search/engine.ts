@@ -171,7 +171,7 @@ type ContentHit = { text: string; line: number; offset: number; score: number }
 
 function contentHit(
   entry: ContentEntry,
-  lower: string,
+  _lower: string,
   info: LineInfo,
   offset: number,
   score: number
@@ -182,14 +182,29 @@ function contentHit(
   }
   const { left, right } = sourceLine(entry, info.line)
   const text = entry.text.slice(left, right)
-  const aligned = foldSearchText(text).length === info.right - info.left
-  const at = aligned ? foldedOffset(text, offset) : Math.max(0, text.toLowerCase().indexOf(lower))
+  // The folded offset maps back through per-character fold lengths. When
+  // folding trimmed a different amount than the source trim (a trailing
+  // combining mark folds away), this still lands on the matched character,
+  // unlike searching the unfolded query in the lowered source.
+  const at = foldedOffset(text, offset)
   return { text, line: info.line + 1, offset: at, score }
 }
 
-function snippetText(text: string, offset: number): string {
-  const from = Math.max(0, offset - 50)
-  return `${from ? '…' : ''}${text.slice(from, from + 180)}${text.length > from + 180 ? '…' : ''}`
+function snippetText(text: string, offset: number, length = 0): string {
+  let from = Math.max(0, offset - 50)
+  // Keep both edges on character boundaries: a sliced pair renders broken.
+  if (from > 0 && from < text.length) {
+    const code = text.charCodeAt(from)
+    const before = text.charCodeAt(from - 1)
+    if (code >= 0xdc00 && code <= 0xdfff && before >= 0xd800 && before <= 0xdbff) from--
+  }
+  let to = Math.min(text.length, Math.max(from + 180, offset + length))
+  if (to > from && to < text.length) {
+    const code = text.charCodeAt(to)
+    const before = text.charCodeAt(to - 1)
+    if (code >= 0xdc00 && code <= 0xdfff && before >= 0xd800 && before <= 0xdbff) to--
+  }
+  return `${from ? '…' : ''}${text.slice(from, to)}${text.length > to ? '…' : ''}`
 }
 
 function literalHit(
@@ -208,13 +223,19 @@ function literalHit(
   let bestLine = 0
   let bestLeft = 0
   let bestRight = 0
+  let trimmedLine = -1
+  let left = 0
+  let right = 0
   while (at >= 0) {
     while (line + 1 < starts.length && starts[line + 1] <= at) line++
-    const end = line + 1 < starts.length ? starts[line + 1] - 1 : text.length
-    let left = starts[line]
-    while (left < end && isSpace(text.charCodeAt(left))) left++
-    let right = end
-    while (right > left && isSpace(text.charCodeAt(right - 1))) right--
+    if (line !== trimmedLine) {
+      const end = line + 1 < starts.length ? starts[line + 1] - 1 : text.length
+      left = starts[line]
+      while (left < end && isSpace(text.charCodeAt(left))) left++
+      right = end
+      while (right > left && isSpace(text.charCodeAt(right - 1))) right--
+      trimmedLine = line
+    }
     if (at >= left && at + length <= right) {
       const score = literalScore(
         right - left,
@@ -230,7 +251,9 @@ function literalHit(
         bestRight = right
       }
     }
-    at = text.indexOf(term, end + 1)
+    // Every occurrence scores, not only the first on its line: a later one
+    // on the same line can beat the first.
+    at = text.indexOf(term, at + 1)
   }
   if (best === -Infinity) return null
   return contentHit(
@@ -431,6 +454,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     const budget = uiBudget()
     const value = query.trim()
     if (!value) {
+      if (cancelled()) return []
       all ??= notes.map((note) => ({ note }))
       return all.slice()
     }
@@ -466,10 +490,8 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
             titleHits++
             score += 1000 + (title.startsWith(term) ? 200 : 0)
           } else if (inPath) score += 400
-          else {
-            score += 100
-            if (!snippetTerm) snippetTerm = term
-          }
+          else score += 100
+          if (inContent && !snippetTerm) snippetTerm = term
         }
         if (matched === 0) continue
         score += matched * 5000 + (titleHits === terms.length ? 3000 : 0)
@@ -479,7 +501,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
           const hit = lineHit(entry, foldedText, snippetTerm)
           if (hit) {
             result.line = hit.line
-            result.snippet = snippetText(hit.text, hit.offset)
+            result.snippet = snippetText(hit.text, hit.offset, snippetTerm.length)
           }
         }
         hits.push({ result, matched, titleHits, score })
@@ -492,6 +514,9 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     const lower = value.toLowerCase()
     const terms = folded.split(/\s+/u).filter(Boolean)
     if (terms.length > 1) return searchTerms(terms)
+    // Folding can leave a boundary space (a leading combining mark folds
+    // away), so the single term is the split result, not the folded string.
+    const termText = terms[0]
     const found = new Map<string, RankedResult>()
     const add = (
       note: Note,
@@ -513,18 +538,18 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
       const result: SearchResult = { note }
       if (line !== undefined) {
         result.line = line
-        result.snippet = snippetText(text, offset)
+        result.snippet = snippetText(text, offset, termText.length)
       }
       found.set(note.path, { result, rank, score, length })
     }
 
-    const first = folded[0]
-    const firstCode = folded.charCodeAt(0)
-    const literalKey = JSON.stringify(['literal', folded, lower])
-    const fuzzyKey = JSON.stringify(['fuzzy', folded, lower])
+    const first = termText[0]
+    const firstCode = termText.charCodeAt(0)
+    const literalKey = JSON.stringify(['literal', termText, lower])
+    const fuzzyKey = JSON.stringify(['fuzzy', termText, lower])
     if (mode !== 'content') {
       for (const { item, score } of names.find(value))
-        add(item.note, item.text, undefined, item.folded.includes(folded) ? 0 : 2, score, 0)
+        add(item.note, item.text, undefined, item.folded.includes(termText) ? 0 : 2, score, 0)
     }
     if (mode !== 'names') {
       if (!content) content = indexContent(notes, version)
@@ -536,11 +561,11 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
           const foldedText = foldedOf(entry)
           const absent = firstCode < 128 && entry.absent?.has(firstCode)
           if (!absent && foldedText.indexOf(first) >= 0) {
-            const literal = cachedHit(literalKey, entry, foldedText, folded, lower, 'literal')
+            const literal = cachedHit(literalKey, entry, foldedText, termText, lower, 'literal')
             if (literal)
               add(entry.note, literal.text, literal.line, 1, literal.score, literal.offset)
-            else if (containsAll(foldedText, folded)) {
-              const fuzzy = cachedHit(fuzzyKey, entry, foldedText, folded, lower, 'fuzzy')
+            else if (containsAll(foldedText, termText)) {
+              const fuzzy = cachedHit(fuzzyKey, entry, foldedText, termText, lower, 'fuzzy')
               if (fuzzy) add(entry.note, fuzzy.text, fuzzy.line, 3, fuzzy.score, fuzzy.offset)
             }
           } else if (!absent && firstCode < 128) {
@@ -563,10 +588,12 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
 
   search.update = (next: readonly Note[]) => {
     let renamed = next.length !== notes.length
+    const replaced: Note[] = []
     if (!renamed) {
       for (let index = 0; index < next.length; index++) {
         const note = next[index]
         const previous = notes[index]
+        if (note !== previous) replaced.push(note)
         if (note !== previous && (note.path !== previous.path || note.title !== previous.title)) {
           renamed = true
           break
@@ -575,6 +602,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
     }
     notes = next
     if (renamed) names = nameIndex(next)
+    else if (replaced.length) names.refresh(replaced)
     all = null
     version++
     request++
@@ -638,8 +666,14 @@ function queryMasks(value: string): [number, number] | null {
 
 function nameIndex(notes: readonly Note[]) {
   const entries: NameEntry[] = []
+  const byPath = new Map<string, NameEntry[]>()
   for (const note of notes) {
-    entries.push(nameEntry(note, note.title), nameEntry(note, note.path))
+    const titleEntry = nameEntry(note, note.title)
+    const pathEntry = nameEntry(note, note.path)
+    entries.push(titleEntry, pathEntry)
+    const existing = byPath.get(note.path)
+    if (existing) existing.push(titleEntry, pathEntry)
+    else byPath.set(note.path, [titleEntry, pathEntry])
   }
   let index: Fzf<NameEntry[]> | undefined
   let digitIndex: Map<number, NameEntry[]> | undefined
@@ -647,8 +681,23 @@ function nameIndex(notes: readonly Note[]) {
   const cache = new Map<string, NameMatch[]>()
   const remember = (value: string, matches: NameMatch[]) => {
     if (cache.size === 8) dropOldest(cache)
-    cache.set(value, matches)
-    return matches
+    // FZF matches on its own normalization, which misses some folded
+    // substrings (İ folds to i here). Union those in so a literal folded
+    // substring of a title or path is always found.
+    let result = matches
+    if (!isAsciiText(value)) {
+      const foldedQuery = foldSearchText(value)
+      if (foldedQuery) {
+        const seen = new Set(matches.map((match) => match.item))
+        const extra: NameMatch[] = []
+        for (const entry of entries)
+          if (!seen.has(entry) && entry.folded.includes(foldedQuery))
+            extra.push({ item: entry, score: 0 })
+        if (extra.length) result = [...matches, ...extra]
+      }
+    }
+    cache.set(value, result)
+    return result
   }
   const allPlain = entries.every((entry) => entry.plain)
   const entriesForDigits = (mask: number): NameEntry[] | null => {
@@ -707,6 +756,15 @@ function nameIndex(notes: readonly Note[]) {
       if (candidates.length === 0) return remember(value, [])
       if (candidates.length * 2 > entries.length) return remember(value, everything().find(value))
       return remember(value, new Fzf(candidates, NAME_OPTIONS).find(value))
+    },
+    refresh(changed: readonly Note[]) {
+      // Titles and paths are unchanged on this path, but the note objects
+      // are new: point just their entries at them so results carry the
+      // current notes.
+      for (const note of changed) {
+        const list = byPath.get(note.path)
+        if (list) for (const entry of list) entry.note = note
+      }
     },
   }
 }

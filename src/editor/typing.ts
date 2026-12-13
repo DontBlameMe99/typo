@@ -1,3 +1,5 @@
+import { hasLoneSurrogate } from '../text'
+
 type LineEdit = {
   from: number
   to: number
@@ -19,7 +21,7 @@ const pairClosers = new Map([
 ])
 
 export function autoEdit(line: string, at: number, text: string): LineEdit | null {
-  if (!Number.isSafeInteger(at) || at < 0 || at > line.length) return null
+  if (!Number.isSafeInteger(at) || at < 0 || at > line.length || hasLoneSurrogate(text)) return null
   const before = line.charCodeAt(at - 1)
   const after = line.charCodeAt(at)
   if (before >= 0xd800 && before <= 0xdbff && after >= 0xdc00 && after <= 0xdfff) return null
