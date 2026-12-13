@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useRef } from 'react'
 import { Pressable, Text, View } from 'react-native'
 import Reanimated, { runOnJS, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
-import { Icon } from '../icons'
+import { Icon, type IconName } from '../icons'
 import { useTheme } from '../theme'
 import { timing } from './motion'
-import { type LibraryNotice as NoticeData, useAlive } from './shared'
+import { useAlive } from './shared'
 import { useStyles } from './styles'
 
 function useNoticeMotion(onDone: () => void, duration = 3200) {
@@ -33,54 +33,40 @@ function useNoticeMotion(onDone: () => void, duration = 3200) {
     transform: [{ translateY: (1 - opacity.value) * 10 }],
   }))
 }
-
-export function LibraryNotice({ notice, onDone }: { notice: NoticeData; onDone: () => void }) {
-  const s = useStyles()
-  const { colors } = useTheme()
-  const motion = useNoticeMotion(onDone)
-  return (
-    <Reanimated.View
-      accessibilityLiveRegion="polite"
-      pointerEvents="none"
-      style={[s.notice, motion]}
-    >
-      <View style={s.noticeIcon}>
-        <Icon name={notice.icon} size={18} color={colors.accent} />
-      </View>
-      <View style={s.flex}>
-        <Text style={s.noticeTitle}>{notice.title}</Text>
-        {notice.body ? (
-          <Text numberOfLines={1} style={s.noticeBody}>
-            {notice.body}
-          </Text>
-        ) : null}
-      </View>
-    </Reanimated.View>
-  )
-}
-
-export function TrashNotice({
+export function Notice({
+  icon,
   title,
+  body,
   onUndo,
   onDone,
+  trash = false,
 }: {
+  icon: IconName
   title: string
+  body?: string
   onUndo?: () => void
   onDone: () => void
+  trash?: boolean
 }) {
   const s = useStyles()
   const { colors } = useTheme()
   const motion = useNoticeMotion(onDone, onUndo ? 5000 : 3200)
   return (
-    <Reanimated.View accessibilityLiveRegion="polite" style={[s.notice, s.noticeShell, motion]}>
-      <View style={[s.noticeIcon, { backgroundColor: colors.accent }]}>
-        <Icon name="trash" size={20} color={colors.onAccent} />
+    <Reanimated.View
+      accessibilityLiveRegion="polite"
+      pointerEvents={trash ? undefined : 'none'}
+      style={trash ? [s.notice, s.noticeShell, motion] : [s.notice, motion]}
+    >
+      <View style={trash ? [s.noticeIcon, { backgroundColor: colors.accent }] : s.noticeIcon}>
+        <Icon name={icon} size={trash ? 20 : 18} color={trash ? colors.onAccent : colors.accent} />
       </View>
       <View style={s.flex}>
-        <Text style={s.noticeTitle}>Moved to trash</Text>
-        <Text numberOfLines={1} style={s.noticeBody}>
-          {title}
-        </Text>
+        <Text style={s.noticeTitle}>{title}</Text>
+        {body ? (
+          <Text numberOfLines={1} style={s.noticeBody}>
+            {body}
+          </Text>
+        ) : null}
       </View>
       {onUndo ? (
         <Pressable

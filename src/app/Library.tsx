@@ -73,11 +73,11 @@ import {
 } from '../vault-trash'
 import { afterPaint, webRuntime } from '../web-runtime'
 import { FolderSheet } from './FolderSheet'
-import { buildLibraryViews } from './library-view'
+import { buildLibraryViews, groupByParent } from './library-view'
 import { Fade, SwapFaces } from './motion'
 import { NewNote, type NoteDraft } from './NewNote'
 import { NoteDetail } from './NoteDetail'
-import { LibraryNotice, TrashNotice } from './notice'
+import { Notice } from './notice'
 import { Onboarding } from './Onboarding'
 import { FolderChip, NoteCard, SearchResultRow } from './rows'
 import { Settings } from './Settings'
@@ -648,28 +648,17 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     const listener = Keyboard.addListener('keyboardDidHide', () => searchInput.current?.blur())
     return () => listener.remove()
   }, [])
-  const notesByFolder = useMemo(() => {
-    const map = new Map<string, Note[]>()
-    for (const note of notes) {
-      const parent = parentFolder(note.path)
-      const list = map.get(parent)
-      if (list) list.push(note)
-      else map.set(parent, [note])
-    }
-    return map
-  }, [notes])
-  const foldersByParent = useMemo(() => {
-    const map = new Map<string, FolderRowItem[]>()
-    for (const path of folders) {
-      if (!path) continue
-      const parent = parentFolder(path)
-      const item: FolderRowItem = { kind: 'folder', path, name: folderName(path) }
-      const list = map.get(parent)
-      if (list) list.push(item)
-      else map.set(parent, [item])
-    }
-    return map
-  }, [folders])
+  const notesByFolder = useMemo(() => groupByParent(notes, (note) => note.path), [notes])
+  const foldersByParent = useMemo(
+    () =>
+      groupByParent(
+        folders.flatMap((path): FolderRowItem[] =>
+          path ? [{ kind: 'folder', path, name: folderName(path) }] : []
+        ),
+        (item) => item.path
+      ),
+    [folders]
+  )
   const starPaths = useMemo(() => new Set(stars), [stars])
   const noteCounts = useMemo(() => {
     const counts = new Map<string, number>()
@@ -1104,35 +1093,30 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         stars: starsRef.current,
         template: templateCache,
       }
+      const commitPending = (originalPath: string, predictedPath: string) => {
+        movePending.current = { item, ...snapshot, originalPath, predictedPath }
+        trashing.current.add(originalPath)
+      }
+      const withMovedPath = (note: Note, path: string): Note => ({
+        ...note,
+        path,
+        pdfUri: undefined,
+        pdfHash: undefined,
+        sharedHash: undefined,
+      })
       if (item.kind === 'note') {
         const result = item.result
         const movedPath = destination
           ? `${destination}/${folderName(result.note.path)}`
           : folderName(result.note.path)
-        movePending.current = {
-          item,
-          ...snapshot,
-          originalPath: result.note.path,
-          predictedPath: movedPath,
-        }
-        trashing.current.add(result.note.path)
+        commitPending(result.note.path, movedPath)
         if (isRootTemplate(result.note.path) || isRootTemplate(movedPath)) {
           templateVersion.current += 1
           setTemplateCache(null)
         }
         setNotes((previous) =>
           previous
-            .map((note) =>
-              note.uri === result.note.uri
-                ? {
-                    ...note,
-                    path: movedPath,
-                    pdfUri: undefined,
-                    pdfHash: undefined,
-                    sharedHash: undefined,
-                  }
-                : note
-            )
+            .map((note) => (note.uri === result.note.uri ? withMovedPath(note, movedPath) : note))
             .sort((a, b) => a.path.localeCompare(b.path))
         )
         setStars((previous) =>
@@ -1144,29 +1128,13 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       }
       const entry = item.entry
       const movedPath = destination ? `${destination}/${entry.name}` : entry.name
-      movePending.current = {
-        item,
-        ...snapshot,
-        originalPath: entry.path,
-        predictedPath: movedPath,
-      }
-      trashing.current.add(entry.path)
+      commitPending(entry.path, movedPath)
       const prefix = `${entry.path}/`
       const inside = (path: string) => path === entry.path || path.startsWith(prefix)
       const shifted = (path: string) => `${movedPath}${path.slice(entry.path.length)}`
       setNotes((previous) =>
         previous
-          .map((note) =>
-            inside(note.path)
-              ? {
-                  ...note,
-                  path: shifted(note.path),
-                  pdfUri: undefined,
-                  pdfHash: undefined,
-                  sharedHash: undefined,
-                }
-              : note
-          )
+          .map((note) => (inside(note.path) ? withMovedPath(note, shifted(note.path)) : note))
           .sort((a, b) => a.path.localeCompare(b.path))
       )
       setFolders((previous) =>
@@ -1707,16 +1675,25 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
               </View>
             </KeyboardAvoidingView>
             {trashNotice ? (
-              <TrashNotice
-                key={trashNotice.id}
-                title={trashNotice.title}
+              <Notice
+                trash
+                key={`trash-${trashNotice.id}`}
+                icon="trash"
+                title="Moved to trash"
+                body={trashNotice.title}
                 onUndo={
                   trashUndo?.noticeId === trashNotice.id ? () => void undoLastTrash() : undefined
                 }
                 onDone={() => setTrashNotice(null)}
               />
             ) : notice ? (
-              <LibraryNotice key={notice.id} notice={notice} onDone={() => setNotice(null)} />
+              <Notice
+                key={`notice-${notice.id}`}
+                icon={notice.icon}
+                title={notice.title}
+                body={notice.body}
+                onDone={() => setNotice(null)}
+              />
             ) : null}
           </>
         ) : null}

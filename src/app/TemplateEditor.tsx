@@ -177,20 +177,16 @@ export function TemplateEditor({
                   </Text>
                 </View>
                 <View style={s.templateErrorActions}>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => applyPlaceholder('title')}
-                    style={({ pressed }) => [s.templateErrorButton, pressed && s.pressed]}
-                  >
-                    <Text style={s.templateErrorButtonText}>{'Use {{title}}'}</Text>
-                  </Pressable>
-                  <Pressable
-                    accessibilityRole="button"
-                    onPress={() => applyPlaceholder('body')}
-                    style={({ pressed }) => [s.templateErrorButton, pressed && s.pressed]}
-                  >
-                    <Text style={s.templateErrorButtonText}>{'Use {{body}}'}</Text>
-                  </Pressable>
+                  {(['title', 'body'] as const).map((name) => (
+                    <Pressable
+                      key={name}
+                      accessibilityRole="button"
+                      onPress={() => applyPlaceholder(name)}
+                      style={({ pressed }) => [s.templateErrorButton, pressed && s.pressed]}
+                    >
+                      <Text style={s.templateErrorButtonText}>{`Use {{${name}}}`}</Text>
+                    </Pressable>
+                  ))}
                 </View>
               </View>
             ) : null}

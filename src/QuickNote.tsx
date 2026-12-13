@@ -1,22 +1,20 @@
 import type * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
-import { KeyboardAvoidingView, ScrollView, TextInput, View } from 'react-native'
+import { ScrollView, type TextInput } from 'react-native'
 import { useAlive } from './app/shared'
 import {
+  QuickCreateForm,
+  QuickScreen,
   QuickSheetRoot,
-  QuickStatus,
-  QuickToolbar,
+  quickStatusOf,
   savedVaultOrMessage,
-  toastQuickError,
-  useQuickCapture,
   useQuickClose,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
+  useQuickSubmit,
   useQuickVaultReady,
 } from './quick-sheet'
-import { SyntaxTextInput } from './SyntaxTextInput'
-import { useTheme } from './theme'
 import type { Vault } from './types'
 import { createNote, readTemplate } from './vault'
 export default function QuickNoteRoot() {
@@ -42,14 +40,11 @@ function loadTemplate(vault: Vault): Promise<TemplateResult> {
 }
 
 function QuickNote() {
-  const { colors } = useTheme()
   const s = useQuickStyles()
   const f = useQuickFormStyles(180)
-  const capture = useQuickCapture()
   const [state, setState] = useState<VaultState>({ kind: 'loading' })
   const [title, setTitle] = useState('')
   const [body, setBody] = useState('')
-  const submitted = useRef(false)
   const bodyRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const template = useRef<Promise<TemplateResult> | null>(null)
   const alive = useAlive()
@@ -68,16 +63,15 @@ function QuickNote() {
   }, [alive])
 
   const close = useQuickClose()
+  const submit = useQuickSubmit(close)
   useQuickVaultReady(state.kind === 'ready')
   useQuickSheet(close)
   function create() {
-    if (state.kind !== 'ready' || !title.trim() || submitted.current) return
-    submitted.current = true
+    if (state.kind !== 'ready' || !title.trim()) return
     const vault = state.vault
     const name = title.trim()
     const text = body
-    close()
-    void (async () => {
+    submit(async () => {
       const pending = template.current
       if (!pending) throw new Error('The note template is unavailable.')
       const result = await pending
@@ -86,72 +80,34 @@ function QuickNote() {
         throw result.error
       }
       await createNote(vault, name, text, '', result.source)
-    })().catch((cause) => toastQuickError(cause, 'Could not create the note.'))
+    }, 'Could not create the note.')
   }
 
   const canCreate = state.kind === 'ready' && !!title.trim()
 
   return (
-    <KeyboardAvoidingView style={s.root} behavior="padding">
-      <View style={s.backdrop}>
-        <View style={s.card}>
-          <QuickToolbar
-            title="New note"
-            actionLabel="Create"
-            canSubmit={canCreate}
-            closeLabel="Close quick note"
-            actionAccessibilityLabel="Create note"
-            onClose={close}
-            onSubmit={create}
-          />
-
-          {state.kind !== 'ready' ? (
-            <QuickStatus
-              status={state.kind === 'loading' ? 'loading' : { message: state.message }}
-              onClose={close}
-            />
-          ) : (
-            <ScrollView
-              style={s.flex}
-              contentContainerStyle={f.form}
-              keyboardShouldPersistTaps="handled"
-            >
-              <TextInput
-                accessibilityLabel="Note title"
-                placeholder="Give it a title"
-                placeholderTextColor={colors.muted}
-                value={title}
-                onChangeText={(text) => {
-                  capture.firstKeystroke()
-                  setTitle(text)
-                }}
-                onFocus={capture.firstFocus}
-                autoFocus
-                maxLength={180}
-                cursorColor={colors.accent}
-                returnKeyType="next"
-                submitBehavior="submit"
-                onSubmitEditing={() => bodyRef.current?.focus()}
-                style={f.title}
-              />
-              <View style={f.divider} />
-              <SyntaxTextInput
-                ref={bodyRef}
-                accessibilityLabel="Note body"
-                editable
-                placeholder="Start anywhere. A sentence, a thought, a possibility…"
-                value={body}
-                onChangeText={(text) => {
-                  capture.firstKeystroke()
-                  setBody(text)
-                }}
-                onFocus={capture.firstFocus}
-                style={f.body}
-              />
-            </ScrollView>
-          )}
-        </View>
-      </View>
-    </KeyboardAvoidingView>
+    <QuickScreen
+      title="New note"
+      actionLabel="Create"
+      canSubmit={canCreate}
+      closeLabel="Close quick note"
+      actionAccessibilityLabel="Create note"
+      onClose={close}
+      onSubmit={create}
+      status={quickStatusOf(state)}
+    >
+      <ScrollView style={s.flex} contentContainerStyle={f.form} keyboardShouldPersistTaps="handled">
+        <QuickCreateForm
+          title={title}
+          body={body}
+          bodyRef={bodyRef}
+          bodyPlaceholder="Start anywhere. A sentence, a thought, a possibility…"
+          bodyMinHeight={180}
+          focusBodyOnTitleSubmit
+          onTitleChange={setTitle}
+          onBodyChange={setBody}
+        />
+      </ScrollView>
+    </QuickScreen>
   )
 }

@@ -64,6 +64,11 @@ function PdfViewer(props: Props) {
       ? { scrollTop: saved.scrollTop, scrollLeft: saved.scrollLeft, zoom: saved.zoom }
       : null
   }, [])
+  const inject = useCallback(
+    (script: string) => web.current?.injectJavaScript(`${script};true;`),
+    []
+  )
+  const currentUri = () => latest.current.source?.uri ?? requested.current
   const shade = useRef(new Animated.Value(1)).current
   const requested = useRef<string | null>(null)
   const reloads = useRef(0)
@@ -183,18 +188,16 @@ function PdfViewer(props: Props) {
   }, [ready, source, showing])
 
   useEffect(() => {
-    if (ready) web.current?.injectJavaScript(`window.typoPdf?.theme(${theme});true;`)
-  }, [ready, theme])
+    if (ready) inject(`window.typoPdf?.theme(${theme})`)
+  }, [inject, ready, theme])
 
   useEffect(() => {
     if (!ready || !source || requested.current === source) return
     requested.current = source
     setDisplayed(null)
     const restore = placeFor(props.placeKey)
-    web.current?.injectJavaScript(
-      `window.typoPdf?.load(${inlineJson(source)},${inlineJson(restore)});true;`
-    )
-  }, [ready, source, props.placeKey, placeFor])
+    inject(`window.typoPdf?.load(${inlineJson(source)},${inlineJson(restore)})`)
+  }, [inject, placeFor, props.placeKey, ready, source])
 
   function recover(cause: Error) {
     if (reloads.current++ < 1) {
@@ -205,6 +208,7 @@ function PdfViewer(props: Props) {
     }
     latest.current.onError(cause)
   }
+  const stopped = () => recover(new Error('The PDF viewer stopped. Try reopening the PDF.'))
 
   return (
     <View style={[{ flex: 1 }, props.style, { backgroundColor: palette.crust }]}>
@@ -221,12 +225,8 @@ function PdfViewer(props: Props) {
             setReady(false)
           }}
           onError={() => recover(new Error('The offline PDF viewer could not load.'))}
-          onRenderProcessGone={() =>
-            recover(new Error('The PDF viewer stopped. Try reopening the PDF.'))
-          }
-          onContentProcessDidTerminate={() =>
-            recover(new Error('The PDF viewer stopped. Try reopening the PDF.'))
-          }
+          onRenderProcessGone={stopped}
+          onContentProcessDidTerminate={stopped}
           onMessage={(event) => {
             try {
               const message = JSON.parse(event.nativeEvent.data)
@@ -236,18 +236,15 @@ function PdfViewer(props: Props) {
                 reloads.current = 0
                 setDisplayed(null)
                 if (target)
-                  web.current?.injectJavaScript(
-                    `window.typoPdf.theme(${theme});window.typoPdf.load(${inlineJson(target)},${inlineJson(placeFor(latest.current.placeKey))});true;`
+                  inject(
+                    `window.typoPdf.theme(${theme});window.typoPdf.load(${inlineJson(target)},${inlineJson(placeFor(latest.current.placeKey))})`
                   )
                 setReady(true)
-              } else if (
-                message.type === 'rendered' &&
-                message.uri === (latest.current.source?.uri ?? requested.current)
-              )
+              } else if (message.type === 'rendered' && message.uri === currentUri())
                 setDisplayed(message.uri)
               else if (
                 message.type === 'place' &&
-                message.uri === (latest.current.source?.uri ?? requested.current) &&
+                message.uri === currentUri() &&
                 typeof message.uri === 'string' &&
                 typeof message.scrollTop === 'number' &&
                 Number.isFinite(message.scrollTop) &&

@@ -1,20 +1,17 @@
 import { File } from 'expo-file-system'
 import { useEffect, useState } from 'react'
-import { View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { FolderSheet } from './app/FolderSheet'
 import { useAlive } from './app/shared'
 import { announceNoteImported } from './import-events'
 import { invalidateVaultIndex, loadVaultIndexSync } from './library-cache'
 import {
+  QuickScreen,
   QuickSheetRoot,
-  QuickStatus,
-  QuickToolbar,
   savedVaultOrMessage,
   toastQuickError,
   useQuickClose,
   useQuickSheet,
-  useQuickStyles,
   useQuickVaultReady,
 } from './quick-sheet'
 import { errorMessage } from './text'
@@ -51,7 +48,6 @@ export default function TypImport({
 }
 
 function ImportSheet({ uri, name, error }: { uri: string; name: string; error: string }) {
-  const s = useQuickStyles()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const alive = useAlive()
 
@@ -109,23 +105,16 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
 
   if (state.kind !== 'ready') {
     return (
-      <View style={s.backdrop}>
-        <View style={s.card}>
-          <QuickToolbar
-            title="Import note"
-            actionLabel="Import"
-            canSubmit={false}
-            closeLabel="Close import sheet"
-            actionAccessibilityLabel="Import note"
-            onClose={close}
-            onSubmit={() => {}}
-          />
-          <QuickStatus
-            status={state.kind === 'loading' ? 'loading' : { message: state.message }}
-            onClose={close}
-          />
-        </View>
-      </View>
+      <QuickScreen
+        title="Import note"
+        actionLabel="Import"
+        canSubmit={false}
+        closeLabel="Close import sheet"
+        actionAccessibilityLabel="Import note"
+        onClose={close}
+        onSubmit={() => {}}
+        status={state.kind === 'loading' ? 'loading' : { message: state.message }}
+      />
     )
   }
 

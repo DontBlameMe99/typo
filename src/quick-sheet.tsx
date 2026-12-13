@@ -6,10 +6,12 @@ import {
   ActivityIndicator,
   AppState,
   Keyboard,
+  KeyboardAvoidingView,
   Platform,
   Pressable,
   StyleSheet,
   Text,
+  TextInput,
   View,
 } from 'react-native'
 import {
@@ -19,6 +21,7 @@ import {
 } from 'react-native-safe-area-context'
 import { finishQuickTile, toastQuickFailure } from './quick-tile-native'
 import { markQuickTileOpened } from './quick-tile-session'
+import { SyntaxTextInput } from './SyntaxTextInput'
 import { markStartup, reportStartup } from './startup'
 import { errorMessage } from './text'
 import { ThemeProvider, useTheme } from './theme'
@@ -141,6 +144,37 @@ export function useQuickClose(): () => void {
 export function toastQuickError(cause: unknown, fallback: string): void {
   toastQuickFailure(errorMessage(cause, fallback))
 }
+
+// One submit per sheet: start the write, close behind it, and toast a failure
+// on the screen that remains. A second submit while one is in flight is a no-op.
+export function useQuickSubmit(
+  close: () => void
+): (write: () => Promise<unknown>, fallback: string) => void {
+  const submitted = useRef(false)
+  return useCallback(
+    (write, fallback) => {
+      if (submitted.current) return
+      submitted.current = true
+      const pending = write()
+      close()
+      void pending.catch((cause) => toastQuickError(cause, fallback))
+    },
+    [close]
+  )
+}
+// The status a load state shows in the scaffold: spinning while loading,
+// the failure copy when settled without a vault, nothing once ready.
+export function quickStatusOf(state: {
+  kind: string
+  message?: string
+}): 'loading' | { message: string } | undefined {
+  return state.kind === 'ready'
+    ? undefined
+    : state.kind === 'loading'
+      ? 'loading'
+      : { message: state.message ?? '' }
+}
+
 export function QuickStatus({
   status,
   onClose,
@@ -219,6 +253,134 @@ export function QuickToolbar({
         </View>
       </Pressable>
     </View>
+  )
+}
+
+// Every quick sheet is the same shell: keyboard-avoiding backdrop, card, and
+// toolbar, with either a status or a form inside. Share hands its backdrop to
+// a pressable so a tap outside dismisses; the tile sheets keep a plain scrim.
+export function QuickScreen({
+  title,
+  actionLabel,
+  canSubmit,
+  closeLabel,
+  actionAccessibilityLabel,
+  actionIcon,
+  onClose,
+  onSubmit,
+  status,
+  dismissOnBackdrop = false,
+  children,
+}: {
+  title: string
+  actionLabel: string
+  canSubmit: boolean
+  closeLabel: string
+  actionAccessibilityLabel: string
+  actionIcon?: React.ReactNode
+  onClose: () => void
+  onSubmit: () => void
+  status?: 'loading' | { message: string }
+  dismissOnBackdrop?: boolean
+  children?: React.ReactNode
+}) {
+  const s = useQuickStyles()
+  const content = (
+    <>
+      <QuickToolbar
+        title={title}
+        actionLabel={actionLabel}
+        canSubmit={canSubmit}
+        closeLabel={closeLabel}
+        actionAccessibilityLabel={actionAccessibilityLabel}
+        actionIcon={actionIcon}
+        onClose={onClose}
+        onSubmit={onSubmit}
+      />
+      {status ? <QuickStatus status={status} onClose={onClose} /> : children}
+    </>
+  )
+  return (
+    <KeyboardAvoidingView style={s.root} behavior="padding">
+      {dismissOnBackdrop ? (
+        <>
+          <Pressable
+            accessibilityLabel={closeLabel}
+            importantForAccessibility="no"
+            onPress={onClose}
+            style={[StyleSheet.absoluteFill, s.backdrop]}
+          />
+          <View style={s.card}>{content}</View>
+        </>
+      ) : (
+        <View style={s.backdrop}>
+          <View style={s.card}>{content}</View>
+        </View>
+      )}
+    </KeyboardAvoidingView>
+  )
+}
+
+// The title and body fields every create-a-note sheet shares. The first
+// keystroke and first focus are what reveal the sheet, so both inputs report
+// them before their own change lands.
+export function QuickCreateForm({
+  title,
+  body,
+  bodyRef,
+  bodyPlaceholder,
+  bodyMinHeight,
+  focusBodyOnTitleSubmit = false,
+  onTitleChange,
+  onBodyChange,
+}: {
+  title: string
+  body: string
+  bodyRef?: React.RefObject<React.ComponentRef<typeof TextInput> | null>
+  bodyPlaceholder?: string
+  bodyMinHeight: number
+  focusBodyOnTitleSubmit?: boolean
+  onTitleChange: (text: string) => void
+  onBodyChange: (text: string) => void
+}) {
+  const { colors } = useTheme()
+  const f = useQuickFormStyles(bodyMinHeight)
+  const capture = useQuickCapture()
+  return (
+    <>
+      <TextInput
+        accessibilityLabel="Note title"
+        placeholder="Give it a title"
+        placeholderTextColor={colors.muted}
+        value={title}
+        onChangeText={(text) => {
+          capture.firstKeystroke()
+          onTitleChange(text)
+        }}
+        onFocus={capture.firstFocus}
+        autoFocus
+        maxLength={180}
+        cursorColor={colors.accent}
+        returnKeyType={focusBodyOnTitleSubmit ? 'next' : undefined}
+        submitBehavior={focusBodyOnTitleSubmit ? 'submit' : undefined}
+        onSubmitEditing={focusBodyOnTitleSubmit ? () => bodyRef?.current?.focus() : undefined}
+        style={f.title}
+      />
+      <View style={f.divider} />
+      <SyntaxTextInput
+        ref={bodyRef}
+        accessibilityLabel="Note body"
+        editable
+        placeholder={bodyPlaceholder}
+        value={body}
+        onChangeText={(text) => {
+          capture.firstKeystroke()
+          onBodyChange(text)
+        }}
+        onFocus={capture.firstFocus}
+        style={f.body}
+      />
+    </>
   )
 }
 
