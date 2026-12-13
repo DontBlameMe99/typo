@@ -170,12 +170,12 @@
       "updatedAt": "2026-12-10T11:12:38.919Z"
     },
     "syntax/1000/type-at-end": {
-      "sha": "31bc4e0dd14d3149d0af172caa37660658c3e9cf",
+      "sha": "d714064fbbe40cd4adfac1787b7b112886bd8102",
       "method": 2,
-      "medianMs": 0.32939600000008795,
-      "worstMedianMs": 0.3429940000000897,
+      "medianMs": 0.3722250000000713,
+      "worstMedianMs": 0.3811619999996765,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-10T08:19:35.520Z"
+      "updatedAt": "2026-12-13T05:55:30.059Z"
     },
     "syntax/10000/open": {
       "sha": "aaca326f7d71ddc8beab8c34437480bd3b87a57f",
