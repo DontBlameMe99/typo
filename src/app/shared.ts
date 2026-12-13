@@ -2,7 +2,7 @@ import { useEffect, useRef } from 'react'
 import type { NoteSort } from '../core'
 import type { IconName } from '../icons'
 import type { FolderRowItem } from '../library-rows'
-import type { Note, SearchResult } from '../types'
+import type { Note, SearchResult, Vault } from '../types'
 import type { TrashedNote } from '../vault-trash'
 
 export type NoteSession = SearchResult & {
@@ -27,6 +27,15 @@ export type TrashUndo = {
   notes: Note[]
   folders: string[]
   result: Promise<TrashedNote | null>
+}
+
+// A queued move may only touch the library it was confirmed in. A vault
+// switch mid-move must not receive the pending snapshot or the result.
+export function pendingMoveApplies(
+  pendingVault: Vault,
+  currentVault: Vault | null | undefined
+): boolean {
+  return currentVault?.uri === pendingVault.uri
 }
 export type RowAction = 'star' | 'trash'
 export const warmNote: Note = { uri: '', path: '', title: '', source: '', modifiedAt: null }
