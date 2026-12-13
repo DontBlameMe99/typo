@@ -9,13 +9,12 @@ import type { NoteFolder } from '../vault'
 import { createFolder, newFolderName } from '../vault'
 import {
   allowedFolders,
-  folderActionLabel,
   folderChildren,
   folderCrumbs,
   folderPreview,
   newFolderParts,
 } from './folder-picker'
-import { errorText, folderName } from './shared'
+import { errorText, folderName, parentFolder } from './shared'
 import { useStyles } from './styles'
 import { BottomSheet } from './ui'
 
@@ -81,14 +80,11 @@ export function FolderSheet({
   const parts = newFolderParts(newName)
   const canCreate = parts.length > 0
   const actionDisabled = sameFolder || (newFolderOpen && !canCreate)
-  const actionLabel = folderActionLabel({
-    newFolderOpen,
-    move,
-    sameFolder,
-    current,
-    chosenName,
-    actionVerb,
-  })
+  let actionLabel: string
+  if (newFolderOpen) actionLabel = move ? 'Create and move here' : `${actionVerb} here`
+  else if (!move) actionLabel = `${actionVerb} in ${chosenName}`
+  else if (!sameFolder) actionLabel = `Move to ${chosenName}`
+  else actionLabel = current ? `Already in ${chosenName}` : 'Already at the vault root'
   const preview = folderPreview(current, parts)
   const openNewFolder = () => {
     setNewFolderOpen(true)
@@ -160,8 +156,7 @@ export function FolderSheet({
     void (async () => {
       try {
         for (const folder of predicted) {
-          const slash = folder.path.lastIndexOf('/')
-          await createFolder(vault, folder.name, slash === -1 ? '' : folder.path.slice(0, slash))
+          await createFolder(vault, folder.name, parentFolder(folder.path))
         }
         await onRun(destination, token)
       } catch (cause) {

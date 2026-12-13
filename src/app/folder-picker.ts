@@ -34,30 +34,6 @@ export function newFolderParts(name: string): string[] {
     .filter(Boolean)
 }
 
-type FolderActionLabelOptions = {
-  newFolderOpen: boolean
-  move: boolean
-  sameFolder: boolean
-  current: string
-  chosenName: string
-  actionVerb?: string
-}
-export function folderActionLabel({
-  newFolderOpen,
-  move,
-  sameFolder,
-  current,
-  chosenName,
-  actionVerb = 'Create',
-}: FolderActionLabelOptions): string {
-  if (newFolderOpen) {
-    if (!move) return `${actionVerb} here`
-    return 'Create and move here'
-  }
-  if (!move) return `${actionVerb} in ${chosenName}`
-  if (!sameFolder) return `Move to ${chosenName}`
-  return current ? `Already in ${chosenName}` : 'Already at the vault root'
-}
 export function folderPreview(current: string, parts: string[]): string[] {
   return current ? [...current.split('/'), ...parts] : parts
 }

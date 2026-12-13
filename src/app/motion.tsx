@@ -139,29 +139,8 @@ export function SwapFaces({
   )
 }
 
-export function IconFade({
-  from,
-  to,
-  swapped,
-  size,
-  color,
-}: {
-  from: IconName
-  to: IconName
-  swapped: boolean
-  size: number
-  color: string
-}) {
-  return (
-    <SwapFaces
-      swapped={swapped}
-      size={size}
-      front={<Icon name={from} size={size} color={color} />}
-      back={<Icon name={to} size={size} color={color} />}
-    />
-  )
-}
-
+// A counter that ticks like an odometer: every digit is its own column, so only
+// the digits that changed roll, and the rest hold still.
 const TICKER_LINE = 16
 
 export function Ticker({

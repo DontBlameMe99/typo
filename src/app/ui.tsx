@@ -95,7 +95,6 @@ export function BarButton({
   floating = true,
   icon,
   size = 30,
-  color,
   children,
 }: {
   label: string
@@ -105,7 +104,6 @@ export function BarButton({
   floating?: boolean
   icon?: IconName
   size?: number
-  color?: string
   children?: React.ReactNode
 }) {
   const s = useStyles()
@@ -129,7 +127,7 @@ export function BarButton({
           <Icon
             name={icon}
             size={size}
-            color={color ?? (primary ? (disabled ? colors.muted : colors.onAccent) : colors.ink)}
+            color={primary ? (disabled ? colors.muted : colors.onAccent) : colors.ink}
           />
         ) : null)}
     </Pressable>
