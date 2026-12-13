@@ -26,6 +26,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { BackGate } from '../back-gate'
 import { type CompilerHandle, CompilerHost } from '../CompilerHost'
 import { DEFAULT_TEMPLATE, isRootTemplate, type NoteSort, reconcileNotes } from '../core'
+import { deferred } from '../deferred'
 import { ErrorSlot } from '../ErrorBanner'
 import { Icon } from '../icons'
 import { NOTE_IMPORTED } from '../import-events'
@@ -743,10 +744,8 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       },
       moving: MovingItem
     ) => {
-      let settle: (value: TrashedNote | null) => void = () => {}
-      const result = new Promise<TrashedNote | null>((resolve) => {
-        settle = resolve
-      })
+      const settled = deferred<TrashedNote | null>()
+      const result = settled.promise
       setTrashUndo({
         noticeId: trashed.noticeId,
         item: moving,
@@ -758,10 +757,10 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       trashQueue.current = trashQueue.current.then(async () => {
         try {
           const stored = await task()
-          settle(stored)
+          settled.resolve(stored)
           if (vaultRef.current?.uri === target.uri) settledTrash.current.push(trashed.path)
         } catch (cause) {
-          settle(null)
+          settled.resolve(null)
           if (vaultRef.current?.uri === target.uri) trashing.current.delete(trashed.path)
           if (!mounted.current || vaultRef.current?.uri !== target.uri) return
           setTrashNotice((current) => (current?.id === trashed.noticeId ? null : current))
@@ -781,6 +780,11 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
     },
     [index]
   )
+  const forgetOpenNote = useCallback((matches: (note: Note) => boolean) => {
+    setPrepared((current) => (current && matches(current.note) ? null : current))
+    setSelected((current) => (current && matches(current.note) ? null : current))
+    if (pendingNote.current && matches(pendingNote.current.note)) pendingNote.current = null
+  }, [])
   const trashFolderHere = useCallback(
     (target: Vault, item: { kind: 'folder'; entry: FolderEntry }) => {
       const { entry } = item
@@ -792,11 +796,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       setNotes((previous) => previous.filter((note) => !inside(note.path)))
       setFolders((previous) => previous.filter((path) => !inside(path)))
       setStars((previous) => previous.filter((path) => !inside(path)))
-      setPrepared((current) => (current && inside(current.note.path) ? null : current))
-      setSelected((current) => (current && inside(current.note.path) ? null : current))
-      if (pendingNote.current && inside(pendingNote.current.note.path)) {
-        pendingNote.current = null
-      }
+      forgetOpenNote((opened) => inside(opened.path))
       const notice = { id: ++trashNoticeId.current, title: entry.name }
       setTrashNotice(notice)
       trashing.current.add(entry.path)
@@ -813,7 +813,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         item
       )
     },
-    [enqueue]
+    [enqueue, forgetOpenNote]
   )
   const trashNoteHere = useCallback(
     (target: Vault, item: { kind: 'note'; result: SearchResult }) => {
@@ -825,9 +825,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
       }
       setNotes((previous) => previous.filter((item) => item.uri !== note.uri))
       setStars((previous) => previous.filter((path) => path !== note.path))
-      setPrepared((current) => (current?.note.uri === note.uri ? null : current))
-      setSelected((current) => (current?.note.uri === note.uri ? null : current))
-      if (pendingNote.current?.note.uri === note.uri) pendingNote.current = null
+      forgetOpenNote((opened) => opened.uri === note.uri)
       const notice = { id: ++trashNoticeId.current, title: note.title }
       setTrashNotice(notice)
       trashing.current.add(note.path)
@@ -844,7 +842,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         item
       )
     },
-    [enqueue]
+    [enqueue, forgetOpenNote]
   )
   const moveToTrash = useCallback(
     (item: MovingItem) => {
@@ -1140,9 +1138,7 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         setStars((previous) =>
           previous.map((path) => (path === result.note.path ? movedPath : path))
         )
-        setPrepared((current) => (current?.note.uri === result.note.uri ? null : current))
-        setSelected((current) => (current?.note.uri === result.note.uri ? null : current))
-        if (pendingNote.current?.note.uri === result.note.uri) pendingNote.current = null
+        forgetOpenNote((opened) => opened.uri === result.note.uri)
         showNotice('folderOpen', 'Note moved', movedPath)
         return movePending.current
       }
@@ -1179,13 +1175,11 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
           .sort((a, b) => a.localeCompare(b))
       )
       setStars((previous) => previous.map((path) => (inside(path) ? shifted(path) : path)))
-      setPrepared((current) => (current && inside(current.note.path) ? null : current))
-      setSelected((current) => (current && inside(current.note.path) ? null : current))
-      if (pendingNote.current && inside(pendingNote.current.note.path)) pendingNote.current = null
+      forgetOpenNote((opened) => inside(opened.path))
       showNotice('folderOpen', 'Folder moved', movedPath)
       return movePending.current
     },
-    [moving, showNotice, stopIndex, templateCache]
+    [forgetOpenNote, moving, showNotice, stopIndex, templateCache]
   )
   const runMove = useCallback(async (destination: string, token: unknown) => {
     const pending = token as PendingMove | null
@@ -1863,7 +1857,6 @@ export function Library({ onReady, dateRevision }: { onReady: () => void; dateRe
         <Settings
           key={settingsRouteNonce}
           vault={vault}
-          vaultName={vault.name}
           notes={notes}
           quickTarget={quickTarget}
           picking={picking}

@@ -21,7 +21,6 @@ import House from 'lucide-react-native/icons/house'
 import Info from 'lucide-react-native/icons/info'
 import ListFilter from 'lucide-react-native/icons/list-filter'
 import Maximize from 'lucide-react-native/icons/maximize'
-import Palette from 'lucide-react-native/icons/palette'
 import Pencil from 'lucide-react-native/icons/pencil'
 import Plus from 'lucide-react-native/icons/plus'
 import RotateCcw from 'lucide-react-native/icons/rotate-ccw'
@@ -49,7 +48,6 @@ const icons = {
   arrowUp: ArrowUp,
   arrowDown: ArrowDown,
   arrowUpDown: ArrowUpDown,
-  palette: Palette,
   plus: Plus,
   close: X,
   check: Check,

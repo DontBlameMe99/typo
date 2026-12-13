@@ -1,3 +1,5 @@
+import { type Deferred, deferred } from '../deferred'
+
 type Request = { version: number; source: string }
 
 export class CompilationQueue<T> {
@@ -8,7 +10,7 @@ export class CompilationQueue<T> {
   private timer: ReturnType<typeof setTimeout> | null = null
   private result: { version: number; value: T } | null = null
   private failure: { version: number; error: unknown } | null = null
-  private waiters: { resolve(value: T): void; reject(error: unknown): void }[] = []
+  private waiters: Deferred<T>[] = []
 
   constructor(
     private callbacks: {
@@ -40,19 +42,30 @@ export class CompilationQueue<T> {
     if (this.failure?.version === this.version) return Promise.reject(this.failure.error)
     if (this.version === 0 && !this.pending && !this.running)
       return Promise.reject(new Error('No compilation was requested.'))
-    const promise = new Promise<T>((resolve, reject) => this.waiters.push({ resolve, reject }))
+    const waiter = deferred<T>()
+    this.waiters.push(waiter)
     if (this.timer) clearTimeout(this.timer)
     this.timer = null
     void this.pump()
-    return promise
+    return waiter.promise
   }
 
   dispose() {
     this.disposed = true
     if (this.timer) clearTimeout(this.timer)
     this.pending = null
+    this.rejectWaiters(() => new Error('The note was closed.'))
+  }
+
+  private resolveWaiters(value: T) {
     this.waiters.splice(0).forEach((waiter) => {
-      waiter.reject(new Error('The note was closed.'))
+      waiter.resolve(value)
+    })
+  }
+
+  private rejectWaiters(make: () => unknown) {
+    this.waiters.splice(0).forEach((waiter) => {
+      waiter.reject(make())
     })
   }
 
@@ -69,18 +82,14 @@ export class CompilationQueue<T> {
         await this.callbacks.success(value, current)
         if (current()) {
           this.result = { version: request.version, value }
-          this.waiters.splice(0).forEach((waiter) => {
-            waiter.resolve(value)
-          })
+          this.resolveWaiters(value)
         }
       }
     } catch (error) {
       if (current()) {
         this.failure = { version: request.version, error }
         this.callbacks.error(error)
-        this.waiters.splice(0).forEach((waiter) => {
-          waiter.reject(error)
-        })
+        this.rejectWaiters(() => error)
       }
     } finally {
       this.running = false

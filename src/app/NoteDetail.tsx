@@ -38,7 +38,7 @@ import { useAutoPdf } from '../useAutoPdf'
 import { prepareSource, readNote, saveNote } from '../vault'
 import { preparePdf } from '../vault-pdf'
 import { findSelections, initialFindSelection } from './find'
-import { Fade, IconFade, PillTabs, SLIDE_TIMING, Ticker, timing } from './motion'
+import { Fade, PillTabs, SLIDE_TIMING, SwapFaces, Ticker, timing } from './motion'
 import { errorText, keyboardBehavior, useAlive } from './shared'
 import { useStyles } from './styles'
 import { Action, BarButton, type Dismiss, IconButton, inert, Screen } from './ui'
@@ -313,6 +313,11 @@ export function NoteDetail({
     if (nextSource !== undefined) editState.current.source = nextSource
     return save()
   }
+  async function preparePdfUri(current: () => boolean): Promise<string | null> {
+    const preview = await autoPdf.current()
+    if (!current()) return null
+    return preparePdf({ ...savedNote, pdfUri: preview.uri })
+  }
   async function share() {
     if (!active || opening || sharing) return
     const epoch = ++shareEpoch.current
@@ -332,10 +337,8 @@ export function NoteDetail({
             UTI: 'public.data',
           })
       } else {
-        const preview = await autoPdf.current()
-        if (!current()) return
-        const uri = await preparePdf({ ...savedNote, pdfUri: preview.uri })
-        if (current())
+        const uri = await preparePdfUri(current)
+        if (uri && current())
           await Sharing.shareAsync(uri, {
             mimeType: 'application/pdf',
             dialogTitle: savedNote.title,
@@ -355,10 +358,8 @@ export function NoteDetail({
     setOpeningPdf(true)
     setError(null)
     try {
-      const preview = await autoPdf.current()
-      if (!current()) return
-      const uri = await preparePdf({ ...savedNote, pdfUri: preview.uri })
-      if (!current()) return
+      const uri = await preparePdfUri(current)
+      if (!uri || !current()) return
       if (Platform.OS === 'android') {
         const content = await FileSystem.getContentUriAsync(uri)
         await IntentLauncher.startActivityAsync('android.intent.action.VIEW', {
@@ -605,12 +606,11 @@ export function NoteDetail({
                         setFindOpen(true)
                       }}
                     >
-                      <IconFade
-                        from="search"
-                        to="maximize"
+                      <SwapFaces
                         swapped={mode === 'pdf'}
                         size={24}
-                        color={colors.ink}
+                        front={<Icon name="search" size={24} color={colors.ink} />}
+                        back={<Icon name="maximize" size={24} color={colors.ink} />}
                       />
                     </BarButton>
                     <BarButton

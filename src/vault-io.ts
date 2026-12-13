@@ -1,5 +1,6 @@
 import { Directory, File, FileMode } from 'expo-file-system'
 import * as FileSystem from 'expo-file-system/legacy'
+import { errorMessage } from './text'
 import type { Vault } from './types'
 import { listVaultEntries } from './vault-native'
 
@@ -23,7 +24,7 @@ export type OutputListings = Map<
 >
 
 export function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 export async function discard(uri: string): Promise<void> {
@@ -61,9 +62,11 @@ export async function retryOnce<T>(
   }
 }
 
+export function documentId(uri: string): string {
+  return decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1))
+}
 export function documentName(uri: string): string {
-  const encoded = uri.slice(uri.lastIndexOf('/') + 1)
-  const decoded = decodeURIComponent(encoded)
+  const decoded = documentId(uri)
   const name = decoded.includes('/')
     ? decoded.slice(decoded.lastIndexOf('/') + 1)
     : decoded.replace(/^[^:]*:/u, '')
@@ -202,8 +205,8 @@ function isChildUri(parent: string, child: string, name: string): boolean {
   // SAF encodes the full child path in a document ID instead of
   // extending the parent URI.
   const tree = parent.split('/document/')[0]
-  const parentId = decodeURIComponent(parent.slice(parent.lastIndexOf('/') + 1))
-  const childId = decodeURIComponent(child.slice(child.lastIndexOf('/') + 1))
+  const parentId = documentId(parent)
+  const childId = documentId(child)
   return child.startsWith(`${tree}/document/`) && childId === `${parentId}/${name}`
 }
 
@@ -420,6 +423,36 @@ export async function writeVerifiedFile(
 ): Promise<void> {
   await writeSource(uri, source)
   if ((await FileSystem.readAsStringAsync(uri)) !== source) throw new Error(unverified)
+}
+
+export async function writeVerifiedCopyAndRemove(
+  destinationUri: string,
+  source: string,
+  sourceUri: string,
+  unverified: string
+): Promise<void> {
+  let removing = false
+  try {
+    await writeVerifiedFile(destinationUri, source, unverified)
+    removing = true
+    try {
+      await FileSystem.deleteAsync(sourceUri, { idempotent: false })
+    } catch (cause) {
+      // A provider can report a delete failure after removing the document, so
+      // only drop the copy when the source is confirmed present. An unknown
+      // answer keeps the copy instead of risking the note.
+      const exists = await FileSystem.getInfoAsync(sourceUri)
+        .then((info) => info.exists)
+        .catch(() => undefined)
+      if (exists !== false) {
+        if (exists) removing = false
+        throw cause
+      }
+    }
+  } catch (cause) {
+    if (!removing) await discard(destinationUri)
+    throw cause
+  }
 }
 
 const noteWrites = new Map<string, Promise<void>>()

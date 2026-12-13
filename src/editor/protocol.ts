@@ -1,5 +1,18 @@
-import type { EditorTheme } from './document'
 import type { EditorIssue } from './issues'
+
+export type EditorTheme = {
+  background: string
+  foreground: string
+  muted: string
+  accent: string
+  selection: string
+  surface: string
+  line: string
+  error: string
+  gutter?: string
+  activeLine?: string
+  syntax: Record<string, string>
+}
 
 export type EditorConfig = {
   documentId: string
@@ -26,7 +39,7 @@ export type EditorChange = {
   insert: string
 }
 
-export type EditorMessage =
+type EditorMessage =
   | { type: 'boot' | 'ready' }
   | { type: 'back'; editing: boolean }
   | { type: 'change'; documentId: string; session: number; change: EditorChange }

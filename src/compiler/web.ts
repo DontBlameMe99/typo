@@ -1,3 +1,4 @@
+import { deferred } from '../deferred'
 import { localBytes, send } from '../web-page'
 import type { CompileRequest } from './protocol'
 
@@ -13,32 +14,31 @@ const start = (async () => {
     new Blob([code as Uint8Array<ArrayBuffer>], { type: 'text/javascript' })
   )
   const worker = new Worker(url)
-  const ready = new Promise<void>((resolve, reject) => {
-    worker.onmessage = (event) => {
-      if (event.data.type === 'ready') {
-        URL.revokeObjectURL(url)
-        resolve()
-      } else {
-        if (event.data.type === 'error' && event.data.id == null)
-          reject(new Error(event.data.message))
-        else send(event.data)
-      }
-    }
-    worker.onerror = (event) => {
+  const ready = deferred<void>()
+  worker.onmessage = (event) => {
+    if (event.data.type === 'ready') {
       URL.revokeObjectURL(url)
-      const detail =
-        !event.message || /^script error\.?$/iu.test(event.message)
-          ? 'Android did not provide script error details. Reopen the note to retry.'
-          : event.message
-      const location = event.filename
-        ? `\n${event.filename.split('/').pop()}, line ${event.lineno}, column ${event.colno}`
-        : ''
-      const message = `PDF compiler worker failed.\n${detail}${location}`
-      reject(new Error(message))
-      send({ type: 'crash', id: activeId, message })
+      ready.resolve()
+    } else {
+      if (event.data.type === 'error' && event.data.id == null)
+        ready.reject(new Error(event.data.message))
+      else send(event.data)
     }
-  })
-  void ready.catch(() => {})
+  }
+  worker.onerror = (event) => {
+    URL.revokeObjectURL(url)
+    const detail =
+      !event.message || /^script error\.?$/iu.test(event.message)
+        ? 'Android did not provide script error details. Reopen the note to retry.'
+        : event.message
+    const location = event.filename
+      ? `\n${event.filename.split('/').pop()}, line ${event.lineno}, column ${event.colno}`
+      : ''
+    const message = `PDF compiler worker failed.\n${detail}${location}`
+    ready.reject(new Error(message))
+    send({ type: 'crash', id: activeId, message })
+  }
+  void ready.promise.catch(() => {})
   const [wasm, ...fonts] = await Promise.all(
     [
       'compiler.wasm',
@@ -53,7 +53,7 @@ const start = (async () => {
     { type: 'init', wasm, fonts },
     [wasm, ...fonts].map((bytes) => bytes.buffer)
   )
-  await ready
+  await ready.promise
   return worker
 })()
 window.typoCompile = async (request) => {

@@ -1,6 +1,5 @@
 import { beforeAll, expect, test } from 'bun:test'
-import { compilerMessage } from '../src/compiler/message'
-import type { CompileRequest } from '../src/compiler/protocol'
+import { type CompileRequest, compilerMessage } from '../src/compiler/protocol'
 import { fromBase64, toBase64 } from '../src/web-page'
 
 type Message = { type: string; id?: number; message?: string; base64?: string }

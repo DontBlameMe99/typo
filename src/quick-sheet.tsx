@@ -20,7 +20,10 @@ import {
 import { finishQuickTile, toastQuickFailure } from './quick-tile-native'
 import { markQuickTileOpened } from './quick-tile-session'
 import { markStartup, reportStartup } from './startup'
+import { errorMessage } from './text'
 import { ThemeProvider, useTheme } from './theme'
+import type { Vault } from './types'
+import { readSavedVaultSync } from './vault'
 
 const fonts = { DMSans_400Regular, DMSans_600SemiBold }
 
@@ -136,7 +139,7 @@ export function useQuickClose(): () => void {
 }
 
 export function toastQuickError(cause: unknown, fallback: string): void {
-  toastQuickFailure(quickErrorText(cause, fallback))
+  toastQuickFailure(errorMessage(cause, fallback))
 }
 export function QuickStatus({
   status,
@@ -308,8 +311,21 @@ export function useQuickFormStyles(bodyMinHeight: number) {
   return useMemo(() => formStyles(colors, bodyMinHeight, fonts), [colors, bodyMinHeight, fonts])
 }
 
-export function quickErrorText(error: unknown, fallback: string): string {
-  return error instanceof Error ? error.message : fallback
+type SavedVault =
+  | { kind: 'ready'; vault: Vault }
+  | { kind: 'missing'; message: string }
+  | { kind: 'error'; message: string }
+
+// Every quick sheet opens on the same saved-vault read. The follow-up after
+// this (template, target, index) stays with each sheet.
+export function savedVaultOrMessage(fallback: string): SavedVault {
+  try {
+    const vault = readSavedVaultSync()
+    if (!vault) return { kind: 'missing', message: 'Choose a notes folder in Typo first.' }
+    return { kind: 'ready', vault }
+  } catch (cause) {
+    return { kind: 'error', message: errorMessage(cause, fallback) }
+  }
 }
 
 function formStyles(

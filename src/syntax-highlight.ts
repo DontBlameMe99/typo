@@ -1,6 +1,6 @@
 // Tree-sitter highlighting runs in a WebView a quick sheet cannot
 // wait for. This scanner styles short notes and never changes text.
-export type HighlightToken = { text: string; style: string | null }
+type HighlightToken = { text: string; style: string | null }
 
 const keywords = new Set([
   'auto',

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { KeyboardAvoidingView, ScrollView, Text, View } from 'react-native'
+import { useAlive } from './app/shared'
 import { listHeadings } from './append'
 import {
   type QuickAppendTarget,
@@ -10,7 +11,7 @@ import {
   QuickSheetRoot,
   QuickStatus,
   QuickToolbar,
-  quickErrorText,
+  savedVaultOrMessage,
   toastQuickError,
   useQuickCapture,
   useQuickClose,
@@ -20,8 +21,9 @@ import {
   useQuickVaultReady,
 } from './quick-sheet'
 import { SyntaxTextInput } from './SyntaxTextInput'
+import { errorMessage } from './text'
 import type { Vault } from './types'
-import { appendToNoteAtPath, readNoteAtPath, readSavedVaultSync } from './vault'
+import { appendToNoteAtPath, readNoteAtPath } from './vault'
 
 export default function QuickAppendRoot() {
   return (
@@ -43,19 +45,18 @@ function QuickAppend() {
   const capture = useQuickCapture()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [text, setText] = useState('')
-  const alive = useRef(true)
+  const alive = useAlive()
   const submitted = useRef(false)
 
   useEffect(() => {
-    alive.current = true
+    const saved = savedVaultOrMessage('Could not append to the note.')
+    if (!alive.current) return
+    if (saved.kind !== 'ready') {
+      setState(saved)
+      return
+    }
     let ready: { vault: Vault; target: QuickAppendTarget }
     try {
-      const vault = readSavedVaultSync()
-      if (!alive.current) return
-      if (!vault) {
-        setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
-        return
-      }
       const target = readQuickAppendTarget()
       if (!target) {
         setState({
@@ -64,19 +65,19 @@ function QuickAppend() {
         })
         return
       }
-      if (target.vaultUri !== vault.uri) {
+      if (target.vaultUri !== saved.vault.uri) {
         setState({
           kind: 'missing',
           message: 'The quick append target belongs to another folder. Choose it again in Typo.',
         })
         return
       }
-      ready = { vault, target }
+      ready = { vault: saved.vault, target }
     } catch (cause) {
       if (alive.current)
         setState({
           kind: 'error',
-          message: quickErrorText(cause, 'Could not append to the note.'),
+          message: errorMessage(cause, 'Could not append to the note.'),
         })
       return
     }
@@ -101,14 +102,11 @@ function QuickAppend() {
         if (alive.current)
           setState({
             kind: 'error',
-            message: quickErrorText(cause, 'Could not append to the note.'),
+            message: errorMessage(cause, 'Could not append to the note.'),
           })
       }
     })()
-    return () => {
-      alive.current = false
-    }
-  }, [])
+  }, [alive])
 
   useQuickVaultReady(state.kind === 'ready')
   const close = useQuickClose()

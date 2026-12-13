@@ -2,7 +2,7 @@ import { markStartup } from './src/startup'
 import 'react-native-gesture-handler'
 import { registerRootComponent } from 'expo'
 import { AppRegistry } from 'react-native'
-import App from './App'
+import App from './src/app/App'
 
 markStartup('bundle')
 AppRegistry.registerComponent('quickNote', () => require('./src/QuickNote').default)

@@ -5,6 +5,7 @@ import {
   checkCreated,
   createVaultFile,
   discard,
+  documentId,
   ensureVaultDirectory,
   entriesNamed,
   type ListedEntry,
@@ -16,6 +17,7 @@ import {
   outputEntries,
   resolveNoteDirectory,
   SAF,
+  writeVerifiedCopyAndRemove,
   writeVerifiedFile,
 } from './vault-io'
 
@@ -114,25 +116,9 @@ export async function trashNote(vault: Vault, note: Note): Promise<TrashedNote> 
     'The document provider did not create the requested trash filename.',
     true
   )
-  let removing = false
   try {
-    await writeVerifiedFile(uri, source, 'The trash copy could not be verified.')
-    removing = true
-    try {
-      await FileSystem.deleteAsync(note.uri, { idempotent: false })
-    } catch (cause) {
-      // A provider can report delete failure after removing the
-      // document. Drop the copy only when the source is present.
-      const exists = await FileSystem.getInfoAsync(note.uri)
-        .then((info) => info.exists)
-        .catch(() => undefined)
-      if (exists !== false) {
-        if (exists) removing = false
-        throw cause
-      }
-    }
+    await writeVerifiedCopyAndRemove(uri, source, note.uri, 'The trash copy could not be verified.')
   } catch (cause) {
-    if (!removing) await discard(uri)
     throw new Error(`Cannot move "${note.path}" to trash: ${message(cause)}`)
   } finally {
     forgetTrashedListing()
@@ -304,8 +290,8 @@ async function trashRoot(vault: Vault): Promise<ListedEntry | undefined> {
 function inTrash(root: ListedEntry, uri: string): boolean {
   if (uri.startsWith(`${root.uri}/`)) return true
   try {
-    const id = decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1))
-    const rootId = decodeURIComponent(root.uri.slice(root.uri.lastIndexOf('/') + 1))
+    const id = documentId(uri)
+    const rootId = documentId(root.uri)
     return id.startsWith(`${rootId}/`)
   } catch {
     return false

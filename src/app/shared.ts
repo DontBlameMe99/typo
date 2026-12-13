@@ -98,14 +98,7 @@ export function useAlive() {
   return alive
 }
 
-export function parentFolder(path: string): string {
-  const end = path.lastIndexOf('/')
-  return end === -1 ? '' : path.slice(0, end)
-}
-
-export function folderName(path: string): string {
-  return path.slice(path.lastIndexOf('/') + 1)
-}
+export { folderName, parentFolder } from '../core'
 
 export function folderPathLabel(path: string, vaultName: string): string {
   if (!path) return vaultName

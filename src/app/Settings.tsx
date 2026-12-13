@@ -46,7 +46,6 @@ type SettingsTab = (typeof SETTINGS_TABS)[number]['value']
 
 export function Settings({
   vault,
-  vaultName,
   notes,
   quickTarget,
   picking,
@@ -59,7 +58,6 @@ export function Settings({
   initialTab,
 }: {
   vault: Vault
-  vaultName: string
   notes: Note[]
   quickTarget: QuickAppendTarget | null
   picking: boolean
@@ -77,9 +75,6 @@ export function Settings({
   const [quickOpen, setQuickOpen] = useState(false)
   const [trashOpen, setTrashOpen] = useState(false)
   const [tab, setTab] = useState<SettingsTab>(initialTab ?? 'interface')
-  useEffect(() => {
-    if (initialTab) setTab(initialTab)
-  }, [initialTab])
   const scroll = useRef<ScrollViewInstance>(null)
   const dismiss = useRef<Dismiss>(() => {})
   const custom = settings.customAccent
@@ -118,9 +113,9 @@ export function Settings({
                 <SheetRow
                   icon="folderOpen"
                   title="Notes folder"
-                  detail={vaultName}
+                  detail={vault.name}
                   trailingIcon="swap"
-                  accessibilityLabel={`Notes folder: ${vaultName}. Choose folder`}
+                  accessibilityLabel={`Notes folder: ${vault.name}. Choose folder`}
                   disabled={picking}
                   onPress={onChangeFolder}
                   style={picking && s.disabled}
@@ -160,11 +155,14 @@ export function Settings({
               />
               <View style={s.flavorRow}>
                 <View accessibilityRole="radiogroup" style={s.flavorLight}>
-                  <FlavorOption
-                    flavor={lightFlavorNames[0]}
-                    selected={settings.lightFlavor === lightFlavorNames[0]}
-                    onPress={() => updateSettings({ lightFlavor: lightFlavorNames[0] })}
-                  />
+                  {lightFlavorNames.map((flavor) => (
+                    <FlavorOption
+                      key={flavor}
+                      flavor={flavor}
+                      selected={settings.lightFlavor === flavor}
+                      onPress={() => updateSettings({ lightFlavor: flavor })}
+                    />
+                  ))}
                 </View>
                 <View style={s.flavorDivider} />
                 <View style={s.flavorDarkGroup}>

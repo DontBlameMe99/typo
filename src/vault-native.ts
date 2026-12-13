@@ -15,14 +15,16 @@ type TypoVaultModule = {
 
 const nativeModule = requireOptionalNativeModule<TypoVaultModule>('TypoVault')
 
-export function readVaultText(uri: string): Promise<string | null> | null {
-  const pending = nativeModule?.readText(uri)
+function readNativeString(pending: Promise<string> | undefined): Promise<string | null> | null {
   return pending ? pending.then((text) => (typeof text === 'string' ? text : null)) : null
 }
 
+export function readVaultText(uri: string): Promise<string | null> | null {
+  return readNativeString(nativeModule?.readText(uri))
+}
+
 export function readVaultBase64(uri: string, maxBytes: number): Promise<string | null> | null {
-  const pending = nativeModule?.readBase64(uri, maxBytes)
-  return pending ? pending.then((text) => (typeof text === 'string' ? text : null)) : null
+  return readNativeString(nativeModule?.readBase64(uri, maxBytes))
 }
 
 export async function listVaultEntries(uri: string): Promise<VaultEntry[] | null> {

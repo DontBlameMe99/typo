@@ -31,21 +31,22 @@ function parsePdfRecord(value: unknown, directory: string): PdfRecord | null {
   return record
 }
 
+function sharedPromise<T>(start: () => Promise<T>): () => Promise<T> {
+  let pending: Promise<T> | null = null
+  return () =>
+    (pending ??= start().catch((cause: unknown) => {
+      pending = null
+      throw cause
+    }))
+}
+
 export function pdfStorage(vaultUri: string) {
   if (!FileSystem.cacheDirectory) throw new Error('Private cache storage is unavailable.')
   const directory = `${FileSystem.cacheDirectory}typo-compiled/${CACHE_VERSION}/${fingerprint(vaultUri)}/`
   const manifest = (path: string) => `${directory}${fingerprint(path)}.json`
-  let directoryReady: Promise<void> | null = null
-  const ready = () => {
-    directoryReady ??= FileSystem.makeDirectoryAsync(directory, { intermediates: true }).catch(
-      (cause: unknown) => {
-        directoryReady = null
-        throw cause
-      }
-    )
-    return directoryReady
-  }
-  let pruned: Promise<void> | null = null
+  const ready = sharedPromise(() =>
+    FileSystem.makeDirectoryAsync(directory, { intermediates: true })
+  )
   const OBSERVED_MAX_AGE = 5_000
   const observed = new Map<string, { stamp: string; at: number }>()
   const stat = (uri: string): string | null => {
@@ -58,29 +59,23 @@ export function pdfStorage(vaultUri: string) {
       return null
     }
   }
-  const prune = () => {
-    pruned ??= (async () => {
-      await ready()
-      const names = await FileSystem.readDirectoryAsync(directory)
-      const retained = new Set<string>()
-      for (const name of names.filter((name) => name.endsWith('.json'))) {
-        try {
-          const record = JSON.parse(await FileSystem.readAsStringAsync(`${directory}${name}`))
-          if (typeof record.uri === 'string') retained.add(record.uri)
-        } catch {}
-      }
-      await Promise.all(
-        names
-          .filter((name) => name.endsWith('.pdf') && !retained.has(`${directory}${name}`))
-          .map((name) => FileSystem.deleteAsync(`${directory}${name}`, { idempotent: true }))
-      )
-      observed.clear()
-    })().catch((cause: unknown) => {
-      pruned = null
-      throw cause
-    })
-    return pruned
-  }
+  const prune = sharedPromise(async () => {
+    await ready()
+    const names = await FileSystem.readDirectoryAsync(directory)
+    const retained = new Set<string>()
+    for (const name of names.filter((name) => name.endsWith('.json'))) {
+      try {
+        const record = JSON.parse(await FileSystem.readAsStringAsync(`${directory}${name}`))
+        if (typeof record.uri === 'string') retained.add(record.uri)
+      } catch {}
+    }
+    await Promise.all(
+      names
+        .filter((name) => name.endsWith('.pdf') && !retained.has(`${directory}${name}`))
+        .map((name) => FileSystem.deleteAsync(`${directory}${name}`, { idempotent: true }))
+    )
+    observed.clear()
+  })
   return {
     async read(path: string): Promise<PdfRecord | null> {
       try {

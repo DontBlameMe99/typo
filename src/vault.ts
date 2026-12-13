@@ -5,8 +5,10 @@ import {
   buildNoteSource,
   DEFAULT_TEMPLATE,
   extractTitle,
+  folderName,
   isRootTemplate,
   noteFilename,
+  parentFolder,
   validateNoteTemplate,
 } from './core'
 import type { Note, Vault } from './types'
@@ -32,6 +34,7 @@ import {
   SAF,
   withNoteWrite,
   writeSource,
+  writeVerifiedCopyAndRemove,
   writeVerifiedFile,
 } from './vault-io'
 import { listVaultEntries, readVaultText } from './vault-native'
@@ -174,7 +177,7 @@ export async function scanVault(
 
 // A provider can rewrite a file without changing size or mtime.
 // Trust a stamp as a read for 60 seconds only, with both values.
-export type ScanStamp = {
+type ScanStamp = {
   size: number
   modifiedAt: number
   readAt: number
@@ -323,25 +326,31 @@ export async function scanVaultLibrary(
 
   await walk([{ uri: vault.uri, path: '', output: false }], true)
 
+  const readStamped = async (
+    uri: string,
+    size: number | null,
+    modified: number | null,
+    titleOnMiss: (text: string) => string
+  ) => {
+    const stamp = freshStamp(stamps, uri, size, modified)
+    if (stamp) return { text: stamp.source, title: stamp.title }
+    const text = await readNoteSource(uri, cancelled)
+    const title = titleOnMiss(text)
+    if (stamps && size !== null && modified !== null)
+      stamps.set(uri, { size, modifiedAt: modified, readAt: Date.now(), source: text, title })
+    return { text, title }
+  }
+
   const read = async (entries: NoteEntry[]) => {
     await boundedMap(
       entries,
       async ({ uri, path, modifiedAt: modified, size }) => {
         if (cancelled()) throw new Error('Indexing cancelled.')
         try {
-          const stamp = freshStamp(stamps, uri, size, modified)
-          let source: string
-          let title: string
-          if (stamp) {
-            source = stamp.source
-            title = stamp.title
-          } else {
-            source = await readNoteSource(uri, cancelled)
+          const { text: source, title } = await readStamped(uri, size, modified, (text) => {
             if (cancelled()) throw new Error('Indexing cancelled.')
-            title = extractTitle(source, documentName(uri))
-            if (stamps && size !== null && modified !== null)
-              stamps.set(uri, { size, modifiedAt: modified, readAt: Date.now(), source, title })
-          }
+            return extractTitle(text, documentName(uri))
+          })
           notes.push({
             uri,
             path,
@@ -382,21 +391,7 @@ export async function scanVaultLibrary(
     async ({ uri, stem, modifiedAt: modified, size }) => {
       if (cancelled()) throw new Error('Indexing cancelled.')
       try {
-        const stamp = freshStamp(stamps, uri, size, modified)
-        let text: string
-        if (stamp) {
-          text = stamp.source
-        } else {
-          text = await readNoteSource(uri, cancelled)
-          if (stamps && size !== null && modified !== null)
-            stamps.set(uri, {
-              size,
-              modifiedAt: modified,
-              readAt: Date.now(),
-              source: text,
-              title: '',
-            })
-        }
+        const { text } = await readStamped(uri, size, modified, () => '')
         const lines = text.trim().toLowerCase().split(/\s+/u)
         if (!/^[0-9a-f]{64}$/u.test(lines[0] ?? '')) return
         hashes.set(stem, lines[0])
@@ -485,9 +480,7 @@ export async function moveNoteToFolder(vault: Vault, note: Note, directory: stri
   const filename = movableNoteName(note.path)
   const segments = noteDirectorySegments(directory)
   const parent = await resolveNoteDirectory(vault, segments)
-  const currentParent = note.path.includes('/')
-    ? note.path.slice(0, note.path.lastIndexOf('/'))
-    : ''
+  const currentParent = parentFolder(note.path)
   if (parent.path === currentParent) {
     throw new Error(`This note is already in "${parent.label}".`)
   }
@@ -502,23 +495,9 @@ export async function moveNoteToFolder(vault: Vault, note: Note, directory: stri
     existing,
     'The document provider did not create the requested moved filename.'
   )
-  let removing = false
   try {
-    await writeVerifiedFile(uri, source, 'The moved copy could not be verified.')
-    removing = true
-    try {
-      await FileSystem.deleteAsync(note.uri, { idempotent: false })
-    } catch (cause) {
-      const exists = await FileSystem.getInfoAsync(note.uri)
-        .then((info) => info.exists)
-        .catch(() => undefined)
-      if (exists !== false) {
-        if (exists) removing = false
-        throw cause
-      }
-    }
+    await writeVerifiedCopyAndRemove(uri, source, note.uri, 'The moved copy could not be verified.')
   } catch (cause) {
-    if (!removing) await discard(uri)
     throw new Error(`Cannot move "${note.path}": ${message(cause)}`)
   }
   return {
@@ -736,7 +715,7 @@ export async function readNote(note: Note): Promise<Note> {
   return {
     ...note,
     source,
-    title: extractTitle(source, note.path.slice(note.path.lastIndexOf('/') + 1)),
+    title: extractTitle(source, folderName(note.path)),
     modifiedAt: null,
     pdfHash: undefined,
   }
@@ -755,7 +734,7 @@ export async function saveNote(note: Note, source: string): Promise<Note> {
     return {
       uri: note.uri,
       path: note.path,
-      title: extractTitle(source, note.path.slice(note.path.lastIndexOf('/') + 1)),
+      title: extractTitle(source, folderName(note.path)),
       source,
       modifiedAt: modifiedAt(await entryInfo(note.uri)),
     }
@@ -763,7 +742,7 @@ export async function saveNote(note: Note, source: string): Promise<Note> {
 }
 
 function sourceFilename(path: string): string {
-  const name = path.slice(path.lastIndexOf('/') + 1)
+  const name = folderName(path)
   if (
     !name ||
     name === '.' ||

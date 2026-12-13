@@ -3,16 +3,14 @@ import type { Diagnostic } from './compiler/diagnostics'
 import { diagnosticsOf, isDiagnosticsFailure } from './compiler/protocol'
 import { CompilationQueue } from './compiler/queue'
 import type { PdfPreview, PdfWorkspace } from './compiler/workspace'
+import { errorMessage } from './text'
 import { hasCurrentPdf, type Note } from './types'
 import { preparePdf, releasePdf } from './vault-pdf'
 
 const RETRY_DELAY = 15000
 const RETRY_LIMIT = 3
 
-const message = (cause: unknown) =>
-  cause instanceof Error ? cause.message : 'Cannot update the PDF.'
-
-type Preview = Pick<PdfPreview, 'source' | 'uri'>
+type PreparedPdf = Pick<PdfPreview, 'source' | 'uri'>
 
 export function useAutoPdf(input: {
   note: Note
@@ -24,10 +22,10 @@ export function useAutoPdf(input: {
   latest.current = input
   const queue = useRef<CompilationQueue<PdfPreview> | null>(null)
   const firstRequest = useRef(true)
-  const external = useRef<Preview | null>(null)
-  const preparing = useRef<Promise<Preview | null> | null>(null)
+  const external = useRef<PreparedPdf | null>(null)
+  const preparing = useRef<Promise<PreparedPdf | null> | null>(null)
   const retries = useRef(0)
-  const [preview, setPreview] = useState<Preview | null>(null)
+  const [preview, setPreview] = useState<PreparedPdf | null>(null)
   const [phase, setPhase] = useState<'pending' | 'ready' | 'error'>('pending')
   const [error, setError] = useState<string | null>(null)
   const [diagnostics, setDiagnostics] = useState<Diagnostic[]>([])
@@ -81,7 +79,7 @@ export function useAutoPdf(input: {
       },
       error(cause) {
         setPhase('error')
-        setError(message(cause))
+        setError(errorMessage(cause, 'Cannot update the PDF.'))
         setDiagnostics(diagnosticsOf(cause))
         if (isDiagnosticsFailure(cause) || retries.current >= RETRY_LIMIT) return
         retries.current++
@@ -89,7 +87,7 @@ export function useAutoPdf(input: {
       },
     })
     let revalidate = false
-    const prepare = async (): Promise<Preview | null> => {
+    const prepare = async (): Promise<PreparedPdf | null> => {
       const cached = await input.workspace.previous(note).catch(() => null)
       if (cached) {
         revalidate = cached.stale === true

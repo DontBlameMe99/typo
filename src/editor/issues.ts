@@ -6,7 +6,7 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from '@codemirror/view'
-import type { EditorTheme } from './document'
+import type { EditorTheme } from './protocol'
 
 export type EditorIssue = {
   line: number | null

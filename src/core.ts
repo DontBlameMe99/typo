@@ -17,6 +17,15 @@ export function isRootTemplate(path: string): boolean {
   return path.toLowerCase() === 'template.typ'
 }
 
+export function parentFolder(path: string): string {
+  const end = path.lastIndexOf('/')
+  return end === -1 ? '' : path.slice(0, end)
+}
+
+export function folderName(path: string): string {
+  return path.slice(path.lastIndexOf('/') + 1)
+}
+
 export function noteFilename(title: string): string {
   const value = title.normalize('NFC').trim()
   if (!value) throw new Error('Give your note a title.')
@@ -82,24 +91,26 @@ export function notePreview(note: Note, limit = 220): string {
   let blockComment = false
   let lineStart = 0
   let lineEnd = note.source.indexOf('\n')
+  const bracketDelta = (line: string) =>
+    (line.match(/[[{(]/gu)?.length ?? 0) - (line.match(/[\])}]/gu)?.length ?? 0)
+  const append = (text: string) => {
+    preview += `${preview ? ' ' : ''}${text}`
+    return preview.length > limit
+  }
   while (lineStart <= note.source.length) {
     const raw = note.source.slice(lineStart, lineEnd < 0 ? note.source.length : lineEnd)
     lineStart = lineEnd < 0 ? note.source.length + 1 : lineEnd + 1
     lineEnd = note.source.indexOf('\n', lineStart)
     if (directiveDepth > 0) {
-      directiveDepth += (raw.match(/[[{(]/gu)?.length ?? 0) - (raw.match(/[\])}]/gu)?.length ?? 0)
+      directiveDepth += bracketDelta(raw)
       continue
     }
     if (!fenced && !blockComment && DIRECTIVE.test(raw)) {
-      directiveDepth = Math.max(
-        0,
-        (raw.match(/[[{(]/gu)?.length ?? 0) - (raw.match(/[\])}]/gu)?.length ?? 0)
-      )
+      directiveDepth = Math.max(0, bracketDelta(raw))
       continue
     }
     if (!fenced && !blockComment && PLAIN_PREVIEW.test(raw)) {
-      preview += `${preview ? ' ' : ''}${raw}`
-      if (preview.length > limit) break
+      if (append(raw)) break
       continue
     }
     const trimmed = raw.trim()
@@ -126,10 +137,7 @@ export function notePreview(note: Note, limit = 220): string {
       .replace(PREVIEW_MARKUP, '')
       .replace(/\s+/gu, ' ')
       .trim()
-    if (text) {
-      preview += `${preview ? ' ' : ''}${text}`
-      if (preview.length > limit) break
-    }
+    if (text && append(text)) break
   }
   const joined = preview
   const cut = joined.lastIndexOf(' ', limit)
@@ -219,8 +227,9 @@ export function noteTime(modifiedAt: number | null, now = Date.now()): string {
 }
 export function extractTitle(source: string, fallback: string): string {
   if (isRootTemplate(fallback)) return 'Template'
+  const cleaned = fallback.replace(/\.typ$/iu, '').replace(/_/gu, ' ')
   const start = /#title\s*\[/u.exec(source)
-  if (!start) return fallback.replace(/\.typ$/iu, '').replace(/_/gu, ' ')
+  if (!start) return cleaned
   let depth = 1
   let title = ''
   for (let i = start.index + start[0].length; i < source.length; i++) {
@@ -234,7 +243,7 @@ export function extractTitle(source: string, fallback: string): string {
     if (depth === 0) return title.replace(/\s+/gu, ' ').trim() || fallback
     title += character
   }
-  return fallback.replace(/\.typ$/iu, '').replace(/_/gu, ' ')
+  return cleaned
 }
 
 export const noteSortValues = ['name-asc', 'name-desc', 'modified-desc', 'modified-asc'] as const
