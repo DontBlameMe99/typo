@@ -1,29 +1,26 @@
 import { File } from 'expo-file-system'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { View } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { FolderSheet } from './app/FolderSheet'
+import { useAlive } from './app/shared'
 import { announceNoteImported } from './import-events'
 import { invalidateVaultIndex, loadVaultIndexSync } from './library-cache'
 import {
   QuickSheetRoot,
   QuickStatus,
   QuickToolbar,
-  quickErrorText,
+  savedVaultOrMessage,
   toastQuickError,
   useQuickClose,
   useQuickSheet,
   useQuickStyles,
   useQuickVaultReady,
 } from './quick-sheet'
+import { errorMessage } from './text'
 import type { Vault } from './types'
-import {
-  importTypDocument,
-  listNoteDirectories,
-  readSavedVaultSync,
-  sharedTypName,
-  sharedTypSource,
-} from './vault'
+import { importTypDocument, listNoteDirectories, sharedTypName, sharedTypSource } from './vault'
+import { documentId } from './vault-io'
 
 type LoadState =
   | { kind: 'loading' }
@@ -56,14 +53,13 @@ export default function TypImport({
 function ImportSheet({ uri, name, error }: { uri: string; name: string; error: string }) {
   const s = useQuickStyles()
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
-  const alive = useRef(true)
+  const alive = useAlive()
 
   useQuickVaultReady(state.kind === 'ready', true)
   const close = useQuickClose()
   useQuickSheet(close)
 
   useEffect(() => {
-    alive.current = true
     if (error) {
       setState({ kind: 'error', message: error })
       return
@@ -76,23 +72,15 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
     try {
       filename = sharedTypName(sharedName(uri, name))
     } catch (cause) {
-      setState({ kind: 'error', message: quickErrorText(cause, 'That filename is not safe.') })
+      setState({ kind: 'error', message: errorMessage(cause, 'That filename is not safe.') })
       return
     }
-    let vault: Vault | null
-    try {
-      vault = readSavedVaultSync()
-    } catch (cause) {
-      setState({
-        kind: 'error',
-        message: quickErrorText(cause, 'Could not prepare the shared note.'),
-      })
+    const saved = savedVaultOrMessage('Could not prepare the shared note.')
+    if (saved.kind !== 'ready') {
+      setState(saved)
       return
     }
-    if (!vault) {
-      setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
-      return
-    }
+    const vault = saved.vault
     const bytes = (async () => {
       const read = await new File(uri).bytes()
       sharedTypSource(read)
@@ -109,10 +97,7 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
         })
         .catch(() => {})
     }
-    return () => {
-      alive.current = false
-    }
-  }, [error, name, uri])
+  }, [alive, error, name, uri])
 
   async function importTo(directory: string) {
     if (state.kind !== 'ready') return
@@ -179,7 +164,7 @@ function ImportSheet({ uri, name, error }: { uri: string; name: string; error: s
 
 function sharedName(uri: string, title: string): string {
   try {
-    const segment = decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1))
+    const segment = documentId(uri)
     const candidate = segment.slice(segment.lastIndexOf('/') + 1)
     if (/\.typ$/iu.test(candidate)) return candidate
   } catch {}

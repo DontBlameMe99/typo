@@ -13,3 +13,8 @@ export function foldSearchText(text: string, plain = isAsciiText(text)): string 
   if (plain) return UPPERCASE.test(text) ? text.toLowerCase() : text
   return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase()
 }
+
+export function errorMessage(error: unknown, fallback?: string): string {
+  if (error instanceof Error) return error.message
+  return fallback ?? String(error)
+}

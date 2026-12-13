@@ -1,11 +1,12 @@
 import type * as React from 'react'
 import { useEffect, useRef, useState } from 'react'
 import { KeyboardAvoidingView, ScrollView, TextInput, View } from 'react-native'
+import { useAlive } from './app/shared'
 import {
   QuickSheetRoot,
   QuickStatus,
   QuickToolbar,
-  quickErrorText,
+  savedVaultOrMessage,
   toastQuickError,
   useQuickCapture,
   useQuickClose,
@@ -17,7 +18,7 @@ import {
 import { SyntaxTextInput } from './SyntaxTextInput'
 import { useTheme } from './theme'
 import type { Vault } from './types'
-import { createNote, readSavedVaultSync, readTemplate } from './vault'
+import { createNote, readTemplate } from './vault'
 export default function QuickNoteRoot() {
   return (
     <QuickSheetRoot>
@@ -51,29 +52,20 @@ function QuickNote() {
   const submitted = useRef(false)
   const bodyRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const template = useRef<Promise<TemplateResult> | null>(null)
-  const alive = useRef(true)
+  const alive = useAlive()
 
   useEffect(() => {
-    alive.current = true
-    void (async () => {
-      try {
-        const vault = readSavedVaultSync()
-        if (!alive.current) return
-        if (!vault) {
-          setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
-          return
-        }
-        template.current = loadTemplate(vault)
-        setState({ kind: 'ready', vault })
-      } catch (cause) {
-        if (alive.current)
-          setState({ kind: 'error', message: quickErrorText(cause, 'Could not create the note.') })
-      }
-    })()
-    return () => {
-      alive.current = false
+    const saved = savedVaultOrMessage('Could not create the note.')
+    if (!alive.current) return
+    if (saved.kind !== 'ready') {
+      setState(saved)
+      return
     }
-  }, [])
+    // Start the template read now. The form does not wait for it, so the
+    // first frame never sits on a SAF round trip.
+    template.current = loadTemplate(saved.vault)
+    setState(saved)
+  }, [alive])
 
   const close = useQuickClose()
   useQuickVaultReady(state.kind === 'ready')

@@ -1,5 +1,6 @@
 import { Directory, File, FileMode } from 'expo-file-system'
 import * as FileSystem from 'expo-file-system/legacy'
+import { errorMessage } from './text'
 import type { Vault } from './types'
 import { listVaultEntries } from './vault-native'
 
@@ -23,7 +24,7 @@ export type OutputListings = Map<
 >
 
 export function message(error: unknown): string {
-  return error instanceof Error ? error.message : String(error)
+  return errorMessage(error)
 }
 
 export async function discard(uri: string): Promise<void> {

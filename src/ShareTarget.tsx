@@ -10,6 +10,7 @@ import {
   TextInput,
   View,
 } from 'react-native'
+import { useAlive } from './app/shared'
 import { isRootTemplate } from './core'
 import { Icon } from './icons'
 import { invalidateVaultIndex, loadVaultIndexSync } from './library-cache'
@@ -17,7 +18,7 @@ import {
   QuickSheetRoot,
   QuickStatus,
   QuickToolbar,
-  quickErrorText,
+  savedVaultOrMessage,
   toastQuickError,
   useQuickCapture,
   useQuickClose,
@@ -29,16 +30,11 @@ import {
 } from './quick-sheet'
 import { SearchBox } from './SearchBox'
 import { SyntaxTextInput } from './SyntaxTextInput'
+import { errorMessage } from './text'
 import { useTheme } from './theme'
 import type { Note, Vault } from './types'
 import { escapeTypstText } from './typst-escape'
-import {
-  appendTextToNoteAtPath,
-  createNote,
-  readSavedVaultSync,
-  readTemplate,
-  scanVault,
-} from './vault'
+import { appendTextToNoteAtPath, createNote, readTemplate, scanVault } from './vault'
 
 type LoadState =
   | { kind: 'loading' }
@@ -70,22 +66,22 @@ function ShareSheet({ text }: { text: string }) {
   const [body, setBody] = useState(shared)
   const submitted = useRef(false)
   const template = useRef<Promise<TemplateResult> | null>(null)
-  const alive = useRef(true)
+  const alive = useAlive()
 
   useEffect(() => {
-    alive.current = true
     if (!shared) {
       setState({ kind: 'missing', message: 'There is no text to add.' })
       return
     }
     void (async () => {
+      const saved = savedVaultOrMessage('Could not load your notes.')
+      if (!alive.current) return
+      if (saved.kind !== 'ready') {
+        setState(saved)
+        return
+      }
+      const vault = saved.vault
       try {
-        const vault = readSavedVaultSync()
-        if (!alive.current) return
-        if (!vault) {
-          setState({ kind: 'missing', message: 'Choose a notes folder in Typo first.' })
-          return
-        }
         const cached = loadVaultIndexSync(vault)?.notes
         setState({ kind: 'ready', vault, notes: cached ?? [] })
         if (!cached) {
@@ -94,13 +90,10 @@ function ShareSheet({ text }: { text: string }) {
         }
       } catch (cause) {
         if (alive.current)
-          setState({ kind: 'error', message: quickErrorText(cause, 'Could not load your notes.') })
+          setState({ kind: 'error', message: errorMessage(cause, 'Could not load your notes.') })
       }
     })()
-    return () => {
-      alive.current = false
-    }
-  }, [shared])
+  }, [alive, shared])
 
   useQuickVaultReady(state.kind === 'ready')
   const close = useQuickClose()
