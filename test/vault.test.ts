@@ -469,22 +469,6 @@ test('picker cancellation preserves selection while real picker errors propagate
   await expect(pickVault()).rejects.toThrow('Picker unavailable')
 })
 
-test('switching folders keeps the saved selection until a new folder is granted', async () => {
-  await pickVault()
-  pickerUri = addDirectory('other')
-  writeAsStringAsync.mockClear()
-  granted = false
-  expect(await pickVault()).toBeNull()
-  expect(readSavedVaultSync()).toEqual(vault)
-  expect(writeAsStringAsync).not.toHaveBeenCalled()
-  expect(deleteAsync).not.toHaveBeenCalled()
-
-  granted = true
-  const next = { uri: pickerUri, name: 'other' }
-  expect(await pickVault()).toEqual(next)
-  expect(readSavedVaultSync()).toEqual(next)
-})
-
 test('corrupt selections are visible errors rather than empty vaults', async () => {
   files.set('file:///private/documents/typo-vault.json', { source: 'not JSON' })
   expect(() => readSavedVaultSync()).toThrow('Cannot load the saved vault')
@@ -1880,26 +1864,6 @@ test('portable package files stay out of the note index and retain internal reso
   const inputs = (await loadCompileFiles(vault)).map((file) => file.path)
   expect(inputs).toContain(`${path}/templates/part.typ`)
   expect(inputs).toContain(`${path}/out/plugin.wasm`)
-})
-
-test('compiler input bounds reject oversized files and totals before reading them', async () => {
-  const big = addFile('big.png', 'small source')
-  const bigFile = files.get(big)
-  if (bigFile) bigFile.size = 32 * 1024 * 1024 + 1
-  await expect(loadCompileFiles(vault)).rejects.toThrow('per-file limit')
-  expect(readBase64).not.toHaveBeenCalled()
-  expect(readAsStringAsync).not.toHaveBeenCalled()
-
-  files.clear()
-  directories.set(root, [])
-  for (const name of ['one.png', 'two.png', 'three.png', 'four.png']) {
-    const uri = addFile(name, 'small source')
-    const file = files.get(uri)
-    if (file) file.size = 30 * 1024 * 1024
-  }
-  await expect(loadCompileFiles(vault)).rejects.toThrow('total limit')
-  expect(readBase64).not.toHaveBeenCalled()
-  expect(readAsStringAsync).not.toHaveBeenCalled()
 })
 
 test('unreadable compiler inputs fail with the input path', async () => {

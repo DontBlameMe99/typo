@@ -2,14 +2,6 @@ import { expect, test } from 'bun:test'
 import { readFileSync } from 'node:fs'
 import { parseSetupRoute } from '../src/setup-route'
 
-test('the vault setup route from a dead tile', () => {
-  expect(parseSetupRoute('typo://setup/vault')).toBe('vault-setup')
-})
-
-test('the settings library route from a dead append tile', () => {
-  expect(parseSetupRoute('typo://settings/library')).toBe('settings-library')
-})
-
 test('unrelated URLs and empty values do not route', () => {
   expect(parseSetupRoute('typo://settings/interface')).toBeNull()
   expect(parseSetupRoute('https://example.com/settings/library')).toBeNull()
@@ -37,7 +29,6 @@ test('the routes the tiles send still parse', () => {
   expect(kotlin).toContain('routeSettingsLibrary = "settings/library"')
   expect(append).toContain('routeVaultSetup')
   expect(append).toContain('routeSettingsLibrary')
-  for (const route of ['setup/vault', 'settings/library']) {
-    expect(parseSetupRoute(`typo://${route}`)).not.toBeNull()
-  }
+  expect(parseSetupRoute('typo://setup/vault')).toBe('vault-setup')
+  expect(parseSetupRoute('typo://settings/library')).toBe('settings-library')
 })

@@ -48,11 +48,7 @@ test('switching from Names to Everywhere hydrates sources once', () => {
   expect(transport.request(notes, 'on', 'all')?.updated).toEqual([])
   transport.request(notes, 'one', 'names')
   expect(transport.request(notes, 'one', 'all')?.updated).toEqual([])
-})
 
-test('edits while in Names are transferred when Everywhere is next used', () => {
-  const transport = new SearchTransport()
-  transport.request([note], 'one', 'all')
   const changed = { ...note, title: 'Changed', source: '= Changed' }
   expect(transport.request([changed], 'change', 'names')?.updated).toEqual([
     { path: changed.path, title: changed.title },

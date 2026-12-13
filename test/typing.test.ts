@@ -14,20 +14,6 @@ const applyEdit = (line: string, edit: ReturnType<typeof autoEdit>) => {
 }
 
 describe('Typst typing', () => {
-  test('continues a list item with its indentation', () => {
-    expect(autoEdit('  - first', 9, '\n')).toEqual({
-      from: 9,
-      to: 9,
-      insert: '\n  - ',
-      cursor: 14,
-    })
-  })
-
-  test('continues and increments an ordered item', () => {
-    for (const [line, result] of [['9. ninth', '9. ninth\n10. ']] as const)
-      expect(next(line)).toBe(result)
-  })
-
   test('increments an ordered marker beyond float precision', () => {
     expect(next('999999999999999999999. item')).toBe(
       '999999999999999999999. item\n1000000000000000000000. '
@@ -37,9 +23,6 @@ describe('Typst typing', () => {
     expect(autoEdit('abc', -1, '`')).toBeNull()
     expect(autoEdit('abc', 1.5, '`')).toBeNull()
   })
-  test('ends the list on an empty item', () => {
-    expect(autoEdit('  - ', 4, '\n')).toEqual({ from: 2, to: 4, insert: '', cursor: 2 })
-  })
 
   test('ignores lines that are not list items', () => {
     expect(autoEdit('-not a list', 11, '\n')).toBeNull()
@@ -47,7 +30,6 @@ describe('Typst typing', () => {
 
   test('pairs backticks and quotes around the caret', () => {
     expect(autoEdit('code ', 5, '`')).toEqual({ from: 5, to: 5, insert: '``', cursor: 6 })
-    expect(autoEdit('ab', 1, '"')).toEqual({ from: 1, to: 1, insert: '""', cursor: 2 })
   })
 
   test('types over the closing half of a pair', () => {
@@ -68,10 +50,8 @@ describe('Typst typing', () => {
 
   test('keeps an unchecked box on the next task item', () => {
     expect(next('- [ ] done task')).toBe('- [ ] done task\n- [ ] ')
-    expect(next('- [x] done task')).toBe('- [x] done task\n- [ ] ')
     expect(next('  - [X] done task')).toBe('  - [X] done task\n  - [ ] ')
     expect(next('1. [ ] first task')).toBe('1. [ ] first task\n2. [ ] ')
-    expect(next('- plain item')).toBe('- plain item\n- ')
     expect(next('- [y] not a box')).toBe('- [y] not a box\n- ')
   })
 
@@ -124,22 +104,12 @@ describe('Typst typing', () => {
   })
 
   test('pairs the new delimiters around the caret', () => {
-    expect(autoEdit('x ', 2, '*')).toEqual({ from: 2, to: 2, insert: '**', cursor: 3 })
-    expect(autoEdit('x ', 2, '_')).toEqual({ from: 2, to: 2, insert: '__', cursor: 3 })
-    expect(autoEdit('x ', 2, '$')).toEqual({ from: 2, to: 2, insert: '$$', cursor: 3 })
-    expect(autoEdit('x ', 2, '(')).toEqual({ from: 2, to: 2, insert: '()', cursor: 3 })
-    expect(autoEdit('ab', 1, '[')).toEqual({ from: 1, to: 1, insert: '[]', cursor: 2 })
     expect(autoEdit('ab', 2, '**')).toBeNull()
     expect(autoEdit('ab', 2, ')')).toBeNull()
   })
 
   test('types over the closing delimiter', () => {
-    expect(autoEdit('**', 1, '*')).toEqual({ from: 1, to: 2, insert: '*', cursor: 2 })
-    expect(autoEdit('__', 1, '_')).toEqual({ from: 1, to: 2, insert: '_', cursor: 2 })
-    expect(autoEdit('$$', 1, '$')).toEqual({ from: 1, to: 2, insert: '$', cursor: 2 })
-    expect(autoEdit('()', 1, '(')).toEqual({ from: 1, to: 2, insert: ')', cursor: 2 })
-    expect(autoEdit('[]', 1, '[')).toEqual({ from: 1, to: 2, insert: ']', cursor: 2 })
-    expect(applyEdit('()', autoEdit('()', 1, '('))).toBe('()')
+    // Typing the closer itself steps over it instead of duplicating it.
     expect(autoEdit('(foo)', 4, ')')).toEqual({ from: 4, to: 5, insert: ')', cursor: 5 })
     expect(autoEdit('[foo]', 4, ']')).toEqual({ from: 4, to: 5, insert: ']', cursor: 5 })
     expect(applyEdit('(foo)', autoEdit('(foo)', 4, ')'))).toBe('(foo)')

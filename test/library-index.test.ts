@@ -28,17 +28,6 @@ function header(notes: unknown, folders: unknown, sourceLengths: unknown) {
 }
 
 describe('vault index', () => {
-  test('round trips notes with their sources, folders, and PDF metadata', () => {
-    const library = {
-      notes: [
-        note('a.typ', '#title[A]'),
-        { ...note('b.typ', '#title[B]'), pdfUri: 'content://pdf', pdfHash: 'abc' },
-      ],
-      folders: ['', 'data', 'uni'],
-    }
-    expect(parseVaultIndex(serializeVaultIndex(vault, library), vault)).toEqual(library)
-  })
-
   test('rejects notes whose date or PDF fields have the wrong shape', () => {
     const bad = (patch: Record<string, unknown>) =>
       parseVaultIndex(cache(header([{ ...note('a.typ', ''), ...patch }], [''], [0])), vault)

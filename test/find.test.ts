@@ -25,14 +25,11 @@ test('returns source offsets when lowercasing changes length', () => {
   expect(findFirst('İxABC', 'abc')).toEqual({ start: 2, end: 5 })
   expect(findMatches('İxABCabc', 'abc')).toEqual([2, 5])
   expect(findMatches('aaaa', 'aa')).toEqual([0, 2])
+  expect(findSelections('😀 Café ABC', 'abc')).toEqual([{ start: 8, end: 11 }])
+  expect(findFirst('ΟΣ abc', 'ABC')).toEqual({ start: 3, end: 6 })
 })
 
 test('selection spans cover the matched source characters', () => {
   expect(findSelections('i̇x', 'İ')).toEqual([{ start: 0, end: 2 }])
   expect(findSelections('İx', 'i̇')).toEqual([{ start: 0, end: 1 }])
-})
-
-test('returns source offsets for length-preserving non-ASCII text', () => {
-  expect(findSelections('😀 Café ABC', 'abc')).toEqual([{ start: 8, end: 11 }])
-  expect(findFirst('ΟΣ abc', 'ABC')).toEqual({ start: 3, end: 6 })
 })

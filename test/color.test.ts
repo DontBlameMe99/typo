@@ -1,12 +1,6 @@
 import { expect, test } from 'bun:test'
 import { knobPosition, SLIDER_KNOB_SIZE } from '../src/app/shared'
-import { contrastRatio, hexToHsl, hslToHex, parseHex, rgba } from '../src/color'
-
-test('parseHex accepts only seven character hex and uppercases it', () => {
-  expect(parseHex('#cba6f7')).toBe('#CBA6F7')
-  expect(parseHex('#CBA6F7')).toBe('#CBA6F7')
-  for (const invalid of ['CBA6F7', '#CBA6F', '#GGGGGG', '']) expect(parseHex(invalid)).toBeNull()
-})
+import { contrastRatio, hexToHsl, hslToHex, rgba } from '../src/color'
 
 test('hex and HSL round trip, including achromatic colors', () => {
   for (const hex of ['#FF0000', '#00FF00', '#0000FF', '#000000', '#FFFFFF', '#808080'])

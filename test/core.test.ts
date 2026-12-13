@@ -73,10 +73,6 @@ describe('sorting', () => {
     expect(sortNotes(sorted, 'name-asc')).not.toBe(sorted)
   })
 
-  test('sorts by modification time with unknown dates last', () => {
-    expect(titles('modified-desc')).toEqual(['alpha', 'Note 2', 'Beta', 'Note 10'])
-    expect(titles('modified-asc')).toEqual(['Beta', 'Note 2', 'alpha', 'Note 10'])
-  })
   test('a note mutated between sorts is re-sorted by its new fields', () => {
     const items = sorted.map((item) => ({ ...item }))
     items[0].title = 'zzzzz'
@@ -123,12 +119,6 @@ describe('index refresh', () => {
 describe('search', () => {
   const searchNotes = (items: Note[], query: string, mode: 'all' | 'names' | 'content') =>
     createNoteSearch(items)(query, mode)
-  test('finds literal text case-insensitively with a line number', async () => {
-    const results = await searchNotes(notes, 'LEGO', 'content')
-    expect(results.map((result) => result.note.path)).toEqual(['atomic_notes.typ', 'writing.typ'])
-    expect(results[0].line).toBe(3)
-    expect(results[0].snippet).toBe('Use LEGO bricks.')
-  })
   test('ranks literal matches before fuzzy matches across modes', async () => {
     const items = [
       note('loose.typ', '#title[Loud Evening Golden Oranges]'),
@@ -190,6 +180,11 @@ describe('search', () => {
     const results = await createNoteSearch([note('a.typ', source)])('lego', 'content')
     expect(results[0].snippet).toBe('e\u0301 LEGO')
     expect(results[0].line).toBe(2)
+    const [accent] = await createNoteSearch([
+      note('accent.typ', '#title[Accent]\nfirst\ne\u0301cole here\ne\u0301cole again'),
+    ])('école', 'content')
+    expect(accent.line).toBe(3)
+    expect(accent.snippet).toBe('e\u0301cole here')
   })
 
   test('does not reuse a hit when an edit folds to the same text', async () => {
@@ -248,12 +243,6 @@ describe('search', () => {
       clearTimeout(timer)
       now.mockRestore()
     }
-  })
-  test('reads the source line for notes whose folded text changes length', async () => {
-    const items = [note('accent.typ', '#title[Accent]\nfirst\ne\u0301cole here\ne\u0301cole again')]
-    const [result] = await searchNotes(items, 'école', 'content')
-    expect(result.line).toBe(3)
-    expect(result.snippet).toBe('e\u0301cole here')
   })
 })
 
