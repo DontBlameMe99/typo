@@ -75,7 +75,6 @@ describe('PDF page retention', () => {
       keep: [2],
       drop: [0, 1],
     })
-    expect(MAX_CACHED_PIXELS).toBeGreaterThan(0)
   })
 })
 

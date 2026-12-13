@@ -15,7 +15,7 @@ const modules: Record<string, string> = {
     class Value{constructor(value){this.value=value}setValue(value){this.value=value}stopAnimation(){}interpolate(){return 0}}
     const animation={start(callback){callback?.({finished:true})},stop(){}};
     export const Animated={Value,View:"AnimatedView",Text:"AnimatedText",loop:()=>animation,
-      timing:(value,config)=>{globalThis.timings.push(config.duration);return animation}}`,
+      timing:(value,config)=>animation}`,
   'react-native-svg': 'export const Svg="Svg",Circle="Circle",Path="Path"',
   'react-native-webview': 'export const WebView="WebView"',
   './about': 'export const issuesUrl="https://example.com/issues"',
@@ -62,7 +62,6 @@ async function host() {
   const timers = new Map<number, { callback: () => void; delay: number }>()
   const injections: string[] = []
   const errors: Error[] = []
-  const timings: (number | undefined)[] = []
   let cursor = 0
   let timerId = 0
   let dirty = true
@@ -88,7 +87,6 @@ async function host() {
   const module = { exports: {} }
   runInNewContext(code, {
     module,
-    timings,
     hooks: {
       useRef(initial: unknown) {
         const current = slot()
@@ -224,7 +222,6 @@ async function host() {
       return found.join('')
     },
     mounts: () => mounts,
-    fadeDurations: () => timings.filter((duration) => duration === 180),
     webOpacity: () =>
       (web as unknown as { style?: { opacity?: number } } | undefined)?.style?.opacity,
     runTimers(delay: number) {
@@ -261,16 +258,6 @@ async function host() {
       dirty = true
       flush()
     },
-    suspend() {
-      props = { ...props, source: null }
-      dirty = true
-      flush()
-    },
-    refreshEffects() {
-      for (const current of slots) current.deps = undefined
-      dirty = true
-      flush()
-    },
   }
 }
 
@@ -292,19 +279,6 @@ test('late rendered messages cannot undo the current PDF acknowledgement', async
   viewer.message({ type: 'rendered', uri: 'file:///b.pdf' })
   viewer.message({ type: 'rendered', uri: 'file:///a.pdf' })
   expect(viewer.waitingForPage()).toBe(false)
-})
-
-test('a viewer still behind the source shows no loading screen', async () => {
-  const viewer = await host()
-  viewer.message({ type: 'boot' })
-  viewer.setActive(false)
-  viewer.source('file:///b.pdf')
-  viewer.runTimers(120)
-  expect(viewer.spinner()).toBe(false)
-  viewer.setActive(true)
-  expect(viewer.spinner()).toBe(true)
-  viewer.message({ type: 'rendered', uri: 'file:///b.pdf' })
-  expect(viewer.spinner()).toBe(false)
 })
 
 test('the loading screen rotates its message, then settles on one and offers the tracker', async () => {

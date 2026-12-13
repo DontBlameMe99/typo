@@ -131,8 +131,6 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
   const timers = new Map<number, () => void>()
   const events = new Map<string, () => void>()
   const renders: number[] = []
-  const fetches = new Map<number, number>()
-  const cleanups = new Map<number, number>()
   const messages: {
     type: string
     page?: number
@@ -143,10 +141,6 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
   }[] = []
   let id = 0
   let destroyed = 0
-  let workers = 0
-  let terminated = 0
-  let inFlight = 0
-  let maxInFlight = 0
   let holdNextRaster = false
   let releaseRaster = () => {}
   let wide = false
@@ -162,11 +156,7 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
       async getPage(number: number) {
         const [width, height] = wide ? [600, 400] : number % 2 ? [600, 800] : [800, 400]
         if (layoutGate && number > 16) await layoutGate
-        fetches.set(number, (fetches.get(number) ?? 0) + 1)
-        inFlight++
-        maxInFlight = Math.max(maxInFlight, inFlight)
         await Promise.resolve()
-        inFlight--
         return {
           getViewport: ({ scale }: { scale: number }) => ({
             width: width * scale,
@@ -188,9 +178,7 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
             holdNextRaster = false
             return { promise, cancel: () => releaseRaster() }
           },
-          cleanup() {
-            cleanups.set(number, (cleanups.get(number) ?? 0) + 1)
-          },
+          cleanup() {},
         }
       },
     }),
@@ -217,12 +205,7 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
     Blob,
     URL: { createObjectURL: () => 'blob:worker', revokeObjectURL() {} },
     Worker: class {
-      constructor() {
-        workers++
-      }
-      terminate() {
-        terminated++
-      }
+      terminate() {}
     },
     requestAnimationFrame: (callback: () => void) => {
       frames.set(++id, callback)
@@ -252,9 +235,6 @@ async function viewer(count = 120, options: { holdLayout?: boolean } = {}) {
     renders,
     messages,
     frame,
-    counts: () => ({ destroyed, workers, terminated, maxInFlight }),
-    fetches,
-    cleanups,
     load: (uri: string) => window.typoPdf.load(uri),
     setWidePages: () => {
       wide = true

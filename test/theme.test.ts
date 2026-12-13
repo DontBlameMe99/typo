@@ -76,7 +76,7 @@ describe('theme settings', () => {
   })
 
   test('rejects invalid custom accents and falls back to the named accent', () => {
-    for (const customAccent of ['#ff9f4', 42]) {
+    for (const customAccent of ['#ff9f4', 'CBA6F7', '#GGGGGG', '', 42]) {
       const parsed = parseThemeSettings({ accent: 'teal', customAccent })
       expect(parsed.customAccent).toBeNull()
       const theme = resolveTheme(parsed, false)
@@ -96,18 +96,15 @@ describe('resolved theme', () => {
     expect(dark.isDark).toBe(true)
     expect(dark.flavor).toBe('mocha')
     expect(dark.colors.accent).toBe(palettes.mocha.mauve)
+
+    const explicitLight = resolveTheme({ ...defaultThemeSettings, mode: 'light' }, true)
+    expect(explicitLight.flavor).toBe('latte')
+    expect(explicitLight.isDark).toBe(false)
+
+    const explicitDark = resolveTheme({ ...defaultThemeSettings, mode: 'dark' }, false)
+    expect(explicitDark.flavor).toBe('mocha')
+    expect(explicitDark.isDark).toBe(true)
   })
-
-  test('honors explicit light and dark modes', () => {
-    const light = resolveTheme({ ...defaultThemeSettings, mode: 'light' }, true)
-    expect(light.flavor).toBe('latte')
-    expect(light.isDark).toBe(false)
-
-    const dark = resolveTheme({ ...defaultThemeSettings, mode: 'dark' }, false)
-    expect(dark.flavor).toBe('mocha')
-    expect(dark.isDark).toBe(true)
-  })
-
   test('uses pure black for AMOLED dark mode only', () => {
     const amoled = resolveTheme({ ...defaultThemeSettings, mode: 'dark', amoled: true }, false)
     expect(amoled.colors.paper).toBe('#000000')

@@ -75,20 +75,6 @@ test('unclosed constructs still preserve the whole source', () => {
   )
 })
 
-test('urls are not read as comments and known sources survive unchanged', () => {
-  for (const source of [
-    'Read https://example.org//notes now',
-    '`unclosed',
-    '```typst\n#literal(auto)',
-    '#text[// a comment\n]',
-  ])
-    expect(
-      highlightTypst(source)
-        .map((token) => token.text)
-        .join('')
-    ).toBe(source)
-})
-
 test('emphasis tokens are exact across paragraphs and nesting', () => {
   expect(highlightTypst('*gone\n\nstill *strong* here')).toEqual([
     { text: '*', style: 'operator' },

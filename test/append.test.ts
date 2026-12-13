@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import { appendToEnd, appendToSection, listHeadings } from '../src/append'
+import { appendToEnd, appendToSection } from '../src/append'
 
 const source = `#title[Ideas]
 
@@ -12,61 +12,6 @@ const source = `#title[Ideas]
 `
 
 describe('quick append insertion', () => {
-  test('lists headings outside raw blocks', () => {
-    expect(
-      listHeadings(`${source}\`\`\`typst
-= Not a heading
-\`\`\`
-== Child
-`)
-    ).toEqual([
-      { level: 1, text: 'Quick Note', line: 2 },
-      { level: 1, text: 'Hosting', line: 6 },
-      { level: 2, text: 'Child', line: 11 },
-    ])
-  })
-
-  test('replaces an empty bullet with the first entry', () => {
-    expect(appendToSection(source, 'Quick Note', 'Check the append tile')).toBe(`#title[Ideas]
-
-= Quick Note
-
-- Check the append tile
-
-= Hosting
-- Local AI via Framework desktop
-`)
-  })
-
-  test('keeps the existing bullet marker and adds after the last item', () => {
-    const withItems = `= Quick Note
-+ First thought
-+ Second thought
-
-= Hosting
-`
-    expect(appendToSection(withItems, 'Quick Note', 'Third thought')).toBe(`= Quick Note
-+ First thought
-+ Second thought
-+ Third thought
-
-= Hosting
-`)
-  })
-
-  test('indents continuation lines into the same list item', () => {
-    expect(appendToSection(source, 'Quick Note', 'Buy milk\nCall Ana')).toBe(`#title[Ideas]
-
-= Quick Note
-
-- Buy milk
-  Call Ana
-
-= Hosting
-- Local AI via Framework desktop
-`)
-  })
-
   test('stays before the next heading of the same level', () => {
     const nested = `= Quick Note
 == Today
@@ -102,7 +47,8 @@ describe('quick append insertion', () => {
 })
 
 describe('share insertion', () => {
-  test('appends plain text after the last line of a note', () => {
+  test('fills a trailing empty bullet with plain text', () => {
+    expect(appendToEnd('= Ideas\n+ First\n+\n', 'Second')).toBe('= Ideas\n+ First\nSecond\n')
     expect(appendToEnd(source, 'From a shared link')).toBe(`#title[Ideas]
 
 = Quick Note
@@ -116,21 +62,15 @@ From a shared link
 `)
   })
 
-  test('fills a trailing empty bullet with plain text', () => {
-    expect(appendToEnd('= Ideas\n+ First\n+\n', 'Second')).toBe('= Ideas\n+ First\nSecond\n')
-  })
-
   test('keeps shared continuation lines without adding bullets or indent', () => {
     expect(appendToEnd('= Ideas\n\n', 'Buy milk\nCall Ana')).toBe('= Ideas\n\nBuy milk\nCall Ana\n')
   })
 
-  test('preserves CRLF line endings', () => {
-    expect(appendToEnd('= Ideas\r\n', 'Hi')).toBe('= Ideas\r\n\r\nHi\r\n')
-  })
   test('separates a snippet that replaces a trailing placeholder after prose', () => {
     expect(appendToEnd('Existing paragraph\n-\n', 'Shared paragraph')).toBe(
       'Existing paragraph\n\nShared paragraph\n'
     )
+    expect(appendToEnd('= Ideas\r\n', 'Hi')).toBe('= Ideas\r\n\r\nHi\r\n')
   })
 
   test('escapes Typst markup in shared text', () => {

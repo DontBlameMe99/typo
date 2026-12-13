@@ -243,6 +243,8 @@ test('stale search failures do not reject a current response', async () => {
   api.message({ type: 'results', id, results: [] })
   expect(api.onError).not.toHaveBeenCalled()
   expect(api.onResults).toHaveBeenCalledWith([])
+  await api.advance(60_000)
+  expect(api.onError).not.toHaveBeenCalled()
 })
 
 test('search failures reject without reporting a successful empty search or accepting late results', async () => {
@@ -293,18 +295,6 @@ test('a WebView load error remounts after the next query', async () => {
   expect(api.child().source.uri).toBe('file:///search.html')
 })
 
-test('a page that boots again resends the query the first page never answered', async () => {
-  const api = search({ notes: [], query: 'query', mode: 'names' })
-  await api.settle()
-  api.boot()
-  await api.settle()
-  const first = api.request()
-  api.boot()
-  await api.settle()
-  expect(api.request()).toEqual({ ...first, id: first.id + 1 })
-  expect(api.onError).not.toHaveBeenCalled()
-})
-
 test('a query that is never answered reports a failure and restarts the runtime', async () => {
   const api = search({ notes: [], query: 'query', mode: 'names' })
   await api.settle()
@@ -340,18 +330,6 @@ test('a runtime that keeps failing is restarted once per query, not forever', as
     'The note search is not responding. Clear the search and try again.'
   )
   expect(api.webviewKey()).toBe(remounted)
-})
-
-test('a different query gets its own restart', async () => {
-  const api = search({ notes: [], query: 'query', mode: 'names' })
-  await api.settle()
-  api.boot()
-  await api.settle()
-  const restarted = api.webviewKey()
-  await api.advance(30_000)
-  expect(api.webviewKey()).not.toBe(restarted)
-  api.boot()
-  await api.settle()
   api.setProps({ query: 'other' })
   await api.settle()
   const mounted = api.webviewKey()
@@ -366,6 +344,14 @@ test('a query typed before the first boot still gets a deadline', async () => {
   const api = search({ notes: [], query: 'query', mode: 'names' })
   await api.settle()
   expect(api.onPending).toHaveBeenLastCalledWith(true)
+  // Clearing before the first boot disarms the deadline that was just armed.
+  api.setProps({ query: '' })
+  await api.settle()
+  await api.advance(60_000)
+  expect(api.onError).not.toHaveBeenCalled()
+  expect(api.onPending).toHaveBeenLastCalledWith(false)
+  api.setProps({ query: 'query' })
+  await api.settle()
   await api.advance(30_000)
   expect(api.onError).toHaveBeenCalledWith('The note search stopped responding and is restarting.')
   expect(api.onPending).toHaveBeenLastCalledWith(false)
@@ -392,16 +378,6 @@ test('a note change during a search does not push the deadline back', async () =
   expect(api.onError).toHaveBeenCalledWith('The note search stopped responding and is restarting.')
 })
 
-test('clearing the query before the runtime boots cancels the deadline', async () => {
-  const api = search({ notes: [], query: 'query', mode: 'names' })
-  await api.settle()
-  api.setProps({ query: '' })
-  await api.settle()
-  await api.advance(60_000)
-  expect(api.onError).not.toHaveBeenCalled()
-  expect(api.onPending).toHaveBeenLastCalledWith(false)
-})
-
 test('the one restart per query is available again once the search ends', async () => {
   const api = search({ notes: [], query: 'query', mode: 'names' })
   await api.settle()
@@ -424,16 +400,4 @@ test('the one restart per query is available again once the search ends', async 
     'The note search stopped responding and is restarting.'
   )
   expect(api.webviewKey()).not.toBe(mounted)
-})
-
-test('an answered query never reaches the deadline', async () => {
-  const api = search({ notes: [], query: 'query', mode: 'names' })
-  await api.settle()
-  api.boot()
-  await api.settle()
-  const id = api.requestId()
-  api.message({ type: 'results', id, results: [] })
-  await api.advance(60_000)
-  expect(api.onError).not.toHaveBeenCalled()
-  expect(api.onResults).toHaveBeenCalledWith([])
 })

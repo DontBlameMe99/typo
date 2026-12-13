@@ -71,8 +71,8 @@ describe('listHeadings', () => {
       }),
       run
     )
+    expect(listHeadings('=== Heading ===\nbody')).toEqual([{ level: 3, text: 'Heading', line: 0 }])
   })
-  expect(listHeadings('=== Heading ===\nbody')).toEqual([{ level: 3, text: 'Heading', line: 0 }])
 })
 
 describe('appendToSection', () => {
