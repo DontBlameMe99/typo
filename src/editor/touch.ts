@@ -11,7 +11,7 @@ export function trackTouchGestures(
   const BACK_ZONE = 40
   const inBackZone = (x: number) => x <= BACK_ZONE || x >= window.innerWidth - BACK_ZONE
   let backTouch: { id: number; x: number; y: number; drag: boolean; focused: boolean } | null = null
-  let backSwipeAt = 0
+  let backSwipeAt = -Infinity
   const stopBackTouch = (event: Event) => {
     event.preventDefault()
     event.stopPropagation()
@@ -91,7 +91,7 @@ export function trackTouchGestures(
   view.contentDOM.addEventListener(
     'pointerdown',
     (event) => {
-      if (!enabled() || view.hasFocus || inBackZone(event.clientX)) return
+      if (!enabled() || view.hasFocus || reportedFocus || inBackZone(event.clientX)) return
       reportedFocus = true
       send({ type: 'focus', focused: true })
     },

@@ -50,11 +50,11 @@ const noteArbitrary = fc
     }
     return note
   })
+// The parser accepts exactly what a scan writes: unique paths and folders.
 const libraryArbitrary = fc.record({
-  notes: fc.array(noteArbitrary, { maxLength: 6 }),
-  folders: fc.array(fc.oneof(fc.constant(''), folderPath), { maxLength: 5 }),
+  notes: fc.uniqueArray(noteArbitrary, { selector: (note) => note.path, maxLength: 6 }),
+  folders: fc.uniqueArray(fc.oneof(fc.constant(''), folderPath), { maxLength: 5 }),
 })
-
 describe('vault index', () => {
   test('round trips arbitrary libraries byte for byte', () => {
     fc.assert(

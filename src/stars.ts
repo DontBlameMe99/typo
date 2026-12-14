@@ -32,5 +32,14 @@ export function loadStarsSync(vault: Vault): string[] {
 export async function storeStars(vault: Vault, stars: string[]): Promise<void> {
   const { directory, uri } = location(vault, 'typo-stars')
   await FileSystem.makeDirectoryAsync(directory, { intermediates: true })
-  await FileSystem.writeAsStringAsync(uri, JSON.stringify({ version: 1, vault: vault.uri, stars }))
+  const unique = [...new Set(stars.filter((path) => path.length > 0))]
+  await FileSystem.writeAsStringAsync(
+    uri,
+    JSON.stringify({ version: 1, vault: vault.uri, stars: unique })
+  )
+  // The main file now holds the stars, so the legacy favorites it replaced
+  // must not come back if the main file is ever lost.
+  await FileSystem.deleteAsync(location(vault, 'typo-favorites').uri, { idempotent: true }).catch(
+    () => {}
+  )
 }

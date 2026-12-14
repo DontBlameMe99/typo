@@ -17,8 +17,9 @@ export function formatDiagnostic(diagnostic: string): string {
 
 export function parseDiagnostics(diagnostics: string[]): Diagnostic[] {
   const issues: Diagnostic[] = []
+  const seen = new Set<string>()
   for (const diagnostic of diagnostics)
-    for (const line of diagnostic.split('\n')) {
+    for (const line of diagnostic.split(/\r?\n/u)) {
       const located = LOCATED.exec(line)
       if (!located) continue
       const [, path, row, column, severity, message] = located
@@ -31,13 +32,24 @@ export function parseDiagnostics(diagnostics: string[]): Diagnostic[] {
         columnNumber < 1
       )
         continue
-      issues.push({
+      const issue: Diagnostic = {
         path: path.startsWith('/vault/') ? path.slice('/vault/'.length) : path,
-        line: Number(row),
-        column: Number(column),
+        line: lineNumber,
+        column: columnNumber,
         severity: severity as Diagnostic['severity'],
-        message: message.replace(/, hints: /u, '\nHint: '),
-      })
+        message: message.replace(/, hints: /gu, '\nHint: '),
+      }
+      // One failure can name the same place repeatedly through includes.
+      const key = JSON.stringify([
+        issue.path,
+        issue.line,
+        issue.column,
+        issue.severity,
+        issue.message,
+      ])
+      if (seen.has(key)) continue
+      seen.add(key)
+      issues.push(issue)
     }
   return issues
 }

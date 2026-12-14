@@ -5,7 +5,12 @@ export function selectionBands(range: Range, bounds: DOMRect) {
   const rects = range.getClientRects()
   for (let index = 0; index < rects.length; index++) {
     const rect = rects[index]
-    if (rect.width <= 0 || rect.height <= 0) continue
+    if (
+      !(rect.width > 0) ||
+      !(rect.height > 0) ||
+      !Number.isFinite(rect.left + rect.top + rect.right + rect.bottom)
+    )
+      continue
     const left = rect.left - bounds.left
     const top = rect.top - bounds.top
     const right = rect.right - bounds.left

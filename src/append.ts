@@ -9,16 +9,37 @@ import { escapeTypstText } from './typst-escape'
 const HEADING = /^\s*(={1,6})\s+(.+?)\s*$/u
 const EMPTY_BULLET = /^([ \t]*)([-+*])\s*$/u
 const BULLET = /^([ \t]*)([-+*])\s+\S/u
+const NUMBERED_EMPTY = /^([ \t]*)(\d+)([.)])\s*$/u
+const NUMBERED = /^([ \t]*)(\d+)([.)])\s+\S/u
 
 function headingsFromLines(lines: string[]): Heading[] {
   const headings: Heading[] = []
-  let raw = false
+  // Length of the opening fence run while inside raw text, 0 outside. A
+  // closing fence must be at least as long as the opening one.
+  let fence = 0
   lines.forEach((line, index) => {
-    if (line.trimStart().startsWith('```')) {
-      raw = !raw
+    const trimmed = line.trimStart()
+    const run = /^`{3,}/u.exec(trimmed)?.[0].length ?? 0
+    if (run) {
+      if (fence === 0) {
+        // Paired raw spans on one line open and close in turn. Keep
+        // scanning after each close: a later opener still hides headings.
+        let rest = trimmed
+        while (true) {
+          const nextRun = /^`{3,}/u.exec(rest)?.[0].length ?? 0
+          if (!nextRun) break
+          const after = rest.slice(nextRun)
+          const close = after.indexOf('`'.repeat(nextRun))
+          if (close < 0) {
+            fence = nextRun
+            break
+          }
+          rest = after.slice(close + nextRun).trimStart()
+        }
+      } else if (run >= fence) fence = 0
       return
     }
-    if (raw) return
+    if (fence) return
     const match = HEADING.exec(line)
     if (!match) return
     const text = headingText(match[2])
@@ -43,7 +64,7 @@ export function listHeadings(source: string): Heading[] {
 function headingText(value: string): string {
   return value
     .trim()
-    .replace(/\s*=+\s*$/u, '')
+    .replace(/\s+=+$/u, '')
     .trim()
 }
 
@@ -65,6 +86,8 @@ function sectionLines(lines: string[], section: string): { start: number; end: n
 function entryText(text: string): string {
   const entry = text.replace(/\r?\n$/u, '').trim()
   if (!entry) throw new Error('Write something to append first.')
+  if (/[\p{Cc}]/u.test(entry.replace(/[\t\n\r]/gu, '')))
+    throw new Error('The text to append contains control characters.')
   return entry
 }
 
@@ -80,15 +103,34 @@ function insertEntry(lines: string[], start: number, end: number, entry: string)
 
   const placeholder = lastContent >= 0 ? EMPTY_BULLET.exec(content[lastContent]) : null
   const existing = lastContent >= 0 ? BULLET.exec(content[lastContent]) : null
-  const indent = placeholder?.[1] ?? existing?.[1] ?? ''
-  const marker = placeholder?.[2] ?? existing?.[2] ?? '-'
+  const numberedEmpty =
+    !placeholder && lastContent >= 0 ? NUMBERED_EMPTY.exec(content[lastContent]) : null
+  const numbered =
+    !placeholder && !numberedEmpty && lastContent >= 0 ? NUMBERED.exec(content[lastContent]) : null
+  const indent = placeholder?.[1] ?? numberedEmpty?.[1] ?? numbered?.[1] ?? existing?.[1] ?? ''
+  let marker = '-'
+  let replaceLine = false
+  if (placeholder) {
+    marker = placeholder[2]
+    replaceLine = true
+  } else if (numberedEmpty) {
+    marker = `${numberedEmpty[2]}${numberedEmpty[3]}`
+    replaceLine = true
+  } else if (numbered) {
+    const next = (BigInt(numbered[2]) + 1n).toString().padStart(numbered[2].length, '0')
+    marker = `${next}${numbered[3]}`
+  } else if (existing) marker = existing[2]
   const [first, ...rest] = entry.split(/\r?\n/u)
   const added = [
     `${indent}${marker} ${first}`,
-    ...rest.map((line) => (line ? `${indent}  ${line.replace(/^([ \t]*)(=+)/u, '$1\\$2')}` : '')),
+    ...rest.map((line) =>
+      line
+        ? `${indent}  ${line.replace(/^([ \t]*)(=+)/u, '$1\\$2').replace(/^([ \t]*)(`{3,})/u, '$1\\$2')}`
+        : ''
+    ),
   ]
 
-  if (placeholder) lines.splice(start + lastContent, 1, ...added)
+  if (replaceLine) lines.splice(start + lastContent, 1, ...added)
   else lines.splice(start + (lastContent < 0 ? 0 : lastContent + 1), 0, ...added)
 }
 

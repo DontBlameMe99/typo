@@ -29,8 +29,9 @@ export function buildLibraryViews(
   folderRows: FolderRowsCache,
   sort: NoteSort
 ): LibraryView[] {
-  return folderStack.map((path) => {
-    const current = path === folder
+  const currentIndex = folderStack.lastIndexOf(folder)
+  return folderStack.map((path, index) => {
+    const current = index === currentIndex
     const childFolders = foldersByParent.get(path) ?? EMPTY_FOLDERS
     const starFolders = childFolders.filter((entry) => starPaths.has(entry.path))
     const restFolders = childFolders.filter((entry) => !starPaths.has(entry.path))
@@ -56,14 +57,22 @@ export function buildLibraryViews(
     if (starred.length > 0) {
       if (separated) rows.push({ kind: 'space', key: 'space:starred', height: 14 })
       for (const row of starred) {
-        rows.push({ kind: 'note', key: `starred:${row.result.note.uri}`, result: row.result })
+        rows.push({
+          kind: 'note',
+          key: `starred:${row.result.note.path}:${row.result.note.uri}`,
+          result: row.result,
+        })
       }
       separated = true
     }
     if (notes.length > 0) {
       if (separated) rows.push({ kind: 'space', key: 'space:notes', height: 14 })
       for (const row of notes) {
-        rows.push({ kind: 'note', key: `note:${row.result.note.uri}`, result: row.result })
+        rows.push({
+          kind: 'note',
+          key: `note:${row.result.note.path}:${row.result.note.uri}`,
+          result: row.result,
+        })
       }
     }
     const layout = layoutRows(rows)

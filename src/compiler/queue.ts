@@ -75,22 +75,44 @@ export class CompilationQueue<T> {
     this.pending = null
     this.running = true
     const current = () => !this.disposed && this.version === request.version
+    // A throwing error callback must not strand the waiters it precedes.
+    const report = (error: unknown) => {
+      try {
+        this.callbacks.error(error)
+      } catch {
+        // The failure still settles the waiters below.
+      }
+    }
+    const fail = (error: unknown) => {
+      this.failure = { version: request.version, error }
+      report(error)
+      this.rejectWaiters(() => error)
+    }
     try {
       const value = await this.callbacks.run(request.source, current)
-      if (!current()) this.callbacks.discard?.(value)
-      else {
+      if (!current()) {
+        this.callbacks.discard?.(value)
+        return
+      }
+      try {
         await this.callbacks.success(value, current)
-        if (current()) {
-          this.result = { version: request.version, value }
-          this.resolveWaiters(value)
+      } catch (error) {
+        try {
+          this.callbacks.discard?.(value)
+        } catch {
+          // The failure below is the one callers need.
         }
+        if (current()) fail(error)
+        return
       }
+      if (!current()) {
+        this.callbacks.discard?.(value)
+        return
+      }
+      this.result = { version: request.version, value }
+      this.resolveWaiters(value)
     } catch (error) {
-      if (current()) {
-        this.failure = { version: request.version, error }
-        this.callbacks.error(error)
-        this.rejectWaiters(() => error)
-      }
+      if (current()) fail(error)
     } finally {
       this.running = false
       if (this.pending && !this.timer) void this.pump()

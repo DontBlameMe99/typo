@@ -99,7 +99,10 @@ async function trashDestination(
     path,
     name,
     `Cannot move this note to trash: no available name in "${path}".`,
-    (stamp, attempt) => `${stem}.${stamp}${attempt === 1 ? '' : `-${attempt}`}${extension}`
+    (stamp, attempt) => `${stem}.${stamp}${attempt === 1 ? '' : `-${attempt}`}${extension}`,
+    // A name that already looks stamped would unstamp to the wrong original
+    // path on restore, so it always gains a second stamp.
+    TRASH_STAMP.test(name)
   )
 }
 
@@ -270,7 +273,10 @@ export type TrashedItem = {
 }
 
 export function trashedOriginalPath(path: string): string {
-  const segments = path.split('/').filter((part) => part && part.toLowerCase() !== '.trash')
+  const segments = path.split('/').filter(Boolean)
+  // Only the leading trash root is chrome. A `.trash` segment deeper in the
+  // path is part of the original folder name and stays.
+  if (segments[0]?.toLowerCase() === '.trash') segments.shift()
   if (!segments.length) return ''
   segments[segments.length - 1] = segments[segments.length - 1].replace(TRASH_STAMP, '')
   return segments.join('/')
@@ -309,7 +315,7 @@ function forgetTrashedListing() {
 }
 
 export function cachedTrashedItems(vault: Vault): TrashedItem[] | null {
-  return trashedListing?.vault === vault.uri ? trashedListing.items : null
+  return trashedListing?.vault === vault.uri ? [...trashedListing.items] : null
 }
 
 export async function listTrashedItems(vault: Vault): Promise<TrashedItem[]> {
@@ -350,7 +356,7 @@ export async function listTrashedItems(vault: Vault): Promise<TrashedItem[]> {
   const items = found.sort(
     (a, b) => a.originalPath.localeCompare(b.originalPath) || a.path.localeCompare(b.path)
   )
-  if (generation === trashGeneration) trashedListing = { vault: vault.uri, items }
+  if (generation === trashGeneration) trashedListing = { vault: vault.uri, items: [...items] }
   return items
 }
 

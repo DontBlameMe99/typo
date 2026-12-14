@@ -47,6 +47,16 @@ export type NoteFolder = {
 const SOURCE_CACHE_MAX_AGE = 86_400_000
 const SOURCE_CACHE_SESSIONS = 24
 const MAX_FILENAME_BYTES = 120
+
+// encodeURIComponent throws a raw URIError on a lone surrogate. Count that
+// as over the limit so callers get their own friendly name error.
+function encodedLength(name: string): number {
+  try {
+    return encodeURIComponent(name).replace(/%[A-F\d]{2}/gu, '_').length
+  } catch {
+    return MAX_FILENAME_BYTES + 1
+  }
+}
 const MAX_SHARED_TYP_BYTES = 5 * 1024 * 1024
 let sourceSequence = 0
 
@@ -57,6 +67,8 @@ function selectionPath(): string {
 }
 
 function validateVault(value: unknown): Vault {
+  const invalid = () =>
+    new Error('The saved vault selection is invalid. Forget it and choose the folder again.')
   if (
     !value ||
     typeof value !== 'object' ||
@@ -65,17 +77,28 @@ function validateVault(value: unknown): Vault {
     !value.uri.startsWith('content://') ||
     !value.uri.includes('/tree/') ||
     !('name' in value) ||
-    typeof value.name !== 'string' ||
-    !value.name.trim()
-  ) {
-    throw new Error('The saved vault selection is invalid. Forget it and choose the folder again.')
-  }
-  if (!value.uri.startsWith('content://com.android.externalstorage.documents/tree/')) {
+    typeof value.name !== 'string'
+  )
+    throw invalid()
+  const name = value.name.trim()
+  if (!name || /[/\\\p{Cc}]/u.test(name)) throw invalid()
+  const prefix = 'content://com.android.externalstorage.documents/tree/'
+  if (!value.uri.startsWith(prefix)) {
     throw new Error(
       'Choose a local folder under Internal storage or your SD card. This build does not support cloud or other document providers.'
     )
   }
-  return { uri: value.uri, name: value.name }
+  const treeId = value.uri.slice(prefix.length)
+  if (!treeId) throw invalid()
+  let decoded: string
+  try {
+    decoded = decodeURIComponent(treeId)
+  } catch {
+    throw invalid()
+  }
+  if (decoded.split('/').some((segment) => !segment || segment === '.' || segment === '..'))
+    throw invalid()
+  return { uri: value.uri, name }
 }
 
 export async function listNoteDirectories(vault: Vault): Promise<string[]> {
@@ -430,7 +453,7 @@ export function newFolderName(value: string): string {
     name.startsWith('.') ||
     /[/\\:*?"<>|\p{Cc}]/u.test(name) ||
     name.endsWith('.') ||
-    encodeURIComponent(name).replace(/%[A-F\d]{2}/gu, '_').length > MAX_FILENAME_BYTES
+    encodedLength(name) > MAX_FILENAME_BYTES
   ) {
     throw new Error('Use a folder name without slashes, hidden names, or filename punctuation.')
   }
@@ -470,7 +493,11 @@ export async function createFolder(
 function movableNoteName(path: string): string {
   const segments = relativeSegments(path, 'Cannot move this note: the note path is not safe.')
   const name = segments.at(-1) ?? ''
-  if (name.startsWith('.') || !/\.typ$/iu.test(name)) {
+  if (
+    segments.some((segment) => segment.startsWith('.')) ||
+    segments.slice(0, -1).some((segment) => noteExcludedDirectories.has(segment.toLowerCase())) ||
+    !/\.typ$/iu.test(name)
+  ) {
     throw new Error('Cannot move this note: only visible Typst notes can be moved.')
   }
   return name
@@ -562,7 +589,7 @@ export function sharedTypName(value: string): string {
     name.startsWith('.') ||
     /[/\\:*?"<>|\p{Cc}]/u.test(name) ||
     !/\.typ$/iu.test(name) ||
-    encodeURIComponent(name).replace(/%[A-F\d]{2}/gu, '_').length > MAX_FILENAME_BYTES
+    encodedLength(name) > MAX_FILENAME_BYTES
   ) {
     throw new Error('Only a visible .typ file with a safe name can be imported.')
   }
@@ -583,7 +610,7 @@ export function sharedTypSource(bytes: Uint8Array): string {
   }
   for (let index = 0; index < source.length; index++) {
     const code = source.charCodeAt(index)
-    if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || code === 127) {
+    if ((code < 32 && code !== 9 && code !== 10 && code !== 13) || (code >= 127 && code <= 159)) {
       throw new Error('The shared file is not a plain text Typst document.')
     }
   }
@@ -677,6 +704,10 @@ async function writeNoteAtPath(
   transform: (source: string) => string
 ): Promise<Note> {
   try {
+    // Reserved directories hold compiler inputs, not notes to append to.
+    const segments = notePathSegments(path)
+    if (segments.slice(0, -1).some((segment) => noteExcludedDirectories.has(segment.toLowerCase())))
+      throw new Error('the folder is reserved for compiler inputs')
     const file = await noteFileAtPath(vault, path)
     return await withNoteWrite(file.uri, async () => {
       const source = await readNoteSource(file.uri, () => false)
@@ -745,6 +776,7 @@ function sourceFilename(path: string): string {
   const name = folderName(path)
   if (
     !name ||
+    name.startsWith('.') ||
     name === '.' ||
     name === '..' ||
     /[/\\\p{Cc}]/u.test(name) ||

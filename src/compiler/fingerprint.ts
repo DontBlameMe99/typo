@@ -15,13 +15,23 @@ class Hasher {
 
   add(value: string) {
     this.length += value.length
-    let rest = value
     let first = this.first
     let second = this.second
     let third = this.third
     let fourth = this.fourth
+    let rest = value
     while (rest.length > 0) {
       const { read, written } = encoder.encodeInto(rest, scratch)
+      if (rest === value) {
+        // Pure ASCII needs no lone-surrogate pass, and the block just
+        // encoded proves it. Anything else pays one well-formedness scan
+        // before any mixing happens.
+        const ascii = read === value.length && written === read
+        if (!ascii && !(typeof value.isWellFormed === 'function' && value.isWellFormed())) {
+          this.addUnpaired(value)
+          return
+        }
+      }
       const count = written >>> 2
       let word = 0
       for (; word + 4 <= count; word += 4) {
@@ -39,6 +49,59 @@ class Hasher {
         first = Math.imul(first ^ scratch[byte], 0x01000193)
       rest = read === rest.length ? '' : rest.slice(read)
     }
+    this.first = first
+    this.second = second
+    this.third = third
+    this.fourth = fourth
+  }
+
+  // TextEncoder turns every lone surrogate into U+FFFD, so those code units
+  // mix in at their own position, between the encoded text around them.
+  private addUnpaired(value: string) {
+    let first = this.first
+    let second = this.second
+    let third = this.third
+    let fourth = this.fourth
+    const mixText = (text: string) => {
+      let rest = text
+      while (rest.length > 0) {
+        const { read, written } = encoder.encodeInto(rest, scratch)
+        const count = written >>> 2
+        let word = 0
+        for (; word + 4 <= count; word += 4) {
+          first = Math.imul(first ^ words[word], 0x01000193)
+          second = Math.imul(second ^ words[word + 1], 0x5bd1e995)
+          third = Math.imul(third ^ words[word + 2], 0x85ebca6b)
+          fourth = Math.imul(fourth ^ words[word + 3], 0xc2b2ae35)
+          first ^= first >>> 15
+          second ^= second >>> 13
+          third ^= third >>> 17
+          fourth ^= fourth >>> 15
+        }
+        for (; word < count; word++) first = Math.imul(first ^ words[word], 0x01000193)
+        for (let byte = count << 2; byte < written; byte++)
+          first = Math.imul(first ^ scratch[byte], 0x01000193)
+        rest = read === rest.length ? '' : rest.slice(read)
+      }
+    }
+    let start = 0
+    for (let index = 0; index < value.length; index++) {
+      const code = value.charCodeAt(index)
+      if (code >= 0xd800 && code <= 0xdbff) {
+        const next = value.charCodeAt(index + 1)
+        if (next >= 0xdc00 && next <= 0xdfff) index++
+        else {
+          mixText(value.slice(start, index))
+          first = Math.imul(first ^ code, 0x01000193)
+          start = index + 1
+        }
+      } else if (code >= 0xdc00 && code <= 0xdfff) {
+        mixText(value.slice(start, index))
+        first = Math.imul(first ^ code, 0x01000193)
+        start = index + 1
+      }
+    }
+    mixText(value.slice(start))
     this.first = first
     this.second = second
     this.third = third
@@ -109,7 +172,7 @@ export function sharedFingerprint(hashes: Map<string, string>): string {
       ([path]) =>
         path === 'bibliography.yml' || (path.startsWith('style/') && path.endsWith('.typ'))
     )
-    .sort(([left], [right]) => left.localeCompare(right))
+    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
     .map(([path, hash]) => JSON.stringify([path, hash]))
     .join('\n')
   return sha256(shared)

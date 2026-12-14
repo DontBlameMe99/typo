@@ -56,7 +56,13 @@ export async function retryOnce<T>(
   try {
     return await read()
   } catch (error) {
-    if (!shouldRetry(error)) throw error
+    let retry = false
+    try {
+      retry = shouldRetry(error)
+    } catch {
+      // A throwing checker gates nothing: keep the original read error.
+    }
+    if (!retry) throw error
     await new Promise((resolve) => setTimeout(resolve, READ_RETRY_DELAY))
     return await read()
   }
@@ -66,7 +72,12 @@ export function documentId(uri: string): string {
   return decodeURIComponent(uri.slice(uri.lastIndexOf('/') + 1))
 }
 export function documentName(uri: string): string {
-  const decoded = documentId(uri)
+  let decoded: string
+  try {
+    decoded = documentId(uri)
+  } catch {
+    throw new Error('The document provider returned an unsupported document name.')
+  }
   const name = decoded.includes('/')
     ? decoded.slice(decoded.lastIndexOf('/') + 1)
     : decoded.replace(/^[^:]*:/u, '')
@@ -84,7 +95,9 @@ export function modifiedAt(info: { modificationTime?: number }): number | null {
 
 export function listingStamp(info: EntryInfo): string | undefined {
   const modified = modifiedAt(info)
-  return modified !== null && typeof info.size === 'number' ? `${modified}:${info.size}` : undefined
+  return modified !== null && typeof info.size === 'number' && Number.isFinite(info.size)
+    ? `${modified}:${info.size}`
+    : undefined
 }
 
 export async function entryInfo(uri: string): Promise<EntryInfo> {
@@ -105,28 +118,31 @@ export async function boundedMap<T, R>(
   let lastYield = performance.now()
   let yielding: Promise<void> | undefined
   await Promise.all(
-    Array.from({ length: Math.min(concurrency, items.length) }, async () => {
-      while (!failed && next < items.length) {
-        try {
-          while (yielding || performance.now() - lastYield >= 8) {
-            yielding ??= new Promise<void>((resolve) =>
-              setTimeout(() => {
-                lastYield = performance.now()
-                yielding = undefined
-                resolve()
-              }, 0)
-            )
-            await yielding
+    Array.from(
+      { length: Math.max(1, Math.min(Math.floor(concurrency) || 1, items.length)) },
+      async () => {
+        while (!failed && next < items.length) {
+          try {
+            while (yielding || performance.now() - lastYield >= 8) {
+              yielding ??= new Promise<void>((resolve) =>
+                setTimeout(() => {
+                  lastYield = performance.now()
+                  yielding = undefined
+                  resolve()
+                }, 0)
+              )
+              await yielding
+            }
+            if (failed || next === items.length) return
+            const index = next++
+            results[index] = await work(items[index])
+          } catch (error) {
+            failed = true
+            failure ??= error
           }
-          if (failed || next === items.length) return
-          const index = next++
-          results[index] = await work(items[index])
-        } catch (error) {
-          failed = true
-          failure ??= error
         }
       }
-    })
+    )
   )
   if (failed) throw failure
   return results

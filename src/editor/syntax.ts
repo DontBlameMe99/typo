@@ -92,18 +92,24 @@ function sharedEnd(before: string, after: string, start: number) {
   return { oldEnd, newEnd }
 }
 
-// An offset inside a surrogate pair makes tree-sitter points
-// invalid. Widen the edit to cover the whole pair.
-function insidePair(before: string, after: string, oldIndex: number, newIndex: number) {
-  const code = oldIndex < before.length ? before.charCodeAt(oldIndex) : after.charCodeAt(newIndex)
-  return code >= 0xdc00 && code <= 0xdfff
+// An offset inside a surrogate pair makes tree-sitter points invalid.
+// Widen the edit to cover the whole pair on both sides.
+function splitsPair(text: string, at: number): boolean {
+  if (at <= 0 || at >= text.length) return false
+  const code = text.charCodeAt(at)
+  const before = text.charCodeAt(at - 1)
+  return code >= 0xdc00 && code <= 0xdfff && before >= 0xd800 && before <= 0xdbff
 }
 
 function changedSpan(before: string, after: string) {
   let start = sharedStart(before, after)
-  if (start > 0 && insidePair(before, after, start, start)) start--
+  while (splitsPair(before, start) || splitsPair(after, start)) start--
   let { oldEnd, newEnd } = sharedEnd(before, after, start)
-  if (insidePair(before, after, oldEnd, newEnd)) {
+  while (
+    (splitsPair(before, oldEnd) || splitsPair(after, newEnd)) &&
+    oldEnd < before.length &&
+    newEnd < after.length
+  ) {
     oldEnd++
     newEnd++
   }
@@ -266,11 +272,17 @@ export class TypstSyntax {
   }
 
   highlights(source: string, range = { from: 0, to: source.length }): Highlight[] {
-    if (range.from === range.to) return []
-    const tree = this.treeFor(source, range)
+    // Clamp to the document and widen to character boundaries: tree-sitter
+    // points must be valid, and spans must not split a surrogate pair.
+    let from = Math.min(Math.max(0, Math.trunc(range.from) || 0), source.length)
+    let to = Math.min(Math.max(from, Math.trunc(range.to) || 0), source.length)
+    if (splitsPair(source, from)) from--
+    if (splitsPair(source, to)) to++
+    if (from >= to) return []
+    const tree = this.treeFor(source, { from, to })
     const captures = this.query.captures(tree.rootNode, {
-      startPosition: pointAt(this.starts, range.from),
-      endPosition: pointAt(this.starts, range.to),
+      startPosition: pointAt(this.starts, from),
+      endPosition: pointAt(this.starts, to),
     })
     const spans: Span[] = new Array(captures.length)
     for (let i = 0; i < captures.length; i++) {
@@ -280,7 +292,7 @@ export class TypstSyntax {
     spans.sort(byPrecedence)
     const result: Highlight[] = []
     const stack: Span[] = []
-    let position = range.from
+    let position = from
     const flush = (end: number) => {
       while (stack.length) {
         const active = stack[stack.length - 1]
@@ -297,13 +309,13 @@ export class TypstSyntax {
       position = end
     }
     for (const span of spans) {
-      const from = Math.max(range.from, span.from)
-      const to = Math.min(range.to, span.to)
-      if (from >= to) continue
-      flush(from)
+      const spanFrom = Math.max(from, span.from)
+      const spanTo = Math.min(to, span.to)
+      if (spanFrom >= spanTo) continue
+      flush(spanFrom)
       stack.push(span)
     }
-    flush(range.to)
+    flush(to)
     return result
   }
 

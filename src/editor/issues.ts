@@ -48,9 +48,18 @@ function issueRange(doc: Text, issue: EditorIssue): { from: number; to: number }
   const from = position(doc, issue)
   if (from === null) return null
   const line = doc.lineAt(from)
-  const start = from === line.to && line.from < line.to ? from - 1 : from
-  const word = /^[\p{L}\p{N}_-]+/u.exec(doc.sliceString(start, line.to))?.[0] ?? ''
-  const end = Math.min(line.to, start + Math.max(1, word.length))
+  const lineText = line.text
+  let start = from
+  if (from === line.to && line.from < line.to) {
+    const last = lineText.charCodeAt(lineText.length - 1)
+    const beforeLast = lineText.charCodeAt(lineText.length - 2)
+    const astral = last >= 0xdc00 && last <= 0xdfff && beforeLast >= 0xd800 && beforeLast <= 0xdbff
+    start = from - (astral ? 2 : 1)
+  }
+  const rest = doc.sliceString(start, line.to)
+  const word = /^[\p{L}\p{N}_-]+/u.exec(rest)?.[0] ?? ''
+  const width = (rest.codePointAt(0) ?? 0) > 0xffff ? 2 : 1
+  const end = Math.min(line.to, start + Math.max(width, word.length))
   return start < end ? { from: start, to: end } : null
 }
 
