@@ -247,56 +247,71 @@ export function extractTitle(source: string, fallback: string): string {
   return cleaned
 }
 
-const TITLE_START = /#title\s*\[/u
+const TITLE_START = /#title\s*\[/uy
 
-// The metadata call counts only outside comments and raw fences, where a
-// literal `#title[` is prose, not the note's title.
+// The metadata call counts only outside comments, strings, raw text, and
+// fences, where a literal `#title[` is prose, not the note's title. One pass
+// over each line keeps the scan linear in the note size.
 function titleContentStart(source: string): number {
   let fence = 0
   let depth = 0
-  const lineCommentAt = (line: string, from: number): number => {
-    let at = line.indexOf('//', from)
-    while (at >= 0) {
-      if (at === 0 || line[at - 1] === ' ' || line[at - 1] === '\t') return at
-      at = line.indexOf('//', at + 1)
-    }
-    return -1
-  }
+  let rawRun = 0
   // The offset just past `#title[` on this line, or -1. Block comments nest.
   const scanFrom = (line: string, startAt: number): number => {
     let at = startAt
     while (at < line.length) {
+      if (rawRun > 0) {
+        if (line[at] === '`') {
+          let run = 0
+          while (line[at + run] === '`') run++
+          if (run >= rawRun) rawRun = 0
+          at += run
+        } else at++
+        continue
+      }
       if (depth > 0) {
-        const open = line.indexOf('/*', at)
-        const close = line.indexOf('*/', at)
-        if (close < 0) return -1
-        if (open >= 0 && open < close) {
+        if (line.startsWith('/*', at)) {
           depth++
-          at = open + 2
-        } else {
+          at += 2
+        } else if (line.startsWith('*/', at)) {
           depth--
-          at = close + 2
+          at += 2
+        } else at++
+        continue
+      }
+      if (line.startsWith('//', at) && line[at - 1] !== ':') return -1
+      if (line.startsWith('/*', at)) {
+        depth = 1
+        at += 2
+        continue
+      }
+      const character = line[at]
+      if (character === '"') {
+        at++
+        while (at < line.length && line[at] !== '"') {
+          if (line[at] === '\\') at++
+          at++
         }
+        at++
         continue
       }
-      const open = line.indexOf('/*', at)
-      const comment = lineCommentAt(line, at)
-      const match = TITLE_START.exec(line.slice(at))
-      const matchAt = match ? at + match.index : -1
-      if (
-        match &&
-        matchAt >= 0 &&
-        (open < 0 || matchAt < open) &&
-        (comment < 0 || matchAt < comment)
-      ) {
-        if (line[matchAt - 1] !== '\\') return matchAt + match[0].length
-        at = matchAt + 1
+      if (character === '`') {
+        let run = 0
+        while (line[at + run] === '`') run++
+        rawRun = run
+        at += run
         continue
       }
-      if (comment >= 0 && (open < 0 || comment < open)) return -1
-      if (open < 0) return -1
-      depth = 1
-      at = open + 2
+      if (character === '#') {
+        TITLE_START.lastIndex = at
+        const match = TITLE_START.exec(line)
+        if (match) {
+          let slashes = 0
+          for (let index = at - 1; index >= 0 && line[index] === '\\'; index--) slashes++
+          if (slashes % 2 === 0) return at + match[0].length
+        }
+      }
+      at++
     }
     return -1
   }
@@ -314,7 +329,7 @@ function titleContentStart(source: string): number {
         const found = scanFrom(line, indent + run)
         if (found >= 0) return lineStart + found
       }
-    } else if (depth === 0 && run > 0) {
+    } else if (depth === 0 && rawRun === 0 && run > 0) {
       const closeAt = trimmed.indexOf('`'.repeat(run), run)
       if (closeAt < 0) fence = run
       else {

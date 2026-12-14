@@ -122,6 +122,13 @@ describe('titles, filenames, and previews', () => {
     expect(extractTitle('```code``` #title[Real]', 'x.typ')).toBe('Real')
     expect(extractTitle('```\ncode\n``` #title[Real]', 'x.typ')).toBe('Real')
     expect(extractTitle('\\#title[Fake]\n#title[Real]', 'x.typ')).toBe('Real')
+    expect(extractTitle('#let x = 1//#title[Fake]\n#title[Real]', 'x.typ')).toBe('Real')
+    expect(extractTitle('/* outer /* inner\n*/\n#title[Fake]\n*/\n#title[Real]', 'x.typ')).toBe(
+      'Real'
+    )
+    expect(extractTitle('#let s = "/*"\n#title[Real]', 'x.typ')).toBe('Real')
+    expect(extractTitle('\\\\#title[Real]', 'x.typ')).toBe('Real')
+    expect(extractTitle(`${'/*x*/'.repeat(20000)}\n#title[Real]`, 'x.typ')).toBe('Real')
   })
 
   test('bidi controls are rejected in titles, ZWJ emoji are not', () => {
@@ -210,6 +217,30 @@ describe('search engine invariants', () => {
   test('an empty query respects cancellation', async () => {
     const search = createNoteSearch([note('a.typ', 'X', 0, 'x')])
     expect(await search('', 'content', () => true)).toEqual([])
+  })
+
+  test('a leading mark and spaces still point the snippet at the match', async () => {
+    const search = createNoteSearch([note('a.typ', 'X', 0, `\u0301${' '.repeat(200)}needle tail`)])
+    const results = await search('needle', 'content')
+    expect(results[0]?.snippet).toContain('needle')
+  })
+
+  test('a decomposed long match fits the snippet window', async () => {
+    const query = 'é'.repeat(200)
+    const source = `${'e\u0301'.repeat(200)} tail`
+    const search = createNoteSearch([note('a.typ', 'X', 0, source)])
+    const results = await search(query, 'content')
+    expect(results[0]?.snippet).toContain('e\u0301'.repeat(200))
+  })
+
+  test('a query of only marks and spaces returns nothing instead of throwing', async () => {
+    const search = createNoteSearch([note('a.typ', 'X', 0, 'abc')])
+    expect(await search('\u0301 \u0301', 'content')).toEqual([])
+  })
+
+  test('long overlapping matches stay bounded', async () => {
+    const search = createNoteSearch([note('a.typ', 'X', 0, 'a'.repeat(200000))])
+    expect(await search('a'.repeat(100000), 'content')).toHaveLength(1)
   })
 })
 
@@ -555,6 +586,11 @@ describe('editor input invariants', () => {
     const inComment = '#let shown=1\n/* open #let hidden=1'
     expect(commandCompletion({ lineBefore: '#hid', context: inComment })).toBeNull()
   })
+
+  test('a block opener inside a line comment does not swallow later symbols', () => {
+    const context = '// see /* here\n#let uniquename(x) = x'
+    expect(commandCompletion({ lineBefore: '#uni', context })).toBe('quename')
+  })
 })
 
 describe('append invariants', () => {
@@ -563,6 +599,9 @@ describe('append invariants', () => {
       'Visible',
     ])
     expect(listHeadings('```code```\n= Visible').map((h) => h.text)).toEqual(['Visible'])
+    expect(listHeadings('= Inbox\n```a``` ```b\n= Fake\n```\n= Next\n').map((h) => h.text)).toEqual(
+      ['Inbox', 'Next']
+    )
   })
 
   test('a trailing equals without a space is part of the heading text', () => {
@@ -579,6 +618,12 @@ describe('append invariants', () => {
   test('a fence line inside an entry cannot swallow the next heading', () => {
     const result = appendToSection('= S\n\n- one\n\n= Next\n', 'S', 'one\n```\n= Sneaky')
     expect(listHeadings(result).map((h) => h.text)).toContain('Next')
+  })
+
+  test('paired inline raw text in an entry stays paired', () => {
+    const result = appendToSection('= S\n', 'S', 'first\n`code`')
+    expect(result).toContain('`code`')
+    expect(result).not.toContain('\\`code`')
   })
 
   test('control characters in an entry are refused', () => {

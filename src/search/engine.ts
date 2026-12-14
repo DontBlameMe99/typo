@@ -167,27 +167,42 @@ function foldedOffset(source: string, offset: number): number {
   return source.length
 }
 
-type ContentHit = { text: string; line: number; offset: number; score: number }
+type ContentHit = { text: string; line: number; offset: number; length: number; score: number }
 
 function contentHit(
   entry: ContentEntry,
   _lower: string,
   info: LineInfo,
   offset: number,
-  score: number
+  score: number,
+  foldedLength = 0
 ): ContentHit {
   entry.plain ??= isAsciiText(entry.text)
   if (entry.plain) {
-    return { text: entry.text.slice(info.left, info.right), line: info.line + 1, offset, score }
+    return {
+      text: entry.text.slice(info.left, info.right),
+      line: info.line + 1,
+      offset,
+      length: foldedLength,
+      score,
+    }
   }
   const { left, right } = sourceLine(entry, info.line)
   const text = entry.text.slice(left, right)
-  // The folded offset maps back through per-character fold lengths. When
-  // folding trimmed a different amount than the source trim (a trailing
-  // combining mark folds away), this still lands on the matched character,
-  // unlike searching the unfolded query in the lowered source.
-  const at = foldedOffset(text, offset)
-  return { text, line: info.line + 1, offset: at, score }
+  // Map from the untrimmed line origin: folding trims different amounts
+  // than the source trim (a leading mark folds away, then spaces trim),
+  // so a trimmed-origin offset lands on the wrong character. Both match
+  // endpoints map through per-character fold lengths.
+  const sourceStarts = entry.sourceStarts ?? lineStarts(entry.text)
+  const lineStart = sourceStarts[info.line]
+  const lineEnd =
+    info.line + 1 < sourceStarts.length ? sourceStarts[info.line + 1] - 1 : entry.text.length
+  const lineText = entry.text.slice(lineStart, lineEnd)
+  const foldedStart = (entry.starts ?? lineOffsets(entry, entry.folded ?? entry.text))[info.line]
+  const foldedAt = info.left + offset - foldedStart
+  const at = Math.max(0, foldedOffset(lineText, foldedAt) - (left - lineStart))
+  const endAt = Math.max(at, foldedOffset(lineText, foldedAt + foldedLength) - (left - lineStart))
+  return { text, line: info.line + 1, offset: at, length: endAt - at, score }
 }
 
 function snippetText(text: string, offset: number, length = 0): string {
@@ -226,16 +241,20 @@ function literalHit(
   let trimmedLine = -1
   let left = 0
   let right = 0
+  let lineEnd = 0
+  let onLine = 0
   while (at >= 0) {
     while (line + 1 < starts.length && starts[line + 1] <= at) line++
     if (line !== trimmedLine) {
-      const end = line + 1 < starts.length ? starts[line + 1] - 1 : text.length
+      lineEnd = line + 1 < starts.length ? starts[line + 1] - 1 : text.length
       left = starts[line]
-      while (left < end && isSpace(text.charCodeAt(left))) left++
-      right = end
+      while (left < lineEnd && isSpace(text.charCodeAt(left))) left++
+      right = lineEnd
       while (right > left && isSpace(text.charCodeAt(right - 1))) right--
       trimmedLine = line
+      onLine = 0
     }
+    onLine++
     if (at >= left && at + length <= right) {
       const score = literalScore(
         right - left,
@@ -252,8 +271,10 @@ function literalHit(
       }
     }
     // Every occurrence scores, not only the first on its line: a later one
-    // on the same line can beat the first.
-    at = text.indexOf(term, at + 1)
+    // on the same line can beat the first. Past a few dozen on one line the
+    // remaining overlaps cannot change the winner enough to matter, and
+    // rescanning a long repetitive run of them is quadratic in term length.
+    at = onLine >= 32 ? text.indexOf(term, lineEnd + 1) : text.indexOf(term, at + 1)
   }
   if (best === -Infinity) return null
   return contentHit(
@@ -261,7 +282,8 @@ function literalHit(
     lower,
     { line: bestLine, left: bestLeft, right: bestRight },
     bestAt,
-    best
+    best,
+    length
   )
 }
 
@@ -301,7 +323,8 @@ function fuzzyHit(
     lower,
     { line: bestLine, left: bestLeft, right: bestRight },
     text.indexOf(pattern[0], bestLeft) - bestLeft,
-    best
+    best,
+    pattern.length
   )
 }
 
@@ -310,7 +333,7 @@ function lineHit(entry: ContentEntry, folded: string, term: string): ContentHit 
   if (at < 0) return null
   const starts = lineOffsets(entry, folded)
   const info = lineAt(folded, starts, lineOf(starts, at, 0))
-  return contentHit(entry, term, info, at - info.left, 0)
+  return contentHit(entry, term, info, at - info.left, 0, term.length)
 }
 
 const HIT_CACHE_LIMIT = 8
@@ -501,7 +524,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
           const hit = lineHit(entry, foldedText, snippetTerm)
           if (hit) {
             result.line = hit.line
-            result.snippet = snippetText(hit.text, hit.offset, snippetTerm.length)
+            result.snippet = snippetText(hit.text, hit.offset, hit.length)
           }
         }
         hits.push({ result, matched, titleHits, score })
@@ -513,6 +536,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
 
     const lower = value.toLowerCase()
     const terms = folded.split(/\s+/u).filter(Boolean)
+    if (terms.length === 0) return []
     if (terms.length > 1) return searchTerms(terms)
     // Folding can leave a boundary space (a leading combining mark folds
     // away), so the single term is the split result, not the folded string.
@@ -524,7 +548,8 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
       line: number | undefined,
       rank: number,
       score: number,
-      offset: number
+      offset: number,
+      spanLength = 0
     ) => {
       const length = text.length
       const previous = found.get(note.path)
@@ -538,7 +563,7 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
       const result: SearchResult = { note }
       if (line !== undefined) {
         result.line = line
-        result.snippet = snippetText(text, offset, termText.length)
+        result.snippet = snippetText(text, offset, spanLength)
       }
       found.set(note.path, { result, rank, score, length })
     }
@@ -563,10 +588,19 @@ export function createNoteSearch(initial: readonly Note[]): NoteSearch {
           if (!absent && foldedText.indexOf(first) >= 0) {
             const literal = cachedHit(literalKey, entry, foldedText, termText, lower, 'literal')
             if (literal)
-              add(entry.note, literal.text, literal.line, 1, literal.score, literal.offset)
+              add(
+                entry.note,
+                literal.text,
+                literal.line,
+                1,
+                literal.score,
+                literal.offset,
+                literal.length
+              )
             else if (containsAll(foldedText, termText)) {
               const fuzzy = cachedHit(fuzzyKey, entry, foldedText, termText, lower, 'fuzzy')
-              if (fuzzy) add(entry.note, fuzzy.text, fuzzy.line, 3, fuzzy.score, fuzzy.offset)
+              if (fuzzy)
+                add(entry.note, fuzzy.text, fuzzy.line, 3, fuzzy.score, fuzzy.offset, fuzzy.length)
             }
           } else if (!absent && firstCode < 128) {
             if (!entry.absent) entry.absent = new Set()

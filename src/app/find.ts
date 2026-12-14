@@ -4,7 +4,7 @@ const FINAL_SIGMA = /\u03c2/gu
 
 // One sigma form everywhere: lowercasing a query that ends in sigma picks
 // the final form, which never occurs mid-word in the lowered source.
-function loweredQuery(query: string): string {
+export function loweredQuery(query: string): string {
   return query.toLocaleLowerCase().replace(FINAL_SIGMA, '\u03c3')
 }
 export function loweredText(source: string): {

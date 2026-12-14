@@ -20,7 +20,7 @@ import { Icon } from '../icons'
 import { SWIPE_CARD_REVEAL, SWIPE_CHIP_REVEAL } from '../library-rows'
 import { onColor, useTheme } from '../theme'
 import type { Note, SearchResult } from '../types'
-import { loweredText } from './find'
+import { loweredQuery, loweredText } from './find'
 import {
   type FolderEntry,
   folderPathLabel,
@@ -56,7 +56,7 @@ function HighlightedText({
   const s = useStyles()
   const { colors } = useTheme()
   const hitStyle = [s.highlight, { backgroundColor: rgba(colors.accent, 0.28) }]
-  const needle = query.trim().toLocaleLowerCase()
+  const needle = loweredQuery(query.trim())
   if (!needle) {
     return (
       <Text numberOfLines={numberOfLines} style={style}>
@@ -120,16 +120,16 @@ function HighlightedText({
 }
 
 function searchPreview(note: Note, query: string): string | undefined {
-  const needle = query.trim().toLocaleLowerCase()
+  const needle = loweredQuery(query.trim())
   if (!needle) return undefined
   const lines = note.source.split('\n')
   const title = lines.findIndex(
-    (line) => /^\s*=/u.test(line) && line.toLocaleLowerCase().includes(needle)
+    (line) => /^\s*=/u.test(line) && loweredQuery(line).includes(needle)
   )
   for (let index = 0; index < lines.length; index++) {
     if (index === title) continue
     const line = lines[index].trim()
-    if (line.toLocaleLowerCase().includes(needle)) {
+    if (loweredQuery(line).includes(needle)) {
       const text = line.length > 180 ? `${line.slice(0, 180)}…` : line
       return `…${text}…`
     }
@@ -160,11 +160,11 @@ export const SearchResultRow = memo(
     const s = useStyles()
     const { colors } = useTheme()
     const parent = parentFolder(result.note.path)
-    const needle = query.trim().toLocaleLowerCase()
+    const needle = loweredQuery(query.trim())
     const terms = needle.split(/\s+/u).filter(Boolean)
     const preview = result.snippet ?? searchPreview(result.note, query)
     const snippet =
-      preview && (terms.length > 1 || (needle && preview.toLocaleLowerCase().includes(needle)))
+      preview && (terms.length > 1 || (needle && loweredQuery(preview).includes(needle)))
         ? preview
         : undefined
     return (

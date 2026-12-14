@@ -166,11 +166,13 @@ function localSymbols(source: string): Map<string, SymbolStat> {
     .replace(/"(?:\\.|[^"\\])*"/gu, '""')
     .replace(/`{1,3}[\s\S]*?`{1,3}/gu, '``')
     .replace(/\/\*[\s\S]*?\*\//gu, '')
-    .replace(/\/\*[\s\S]*$/u, '')
     // A URL's // is not a comment: only strip at line start or after space.
+    // Line comments go before the unterminated-block strip so a /* inside
+    // one cannot swallow the code that follows it.
     .replace(/\/\/[^\n]*/gu, (match, offset, whole) =>
       offset > 0 && whole[offset - 1] === ':' ? match : ''
     )
+    .replace(/\/\*[\s\S]*$/u, '')
 
   for (const match of code.matchAll(commandName)) {
     const before = match.index ? code[match.index - 1] : ''

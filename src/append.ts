@@ -22,8 +22,20 @@ function headingsFromLines(lines: string[]): Heading[] {
     const run = /^`{3,}/u.exec(trimmed)?.[0].length ?? 0
     if (run) {
       if (fence === 0) {
-        // A one-line fence opens and closes on the same line.
-        if (!trimmed.slice(run).includes('`'.repeat(run))) fence = run
+        // Paired raw spans on one line open and close in turn. Keep
+        // scanning after each close: a later opener still hides headings.
+        let rest = trimmed
+        while (true) {
+          const nextRun = /^`{3,}/u.exec(rest)?.[0].length ?? 0
+          if (!nextRun) break
+          const after = rest.slice(nextRun)
+          const close = after.indexOf('`'.repeat(nextRun))
+          if (close < 0) {
+            fence = nextRun
+            break
+          }
+          rest = after.slice(close + nextRun).trimStart()
+        }
       } else if (run >= fence) fence = 0
       return
     }
@@ -113,7 +125,7 @@ function insertEntry(lines: string[], start: number, end: number, entry: string)
     `${indent}${marker} ${first}`,
     ...rest.map((line) =>
       line
-        ? `${indent}  ${line.replace(/^([ \t]*)(=+)/u, '$1\\$2').replace(/^([ \t]*)(`+)/u, '$1\\$2')}`
+        ? `${indent}  ${line.replace(/^([ \t]*)(=+)/u, '$1\\$2').replace(/^([ \t]*)(`{3,})/u, '$1\\$2')}`
         : ''
     ),
   ]
