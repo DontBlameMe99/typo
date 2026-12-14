@@ -149,6 +149,10 @@ export class TypstSyntax {
   // Every line start at or before this offset is recorded in starts. Recording
   // stops there so opening a huge note scans only the window being parsed.
   private startsScanned = 0
+  // The first newline at or after startsScanned when a search already found
+  // one past its boundary, or -1 when none is known. Resuming from it keeps
+  // chunk requests on a long line from rescanning the same text.
+  private nextNewline = -1
   constructor(language: Language) {
     this.parser = parserFor(language)
     this.query = queryFor(language)
@@ -157,11 +161,13 @@ export class TypstSyntax {
     if (index <= this.startsScanned) return
     const source = this.source
     const starts = this.starts
-    let at = source.indexOf('\n', this.startsScanned)
+    let at = this.nextNewline
+    if (at < this.startsScanned) at = source.indexOf('\n', this.startsScanned)
     while (at !== -1 && at < index) {
       starts.push(at + 1)
       at = source.indexOf('\n', at + 1)
     }
+    this.nextNewline = at
     this.startsScanned = at === -1 ? source.length : index
   }
 
@@ -179,6 +185,7 @@ export class TypstSyntax {
       const oldEndPosition = pointAt(this.starts, span.oldEndIndex)
       updateStarts(this.starts, source, span.startIndex, span.oldEndIndex, span.newEndIndex)
       this.startsScanned = source.length
+      this.nextNewline = -1
       if (this.tree) {
         this.tree.edit(
           new Edit({
@@ -197,6 +204,7 @@ export class TypstSyntax {
     } else {
       this.starts = [0]
       this.startsScanned = 0
+      this.nextNewline = -1
     }
     this.viewTree?.delete()
     this.viewTree = null
