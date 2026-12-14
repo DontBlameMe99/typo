@@ -1,5 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
-import { KeyboardAvoidingView, ScrollView, Text, View } from 'react-native'
+import { useEffect, useState } from 'react'
+import { ScrollView, Text, View } from 'react-native'
 import { useAlive } from './app/shared'
 import { listHeadings } from './append'
 import {
@@ -8,16 +8,16 @@ import {
   readQuickAppendTarget,
 } from './quick-append-config'
 import {
+  QuickScreen,
   QuickSheetRoot,
-  QuickStatus,
-  QuickToolbar,
+  quickStatusOf,
   savedVaultOrMessage,
-  toastQuickError,
   useQuickCapture,
   useQuickClose,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
+  useQuickSubmit,
   useQuickVaultReady,
 } from './quick-sheet'
 import { SyntaxTextInput } from './SyntaxTextInput'
@@ -46,7 +46,6 @@ function QuickAppend() {
   const [state, setState] = useState<LoadState>({ kind: 'loading' })
   const [text, setText] = useState('')
   const alive = useAlive()
-  const submitted = useRef(false)
 
   useEffect(() => {
     const saved = savedVaultOrMessage('Could not append to the note.')
@@ -110,69 +109,56 @@ function QuickAppend() {
 
   useQuickVaultReady(state.kind === 'ready')
   const close = useQuickClose()
+  const submit = useQuickSubmit(close)
   useQuickSheet(close)
 
   function append() {
-    if (state.kind !== 'ready' || !text.trim() || submitted.current) return
-    submitted.current = true
-    const pending = appendToNoteAtPath(
-      state.vault,
-      state.target.notePath,
-      state.target.section,
-      text
+    if (state.kind !== 'ready' || !text.trim()) return
+    submit(
+      () => appendToNoteAtPath(state.vault, state.target.notePath, state.target.section, text),
+      'Could not append to the note.'
     )
-    close()
-    void pending.catch((cause) => toastQuickError(cause, 'Could not append to the note.'))
   }
 
   const canAppend = state.kind === 'ready' && !!text.trim()
 
   return (
-    <KeyboardAvoidingView style={s.root} behavior="padding">
-      <View style={s.backdrop}>
-        <View style={s.card}>
-          <QuickToolbar
-            title="Append note"
-            actionLabel="Append"
-            canSubmit={canAppend}
-            closeLabel="Close quick append"
-            actionAccessibilityLabel="Append to note"
-            onClose={close}
-            onSubmit={append}
+    <QuickScreen
+      title="Append note"
+      actionLabel="Append"
+      canSubmit={canAppend}
+      closeLabel="Close quick append"
+      actionAccessibilityLabel="Append to note"
+      onClose={close}
+      onSubmit={append}
+      status={quickStatusOf(state)}
+    >
+      {state.kind === 'ready' ? (
+        <ScrollView
+          style={s.flex}
+          contentContainerStyle={f.form}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={f.target}>
+            <Text numberOfLines={1} style={f.targetText}>
+              {quickAppendLabel(state.target)}
+            </Text>
+          </View>
+          <SyntaxTextInput
+            accessibilityLabel="Quick append text"
+            editable
+            placeholder="Write a quick note…"
+            value={text}
+            onChangeText={(text) => {
+              capture.firstKeystroke()
+              setText(text)
+            }}
+            onFocus={capture.firstFocus}
+            autoFocus
+            style={f.body}
           />
-          {state.kind !== 'ready' ? (
-            <QuickStatus
-              status={state.kind === 'loading' ? 'loading' : { message: state.message }}
-              onClose={close}
-            />
-          ) : (
-            <ScrollView
-              style={s.flex}
-              contentContainerStyle={f.form}
-              keyboardShouldPersistTaps="handled"
-            >
-              <View style={f.target}>
-                <Text numberOfLines={1} style={f.targetText}>
-                  {quickAppendLabel(state.target)}
-                </Text>
-              </View>
-              <SyntaxTextInput
-                accessibilityLabel="Quick append text"
-                editable
-                placeholder="Write a quick note…"
-                value={text}
-                onChangeText={(text) => {
-                  capture.firstKeystroke()
-                  setText(text)
-                }}
-                onFocus={capture.firstFocus}
-                autoFocus
-                style={f.body}
-              />
-            </ScrollView>
-          )}
-        </View>
-      </View>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      ) : null}
+    </QuickScreen>
   )
 }

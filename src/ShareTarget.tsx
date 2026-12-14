@@ -1,35 +1,25 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import {
-  BackHandler,
-  Keyboard,
-  KeyboardAvoidingView,
-  Pressable,
-  ScrollView,
-  StyleSheet,
-  Text,
-  TextInput,
-  View,
-} from 'react-native'
+import { BackHandler, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native'
 import { useAlive } from './app/shared'
 import { isRootTemplate } from './core'
 import { Icon } from './icons'
 import { invalidateVaultIndex, loadVaultIndexSync } from './library-cache'
 import {
+  QuickCreateForm,
+  QuickScreen,
   QuickSheetRoot,
-  QuickStatus,
-  QuickToolbar,
+  quickStatusOf,
   savedVaultOrMessage,
-  toastQuickError,
   useQuickCapture,
   useQuickClose,
   useQuickFonts,
   useQuickFormStyles,
   useQuickSheet,
   useQuickStyles,
+  useQuickSubmit,
   useQuickVaultReady,
 } from './quick-sheet'
 import { SearchBox } from './SearchBox'
-import { SyntaxTextInput } from './SyntaxTextInput'
 import { errorMessage } from './text'
 import { useTheme } from './theme'
 import type { Note, Vault } from './types'
@@ -64,7 +54,6 @@ function ShareSheet({ text }: { text: string }) {
   const [query, setQuery] = useState('')
   const [title, setTitle] = useState('')
   const [body, setBody] = useState(shared)
-  const submitted = useRef(false)
   const template = useRef<Promise<TemplateResult> | null>(null)
   const alive = useAlive()
 
@@ -97,6 +86,7 @@ function ShareSheet({ text }: { text: string }) {
 
   useQuickVaultReady(state.kind === 'ready')
   const close = useQuickClose()
+  const submit = useQuickSubmit(close)
   useQuickSheet(close)
   useEffect(() => {
     if (mode !== 'new') return
@@ -140,156 +130,118 @@ function ShareSheet({ text }: { text: string }) {
   }, [state, query])
 
   function append(note: Note) {
-    if (state.kind !== 'ready' || submitted.current) return
-    submitted.current = true
-    Keyboard.dismiss()
-    const pending = appendTextToNoteAtPath(state.vault, note.path, shared)
-    close()
-    void pending.catch((cause) => toastQuickError(cause, 'Could not add the text to that note.'))
+    if (state.kind !== 'ready') return
+    submit(
+      () => appendTextToNoteAtPath(state.vault, note.path, shared),
+      'Could not add the text to that note.'
+    )
   }
 
   function create() {
-    if (state.kind !== 'ready' || !title.trim() || submitted.current) return
-    submitted.current = true
-    Keyboard.dismiss()
+    if (state.kind !== 'ready' || !title.trim()) return
     const vault = state.vault
     const name = title.trim()
     const text = body
-    close()
-    void (async () => {
+    submit(async () => {
       const pending = template.current ?? loadTemplate(vault)
       const result = await pending
       if ('error' in result) throw result.error
       await invalidateVaultIndex(vault)
       await createNote(vault, name, escapeTypstText(text), '', result.source)
-    })().catch((cause) => toastQuickError(cause, 'Could not create the note.'))
+    }, 'Could not create the note.')
   }
 
   const canAdd = state.kind === 'ready'
   const canCreate = state.kind === 'ready' && !!title.trim()
 
   return (
-    <KeyboardAvoidingView style={s.root} behavior="padding">
-      <Pressable
-        accessibilityLabel="Close share sheet"
-        importantForAccessibility="no"
-        onPress={close}
-        style={[StyleSheet.absoluteFill, local.backdrop]}
-      />
-      <View style={s.card}>
-        <QuickToolbar
-          title={mode === 'new' ? 'New note' : 'Add to note'}
-          actionLabel={mode === 'new' ? 'Create' : 'New'}
-          actionIcon={
-            mode === 'notes' ? (
-              <Icon name="plus" size={18} color={canAdd ? colors.onAccent : colors.muted} />
-            ) : undefined
-          }
-          canSubmit={mode === 'new' ? canCreate : canAdd}
-          closeLabel="Close share sheet"
-          actionAccessibilityLabel={mode === 'new' ? 'Create note' : 'Create a new note'}
-          onClose={close}
-          onSubmit={() => {
-            if (mode === 'new') create()
-            else {
-              setTitle('')
-              setBody(shared)
-              setMode('new')
-            }
-          }}
-        />
-        {state.kind !== 'ready' ? (
-          <QuickStatus
-            status={state.kind === 'loading' ? 'loading' : { message: state.message }}
-            onClose={close}
+    <QuickScreen
+      title={mode === 'new' ? 'New note' : 'Add to note'}
+      actionLabel={mode === 'new' ? 'Create' : 'New'}
+      actionIcon={
+        mode === 'notes' ? (
+          <Icon name="plus" size={18} color={canAdd ? colors.onAccent : colors.muted} />
+        ) : undefined
+      }
+      canSubmit={mode === 'new' ? canCreate : canAdd}
+      closeLabel="Close share sheet"
+      actionAccessibilityLabel={mode === 'new' ? 'Create note' : 'Create a new note'}
+      onClose={close}
+      onSubmit={() => {
+        if (mode === 'new') create()
+        else {
+          setTitle('')
+          setBody(shared)
+          setMode('new')
+        }
+      }}
+      dismissOnBackdrop
+      status={quickStatusOf(state)}
+    >
+      {mode === 'new' ? (
+        <ScrollView
+          style={s.flex}
+          contentContainerStyle={f.form}
+          keyboardShouldPersistTaps="handled"
+        >
+          <QuickCreateForm
+            title={title}
+            body={body}
+            bodyMinHeight={220}
+            onTitleChange={setTitle}
+            onBodyChange={setBody}
           />
-        ) : mode === 'new' ? (
-          <ScrollView
-            style={s.flex}
-            contentContainerStyle={f.form}
-            keyboardShouldPersistTaps="handled"
-          >
-            <TextInput
-              accessibilityLabel="Note title"
-              placeholder="Give it a title"
-              placeholderTextColor={colors.muted}
-              value={title}
-              onChangeText={(text) => {
-                capture.firstKeystroke()
-                setTitle(text)
-              }}
-              onFocus={capture.firstFocus}
-              autoFocus
-              maxLength={180}
-              cursorColor={colors.accent}
-              style={f.title}
-            />
-            <View style={f.divider} />
-            <SyntaxTextInput
-              accessibilityLabel="Note body"
-              editable
-              value={body}
-              onChangeText={(text) => {
-                capture.firstKeystroke()
-                setBody(text)
-              }}
-              onFocus={capture.firstFocus}
-              style={f.body}
-            />
-          </ScrollView>
-        ) : (
-          <ScrollView
-            style={s.flex}
-            contentContainerStyle={local.list}
-            keyboardShouldPersistTaps="handled"
-          >
-            <View style={f.target}>
-              <Text numberOfLines={3} style={f.targetText}>
-                {shared}
-              </Text>
-            </View>
-            <SearchBox
-              label="Search notes"
-              placeholder="Search notes"
-              value={query}
-              onChangeText={(text) => {
-                capture.firstKeystroke()
-                setQuery(text)
-              }}
-              onFocus={capture.firstFocus}
-            />
-            {choices.length === 0 ? (
-              <Text style={local.empty}>
-                {query.trim()
-                  ? 'No notes match that search.'
-                  : 'No notes yet. Use + to create one.'}
-              </Text>
-            ) : (
-              choices.map((note) => (
-                <Pressable
-                  key={note.uri}
-                  accessibilityRole="button"
-                  accessibilityLabel={`Add to ${note.title}, ${note.path}`}
-                  onPress={() => append(note)}
-                  style={({ pressed }) => [local.row, pressed && local.rowPressed]}
-                >
-                  <Icon name="file" size={20} color={colors.muted} />
-                  <View style={local.rowText}>
-                    <Text style={local.rowTitle} numberOfLines={1}>
-                      {note.title}
-                    </Text>
-                    <Text style={local.rowPath} numberOfLines={1}>
-                      {note.path}
-                    </Text>
-                  </View>
-                  <Icon name="chevronRight" size={16} color={colors.muted} />
-                </Pressable>
-              ))
-            )}
-          </ScrollView>
-        )}
-      </View>
-    </KeyboardAvoidingView>
+        </ScrollView>
+      ) : (
+        <ScrollView
+          style={s.flex}
+          contentContainerStyle={local.list}
+          keyboardShouldPersistTaps="handled"
+        >
+          <View style={f.target}>
+            <Text numberOfLines={3} style={f.targetText}>
+              {shared}
+            </Text>
+          </View>
+          <SearchBox
+            label="Search notes"
+            placeholder="Search notes"
+            value={query}
+            onChangeText={(text) => {
+              capture.firstKeystroke()
+              setQuery(text)
+            }}
+            onFocus={capture.firstFocus}
+          />
+          {choices.length === 0 ? (
+            <Text style={local.empty}>
+              {query.trim() ? 'No notes match that search.' : 'No notes yet. Use + to create one.'}
+            </Text>
+          ) : (
+            choices.map((note) => (
+              <Pressable
+                key={note.uri}
+                accessibilityRole="button"
+                accessibilityLabel={`Add to ${note.title}, ${note.path}`}
+                onPress={() => append(note)}
+                style={({ pressed }) => [local.row, pressed && local.rowPressed]}
+              >
+                <Icon name="file" size={20} color={colors.muted} />
+                <View style={local.rowText}>
+                  <Text style={local.rowTitle} numberOfLines={1}>
+                    {note.title}
+                  </Text>
+                  <Text style={local.rowPath} numberOfLines={1}>
+                    {note.path}
+                  </Text>
+                </View>
+                <Icon name="chevronRight" size={16} color={colors.muted} />
+              </Pressable>
+            ))
+          )}
+        </ScrollView>
+      )}
+    </QuickScreen>
   )
 }
 
@@ -304,7 +256,6 @@ function shareStyles(
   fonts: ReturnType<typeof useQuickFonts>
 ) {
   return {
-    backdrop: { backgroundColor: 'rgba(0, 0, 0, 0.45)' },
     list: { paddingTop: 16, paddingHorizontal: 20, paddingBottom: 28, gap: 8 },
     empty: {
       padding: 24,

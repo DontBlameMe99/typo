@@ -10,7 +10,13 @@ import {
   sortedNoteRows,
 } from '../library-rows'
 import type { Note } from '../types'
-import { EMPTY_FOLDERS, EMPTY_NOTES, LIBRARY_LIST_TOP, LIBRARY_PARENT_HEIGHT } from './shared'
+import {
+  EMPTY_FOLDERS,
+  EMPTY_NOTES,
+  LIBRARY_LIST_TOP,
+  LIBRARY_PARENT_HEIGHT,
+  parentFolder,
+} from './shared'
 
 type LibraryView = {
   path: string
@@ -18,6 +24,22 @@ type LibraryView = {
   rows: LibraryRow[]
   getItemLayout: (_: unknown, index: number) => RowLayout & { index: number }
   empty: boolean
+}
+
+// Notes and folders both group by their parent path for the library views.
+// Insertion order of the map and of each group follows the input order.
+export function groupByParent<T>(
+  items: readonly T[],
+  pathOf: (item: T) => string
+): Map<string, T[]> {
+  const map = new Map<string, T[]>()
+  for (const item of items) {
+    const parent = parentFolder(pathOf(item))
+    const list = map.get(parent)
+    if (list) list.push(item)
+    else map.set(parent, [item])
+  }
+  return map
 }
 
 export function buildLibraryViews(
