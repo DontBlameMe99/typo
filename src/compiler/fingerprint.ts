@@ -167,13 +167,10 @@ export async function fingerprintAsync(value: string): Promise<string> {
 // Mirrors the notes vault's sharedHash: every .typ file under style and the
 // root bibliography are part of every note's rendered result.
 export function sharedFingerprint(hashes: Map<string, string>): string {
-  const shared = [...hashes]
-    .filter(
-      ([path]) =>
-        path === 'bibliography.yml' || (path.startsWith('style/') && path.endsWith('.typ'))
-    )
-    .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-    .map(([path, hash]) => JSON.stringify([path, hash]))
-    .join('\n')
-  return sha256(shared)
+  const shared: [string, string][] = []
+  for (const [path, hash] of hashes)
+    if (path === 'bibliography.yml' || (path.startsWith('style/') && path.endsWith('.typ')))
+      shared.push([path, hash])
+  shared.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+  return sha256(shared.map(([path, hash]) => JSON.stringify([path, hash])).join('\n'))
 }

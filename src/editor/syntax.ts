@@ -146,16 +146,46 @@ export class TypstSyntax {
   private starts = [0]
   private parser: Parser
   private query: Query
+  // Every line start at or before this offset is recorded in starts. Recording
+  // stops there so opening a huge note scans only the window being parsed.
+  private startsScanned = 0
+  // The first newline at or after startsScanned when a search already found
+  // one past its boundary, or -1 when none is known. Resuming from it keeps
+  // chunk requests on a long line from rescanning the same text.
+  private nextNewline = -1
   constructor(language: Language) {
     this.parser = parserFor(language)
     this.query = queryFor(language)
   }
+  private ensureStarts(index: number): void {
+    if (index <= this.startsScanned) return
+    const source = this.source
+    const starts = this.starts
+    let at = this.nextNewline
+    if (at < this.startsScanned) at = source.indexOf('\n', this.startsScanned)
+    while (at !== -1 && at < index) {
+      starts.push(at + 1)
+      at = source.indexOf('\n', at + 1)
+    }
+    this.nextNewline = at
+    this.startsScanned = at === -1 ? source.length : index
+  }
+
+  private point(index: number) {
+    this.ensureStarts(index)
+    return pointAt(this.starts, index)
+  }
+
   private updateSource(source: string): void {
     if (source === this.source) return
     if (this.tree || this.viewTree) {
       const span = changedSpan(this.source, source)
+      // updateStarts shifts the whole tail, so the old starts must be complete first.
+      this.ensureStarts(this.source.length)
       const oldEndPosition = pointAt(this.starts, span.oldEndIndex)
       updateStarts(this.starts, source, span.startIndex, span.oldEndIndex, span.newEndIndex)
+      this.startsScanned = source.length
+      this.nextNewline = -1
       if (this.tree) {
         this.tree.edit(
           new Edit({
@@ -171,7 +201,11 @@ export class TypstSyntax {
         this.dirtyFrom = Math.min(map(this.dirtyFrom), span.startIndex)
         this.dirtyTo = Math.max(map(this.dirtyTo), span.newEndIndex)
       }
-    } else this.starts = lineStarts(source)
+    } else {
+      this.starts = [0]
+      this.startsScanned = 0
+      this.nextNewline = -1
+    }
     this.viewTree?.delete()
     this.viewTree = null
     this.source = source
@@ -183,13 +217,16 @@ export class TypstSyntax {
           {
             startIndex: range.from,
             endIndex: range.to,
-            startPosition: pointAt(this.starts, range.from),
-            endPosition: pointAt(this.starts, range.to),
+            startPosition: this.point(range.from),
+            endPosition: this.point(range.to),
           },
         ]
       : undefined
     const tree = this.parser.parse(
-      (index) => parseChunk(source, index, this.starts),
+      (index) => {
+        this.ensureStarts(index + MAX_CHUNK)
+        return parseChunk(source, index, this.starts)
+      },
       range ? null : this.tree,
       includedRanges ? { includedRanges } : undefined
     )
@@ -281,8 +318,8 @@ export class TypstSyntax {
     if (from >= to) return []
     const tree = this.treeFor(source, { from, to })
     const captures = this.query.captures(tree.rootNode, {
-      startPosition: pointAt(this.starts, from),
-      endPosition: pointAt(this.starts, to),
+      startPosition: this.point(from),
+      endPosition: this.point(to),
     })
     const spans: Span[] = new Array(captures.length)
     for (let i = 0; i < captures.length; i++) {

@@ -367,18 +367,54 @@ const MAX_MODIFIED = 99999999999999
 
 // Hermes localeCompare is a native call per comparison and blocks
 // the UI on large vaults. This key sorts as a plain string.
+function encodeDigitRun(run: string): string {
+  let start = 0
+  while (start < run.length && run.charCodeAt(start) === 0x30) start++
+  const digits = start === run.length ? '' : run.slice(start)
+  // Digit count first, then the length itself: longer runs have more
+  // length digits, so runs of any length order naturally.
+  const length = String(digits.length)
+  return String.fromCharCode(0x30 + length.length) + length + digits
+}
+
 function sortText(text: string): string {
-  return foldSearchText(text)
-    .replaceAll('\u0000', '\uFFFD')
-    .replace(DIGIT_RUN, (run) => {
-      let start = 0
-      while (start < run.length && run.charCodeAt(start) === 0x30) start++
-      const digits = start === run.length ? '' : run.slice(start)
-      // Digit count first, then the length itself: longer runs have more
-      // length digits, so runs of any length order naturally.
-      const length = String(digits.length)
-      return String.fromCharCode(0x30 + length.length) + length + digits
-    })
+  let result = ''
+  let segment = 0
+  let i = 0
+  while (i < text.length) {
+    const code = text.charCodeAt(i)
+    if (code >= 0x80)
+      return foldSearchText(text).replaceAll('\u0000', '\uFFFD').replace(DIGIT_RUN, encodeDigitRun)
+    if (code >= 0x30 && code <= 0x39) {
+      const runStart = i
+      let end = i + 1
+      while (end < text.length) {
+        const digit = text.charCodeAt(end)
+        if (digit < 0x30 || digit > 0x39) break
+        end++
+      }
+      let start = runStart
+      while (start < end && text.charCodeAt(start) === 0x30) start++
+      const length = String(end - start)
+      result +=
+        text.slice(segment, runStart) +
+        String.fromCharCode(0x30 + length.length) +
+        length +
+        text.slice(start, end)
+      segment = end
+      i = end
+      continue
+    }
+    if (code === 0) {
+      result += text.slice(segment, i) + '\uFFFD'
+      segment = i + 1
+    } else if (code >= 0x41 && code <= 0x5a) {
+      result += text.slice(segment, i) + String.fromCharCode(code + 0x20)
+      segment = i + 1
+    }
+    i++
+  }
+  return segment === 0 ? text : result + text.slice(segment)
 }
 
 function sortEntry(note: Note): SortEntry {
