@@ -171,13 +171,10 @@ export class PdfWorkspace {
             if (this.disposed) return
           }
           const sharedHash = sharedFingerprint(hashes)
-          const fontsHash = fingerprint(
-            JSON.stringify(
-              [...hashes]
-                .filter(([path]) => isFontFile(path))
-                .sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
-            )
-          )
+          const fontEntries: [string, string][] = []
+          for (const [path, hash] of hashes) if (isFontFile(path)) fontEntries.push([path, hash])
+          fontEntries.sort(([left], [right]) => (left < right ? -1 : left > right ? 1 : 0))
+          const fontsHash = fingerprint(JSON.stringify(fontEntries))
           this.snapshot = {
             files,
             contents: new Map(files.map((file) => [file.path, file.base64])),
