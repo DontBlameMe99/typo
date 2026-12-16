@@ -76,20 +76,6 @@ doc files.
 - When anything will become public, be it explaining GIFs in PRs or other
   sources of media, **always** use fabricated demo data.
 
-## Checks
-
-`bun` and `wasm-opt` exist only inside the flake. `adb` is on `PATH`, but
-run every check under the flake anyway:
-
-```sh
-nix develop -c bun run typecheck
-nix develop -c bun run lint
-nix develop -c bun test
-```
-
-Never pin a `/nix/store/*-bun*/bin` path. Outside the dev shell the offline
-build test fails for a missing `wasm-opt` and looks pre-existing.
-
 ## Pull Requests
 
 - Any pull request that changes code must show the result. When the change is
