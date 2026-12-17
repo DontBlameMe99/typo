@@ -40,7 +40,7 @@
         '';
         outputHashMode = "recursive";
         outputHashAlgo = "sha256";
-        outputHash = "sha256-IbdVdnLQpPlpGG2hd+DjtXl/t6X0AJiCQekSflGTHDY=";
+        outputHash = "sha256-HSC/Rh+CDjkfCArXqXalOsX2TWICIWPihCmIGdbq058=";
       };
       check = name: command:
         pkgs.runCommand name {nativeBuildInputs = [bun node pkgs.binaryen];} ''

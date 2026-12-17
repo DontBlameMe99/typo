@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test'
 import { runInNewContext } from 'node:vm'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 
 const modules: Record<string, string> = {
   react: 'export const {useCallback,useEffect,useMemo,useRef,useState,memo}=globalThis.hooks',

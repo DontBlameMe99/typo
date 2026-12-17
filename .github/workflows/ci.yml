@@ -40,7 +40,11 @@ jobs:
         run: |
           git fetch --depth=1 origin main
           git worktree add --detach "$BASELINE_DIR" FETCH_HEAD
-          ln -s "$PWD/node_modules" "$BASELINE_DIR/node_modules"
+          if cmp -s package.json "$BASELINE_DIR/package.json" && cmp -s bun.lock "$BASELINE_DIR/bun.lock"; then
+            ln -s "$PWD/node_modules" "$BASELINE_DIR/node_modules"
+          else
+            (cd "$BASELINE_DIR" && bun install --frozen-lockfile)
+          fi
           cd "$BASELINE_DIR"
           bun test --coverage --coverage-reporter=lcov --coverage-dir=coverage
           bun scripts/cobertura.ts

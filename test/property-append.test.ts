@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { appendToEnd, appendToSection, listHeadings } from '../src/append'
 import { autoEdit } from '../src/editor/typing'
 import { escapeTypstText } from '../src/typst-escape'
