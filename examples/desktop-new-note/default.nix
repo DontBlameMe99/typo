@@ -1,4 +1,6 @@
-{pkgs ? import <nixpkgs> {}}: let
+{
+  pkgs ? import <nixpkgs> {},
+}: let
   script = pkgs.writeText "new-note.sh" (builtins.readFile ./new-note.sh);
 in
   pkgs.writeShellScriptBin "new-note" ''

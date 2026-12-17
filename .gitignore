@@ -17,7 +17,6 @@ coverage/
 .vscode/
 *.iml
 .direnv/
-.pre-commit-config.yaml
 /releases/
 *.jks
 *.keystore
