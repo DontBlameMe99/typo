@@ -67,6 +67,163 @@ jobs:
           marker: "<!-- coverage-report -->"
           issue-number: ${{ github.event.pull_request.number }}
 
+  hooks:
+    name: Hooks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+
+      - name: Cache deadnix
+        uses: actions/cache@v5
+        with:
+          path: ~/.cargo/bin/deadnix
+          key: deadnix-1.3.2-x86_64-unknown-linux-gnu
+
+      - name: Install tools
+        run: |
+          set -euo pipefail
+          bin="$RUNNER_TEMP/hooks-bin"
+          archive="$RUNNER_TEMP/hooks-archive"
+          mkdir -p "$bin" "$archive"
+          echo "$bin" >> "$GITHUB_PATH"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+          echo "$HOME/.cargo/bin" >> "$GITHUB_PATH"
+
+          download() {
+            curl --fail --silent --show-error --location --retry 3 \
+              --output "$RUNNER_TEMP/$1" "$2"
+          }
+
+          (
+            download alejandra \
+              https://github.com/kamadorueda/alejandra/releases/download/5.0.0/alejandra-x86_64-unknown-linux-musl
+            install -m 755 "$RUNNER_TEMP/alejandra" "$bin/alejandra"
+          ) &
+          pids=("$!")
+
+          (
+            download flake-checker \
+              https://github.com/DeterminateSystems/flake-checker/releases/download/v0.2.16/flake-checker-X64-Linux
+            install -m 755 "$RUNNER_TEMP/flake-checker" "$bin/flake-checker"
+          ) &
+          pids+=($!)
+
+          (
+            download comrak \
+              https://github.com/kivikakk/comrak/releases/download/v1.3.0/comrak-1.3.0-x86_64-unknown-linux-musl
+            install -m 755 "$RUNNER_TEMP/comrak" "$bin/comrak"
+          ) &
+          pids+=($!)
+
+          (
+            download lychee.tar.gz \
+              https://github.com/lycheeverse/lychee/releases/download/lychee-v0.24.2/lychee-x86_64-unknown-linux-musl.tar.gz
+            tar -xzf "$RUNNER_TEMP/lychee.tar.gz" -C "$archive"
+            install -m 755 "$archive/lychee-x86_64-unknown-linux-musl/lychee" "$bin/lychee"
+          ) &
+          pids+=($!)
+
+          (
+            download ripsecrets.tar.gz \
+              https://github.com/sirwart/ripsecrets/releases/download/v0.1.11/ripsecrets-0.1.11-x86_64-unknown-linux-gnu.tar.gz
+            tar -xzf "$RUNNER_TEMP/ripsecrets.tar.gz" -C "$archive"
+            install -m 755 "$archive/ripsecrets-0.1.11-x86_64-unknown-linux-gnu/ripsecrets" "$bin/ripsecrets"
+          ) &
+          pids+=($!)
+
+          (
+            download typos.tar.gz \
+              https://github.com/crate-ci/typos/releases/download/v1.53.0/typos-v1.53.0-x86_64-unknown-linux-musl.tar.gz
+            tar -xzf "$RUNNER_TEMP/typos.tar.gz" -C "$archive"
+            install -m 755 "$archive/typos" "$bin/typos"
+          ) &
+          pids+=($!)
+
+          (
+            download shellcheck.tar.xz \
+              https://github.com/koalaman/shellcheck/releases/download/v0.11.0/shellcheck-v0.11.0.linux.x86_64.tar.xz
+            tar -xJf "$RUNNER_TEMP/shellcheck.tar.xz" -C "$archive"
+            install -m 755 "$archive/shellcheck-v0.11.0/shellcheck" "$bin/shellcheck"
+          ) &
+          pids+=($!)
+
+          (
+            if [ ! -x "$HOME/.cargo/bin/deadnix" ]; then
+              cargo install --git https://github.com/astro/deadnix --tag v1.3.2 --locked
+            fi
+          ) &
+          pids+=($!)
+
+          for pid in "${pids[@]}"; do
+            wait "$pid"
+          done
+
+          python3 -m pip install --user --break-system-packages --disable-pip-version-check \
+            gitlint==0.19.1 pre-commit-hooks==6.0.0
+
+      - name: Lint commit messages
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before }}
+        run: |
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != 0000000000000000000000000000000000000000 ]; then
+            git fetch --no-tags origin "$BASE_SHA" || true
+          fi
+          if [ -n "$BASE_SHA" ] && [ "$BASE_SHA" != 0000000000000000000000000000000000000000 ] && git cat-file -e "$BASE_SHA^{commit}" 2>/dev/null; then
+            gitlint --commits "$BASE_SHA..HEAD"
+          else
+            gitlint --commit HEAD
+          fi
+
+      - name: Check Nix files
+        run: |
+          mapfile -t nix_files < <(git ls-files '*.nix')
+          alejandra --check "${nix_files[@]}"
+          deadnix --fail "${nix_files[@]}"
+          flake-checker --no-telemetry --fail-mode
+
+      - name: Check markdown
+        run: |
+          mapfile -t markdown_files < <(git ls-files '*.md' | grep -Ev '^\.agents/')
+          lychee --offline --no-progress "${markdown_files[@]}"
+          comrak --inplace --front-matter-delimiter=--- --extension tasklist "${markdown_files[@]}"
+          git diff --exit-code
+
+      - name: Lint text files
+        run: |
+          typos --force-exclude
+          ripsecrets --strict-ignore .
+          mapfile -t shell_files < <(git grep -lE --cached '^#!.*sh([[:space:]]|$)')
+          shellcheck "${shell_files[@]}"
+
+      - name: Check file hygiene
+        run: |
+          excluded='^(android/|ios/|\.agents/|bun\.lock$|assets/fonts/|assets/licenses/)'
+          mapfile -t text_files < <(git grep -Il --cached -e '' | grep -Ev "$excluded")
+          mapfile -t non_markdown_files < <(printf '%s\n' "${text_files[@]}" | grep -Ev '\.md$')
+          mapfile -t json_files < <(git ls-files '*.json' | grep -Ev '^bun\.lock$' || true)
+          mapfile -t yaml_files < <(git ls-files '*.yml' '*.yaml')
+          mapfile -t executable_files < <(git ls-files -s | awk '$1=="100755"{sub(/^[^ ]+ [^ ]+ [^ ]+\t/,""); print}')
+          mapfile -t tracked_files < <(git ls-files | grep -Ev "$excluded")
+
+          check-merge-conflict --assume-in-merge "${text_files[@]}"
+          check-json "${json_files[@]}"
+          check-yaml --multi "${yaml_files[@]}"
+          check-executables-have-shebangs "${executable_files[@]}"
+          check-shebang-scripts-are-executable "${text_files[@]}"
+          check-added-large-files --enforce-all --maxkb=500 "${tracked_files[@]}"
+
+          if git ls-files -s | grep -q '^160000 '; then
+            echo 'Submodules are not allowed.' >&2
+            exit 1
+          fi
+
+          trailing-whitespace-fixer "${non_markdown_files[@]}" || true
+          git diff --exit-code
+
   performance:
     name: Performance shard ${{ matrix.shard }}
     runs-on: ubuntu-24.04

@@ -27,7 +27,7 @@ Please ensure your pull request meets the following criteria:
 - [ ] Code follows the project's style (Biome and strict TypeScript)
 - [ ] Tests have been added or updated for new functionality
 - [ ] Documentation has been updated if necessary
-- [ ] All pre-commit hooks pass
+- [ ] All CI checks pass
 
 ## Additional Notes
 
