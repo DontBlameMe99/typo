@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'bun:test'
-import fc from 'fast-check'
+import * as fc from 'fast-check'
 import { createNoteSearch } from '../src/search/engine'
 import { foldSearchText } from '../src/text'
 import type { Note } from '../src/types'
