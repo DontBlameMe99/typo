@@ -74,12 +74,12 @@
       "updatedAt": "2026-12-10T08:19:35.520Z"
     },
     "search/100/literal": {
-      "sha": "c1b205ff469031f3ad378c26e0e06607ccb06a6f",
+      "sha": "7291775aaa689359a0cb3776ce63450cb4623459",
       "method": 2,
-      "medianMs": 0.015376000000003387,
-      "worstMedianMs": 0.01626800000002504,
+      "medianMs": 0.020356000000049335,
+      "worstMedianMs": 0.020426999999983764,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-17T03:47:18.733Z"
+      "updatedAt": "2026-12-17T13:30:59.290Z"
     },
     "search/100/missing": {
       "sha": "20dad62240bdae66363821e2efe7d8027d9d6f9b",
@@ -210,12 +210,12 @@
       "updatedAt": "2026-12-17T05:16:13.615Z"
     },
     "workspace/1000-files/unchanged-refresh": {
-      "sha": "65121c6ea4097f74c2e0a738c2daa07f7c70b796",
+      "sha": "7291775aaa689359a0cb3776ce63450cb4623459",
       "method": 2,
-      "medianMs": 0.09339799999997922,
-      "worstMedianMs": 0.09892000000036205,
+      "medianMs": 0.061503999999786174,
+      "worstMedianMs": 0.07229899999992995,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-14T09:56:19.235Z"
+      "updatedAt": "2026-12-17T13:30:59.290Z"
     },
     "startup/100/first-rows": {
       "sha": "cf00444628058eee84d0694b829ffb0255219db3",
