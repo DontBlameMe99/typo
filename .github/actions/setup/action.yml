@@ -24,6 +24,12 @@ runs:
         sudo install "$RUNNER_TEMP/binaryen-version_${version}/bin/wasm-opt" /usr/local/bin/
         wasm-opt --version
 
+    - name: Use Maven Central mirror
+      shell: bash
+      run: |
+        mkdir -p "$HOME/.gradle/init.d"
+        cp .github/gradle/maven-central-mirror.gradle "$HOME/.gradle/init.d/"
+
     - name: Install dependencies
       shell: bash
       run: bun install --frozen-lockfile
