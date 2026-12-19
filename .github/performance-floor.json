@@ -154,12 +154,12 @@
       "updatedAt": "2026-12-16T13:10:45.447Z"
     },
     "syntax/1000/open": {
-      "sha": "c628e33bb4d7b75c8b592ee1c75c264e1e29eb60",
+      "sha": "d9ebd87e86322ea79f9ff84418fe875ce5fa4f84",
       "method": 2,
-      "medianMs": 2.5932470000002468,
-      "worstMedianMs": 3.111355000000003,
+      "medianMs": 1.8275400000002264,
+      "worstMedianMs": 2.3788680000002387,
       "budgetMs": 33.4,
-      "updatedAt": "2026-12-15T03:25:00.066Z"
+      "updatedAt": "2026-12-19T04:01:17.551Z"
     },
     "syntax/1000/scroll": {
       "sha": "3cd8b3cc64e38dc5292ba755c7f52626fa9419e9",
@@ -218,12 +218,12 @@
       "updatedAt": "2026-12-17T13:30:59.290Z"
     },
     "startup/100/first-rows": {
-      "sha": "cf00444628058eee84d0694b829ffb0255219db3",
+      "sha": "d9ebd87e86322ea79f9ff84418fe875ce5fa4f84",
       "method": 2,
-      "medianMs": 0.26929000000018277,
-      "worstMedianMs": 0.27337899999929505,
+      "medianMs": 0.2104549999999108,
+      "worstMedianMs": 0.22341700000015408,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-10T01:07:57.964Z"
+      "updatedAt": "2026-12-19T04:01:17.551Z"
     },
     "startup/1000/first-rows": {
       "sha": "00ad791578b114f09d11bf1190ba9c48922272f0",
