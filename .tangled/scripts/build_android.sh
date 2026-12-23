@@ -56,7 +56,7 @@ if [ "$signed" = "true" ]; then
   trap 'rm -rf "$work"' EXIT
   printf '%s' "$b64" | base64 -d > "$work/release.keystore"
   sed -i '/signingConfig signingConfigs.debug/d' android/app/build.gradle
-  (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --console=plain --no-daemon --parallel)
+  (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a --console=plain --no-daemon --parallel -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
   mkdir -p "$(dirname "$out")"
   build_tools="$ANDROID_HOME/build-tools/37.0.0"
   "$build_tools/apksigner" sign \
@@ -68,7 +68,7 @@ if [ "$signed" = "true" ]; then
     android/app/build/outputs/apk/release/app-release-unsigned.apk
   "$build_tools/apksigner" verify --print-certs "$out" | head -2
 else
-  (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --console=plain --no-daemon --parallel)
+  (cd android && ./gradlew assembleRelease -PreactNativeArchitectures=arm64-v8a,x86_64 --console=plain --no-daemon --parallel -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
   mkdir -p "$(dirname "$out")"
   cp android/app/build/outputs/apk/release/app-release.apk "$out"
 fi
