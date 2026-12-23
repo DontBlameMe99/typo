@@ -20,6 +20,12 @@ dependencies:
   - unzip
   - unstable#atproto-goat
 
+cache:
+  - key: typo-android-gradle
+    hash: [package.json, bun.lock]
+    paths: [.cache/gradle, node_modules]
+    when: always
+
 steps:
   - name: Build APK
     command: |
