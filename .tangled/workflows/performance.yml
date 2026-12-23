@@ -1,0 +1,156 @@
+when:
+  - event: push
+    branch: ["main"]
+  - event: pull_request
+    branch: ["**"]
+  - event: manual
+
+engine: microvm
+image: nixos
+
+clone:
+  depth: full
+
+dependencies:
+  - git
+  - bun
+  - nodejs
+  - binaryen
+  - python3
+  - curl
+  - jq
+  - unstable#atproto-goat
+
+steps:
+  - name: Plan and measure performance
+    command: |
+      set -eo pipefail
+      rm -rf performance .perf
+      mkdir -p performance/raw performance/raw-anchors .perf
+      head="$(git rev-parse HEAD)"
+      base=""
+      kind="push"
+      if [ "${TANGLED_PIPELINE_KIND:-}" = "pull_request" ]; then
+        python3 .tangled/scripts/tangled_api.py pr-context --target-branch-out .perf/target.txt
+        target="$(cat .perf/target.txt)"
+        git fetch --no-tags origin "refs/heads/$target"
+        base="$(git merge-base FETCH_HEAD HEAD)"
+        kind="pull_request"
+      fi
+      printf '%s\n' "$base" > .perf/base
+      printf '%s\n' "$kind" > .perf/kind
+      dry_run="$(printf '%s' "${TANGLED_INPUT_DRY_RUN:-false}" | tr '[:upper:]' '[:lower:]')"
+      printf '%s\n' "$dry_run" > .perf/dry_run
+      floor=".perf/floor.json"
+      rm -f "$floor"
+      if git fetch --depth=1 origin floors 2>/dev/null; then
+        git show FETCH_HEAD:.github/performance-floor.json > "$floor" || rm -f "$floor"
+      fi
+      node .github/scripts/performance-floor.cjs plan \
+        --floor "$floor" --head "$head" --base "$base" --kind "$kind" --meta performance/meta.json \
+        > .perf/anchor-shas.txt
+      shas=".perf/shard-shas.txt"
+      : > "$shas"
+      if [ -n "$base" ]; then printf '%s\n' "$base" >> "$shas"; fi
+      cat .perf/anchor-shas.txt >> "$shas"
+      sort -u "$shas" -o "$shas"
+      : > .perf/variant-dirs.txt
+      while read -r sha; do
+        [ -n "$sha" ] || continue
+        dir="$PWD/.perf/variants/$sha"
+        git fetch --depth=1 origin "$sha"
+        git worktree add --detach "$dir" FETCH_HEAD
+        (cd "$dir" && bun install --frozen-lockfile)
+        printf '%s %s\n' "$sha" "$dir" >> .perf/variant-dirs.txt
+      done < "$shas"
+      bun install --frozen-lockfile
+      measure() { ( cd "$1" && bun scripts/benchmark.ts --json ) > "$2"; }
+      : > .perf/anchor-dirs.txt
+      while read -r sha dir; do
+        [ -n "$sha" ] || continue
+        if [ -n "$base" ] && [ "$sha" = "$base" ]; then continue; fi
+        printf '%s %s\n' "$sha" "$dir" >> .perf/anchor-dirs.txt
+      done < .perf/variant-dirs.txt
+      anchor_round() {
+        while read -r sha dir; do
+          measure "$dir" "performance/raw-anchors/$sha-$1.json"
+        done < .perf/anchor-dirs.txt
+      }
+      for run in 1 2 3; do
+        measure "$PWD" "performance/raw/$head-$run.json"
+        if [ -n "$base" ]; then
+          measure "$PWD/.perf/variants/$base" "performance/raw/$base-$run.json"
+        fi
+        if [ "$run" -lt 3 ]; then anchor_round "$run"; fi
+      done
+      bun scripts/performance-aggregate.ts performance/raw performance 3
+      if [ -n "$(ls -A performance/raw-anchors 2>/dev/null || true)" ]; then
+        bun scripts/performance-aggregate.ts performance/raw-anchors performance 2
+      fi
+      node .github/scripts/performance-shard.cjs filter \
+        --meta performance/meta.json --report "performance/$head.json" \
+        --shards 1 --index 0 --out performance/partial-head-0.json
+      rm -f "performance/$head.json"
+      if [ -n "$base" ]; then
+        node .github/scripts/performance-shard.cjs filter \
+          --meta performance/meta.json --report "performance/$base.json" \
+          --shards 1 --index 0 --out performance/partial-base-0.json
+        rm -f "performance/$base.json"
+      fi
+      node .github/scripts/performance-shard.cjs merge \
+        --dir performance --shards 1 --base "$base"
+  - name: Publish report or floors
+    command: |
+      set -eo pipefail
+      base="$(cat .perf/base)"
+      kind="$(cat .perf/kind)"
+      dry_run="$(cat .perf/dry_run)"
+      if [ "$dry_run" = "true" ]; then
+        echo "dry run: skipping report and floor update"
+        ls -lh performance/*.json
+        exit 0
+      fi
+      if [ "$kind" = "push" ] && [ "${TANGLED_PIPELINE_KIND:-}" = "push" ] && [ "${TANGLED_REF_NAME:-main}" = "${TANGLED_REPO_DEFAULT_BRANCH:-main}" ]; then
+        node .github/scripts/performance-floor.cjs update \
+          --floor .perf/floor.json --meta performance/meta.json --dir performance \
+          --out .perf/next-floor.json --marker .perf/changed.txt
+        if [ "$(cat .perf/changed.txt 2>/dev/null || echo unchanged)" = "changed" ]; then
+          floors="$(mktemp -d)"
+          set +e
+          git fetch --depth=1 origin floors
+          status=$?
+          set -e
+          if [ "$status" -eq 0 ]; then
+            git worktree add --detach "$floors" FETCH_HEAD
+          else
+            git worktree add --detach "$floors" HEAD
+          fi
+          mkdir -p "$floors/.github"
+          cp .perf/next-floor.json "$floors/.github/performance-floor.json"
+          git -C "$floors" add .github/performance-floor.json
+          if git -C "$floors" diff --cached --quiet; then
+            echo "performance floor unchanged"
+          else
+            : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
+            git -C "$floors" config user.name "DontBlameMe"
+            git -C "$floors" config user.email "contact@dontblameme.dev"
+            git -C "$floors" commit -m "ci: update performance floors"
+            goat account login -u dontblameme.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
+            tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
+            git -C "$floors" -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "HEAD:refs/heads/floors"
+          fi
+        fi
+        exit 0
+      fi
+      node .github/scripts/performance-report.cjs \
+        --dir performance --out .perf/comment.md --result .perf/result.txt
+      cat .perf/comment.md
+      if [ -n "${TANGLED_APP_PASSWORD:-}" ]; then
+        python3 .tangled/scripts/tangled_api.py comment \
+          --marker '<!-- performance-report -->' --body-file .perf/comment.md || true
+      fi
+      result="$(cat .perf/result.txt 2>/dev/null || echo fail)"
+      if [ "$result" != "pass" ]; then
+        echo "Performance audit failed: $result" >&2
+        exit 1
+      fi
