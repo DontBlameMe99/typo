@@ -126,8 +126,10 @@ steps:
       fi
       apk="$(cat .release/apk)"
       : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
-      git -c tag.gpgsign=false tag "v$version"
-      git -c tag.gpgsign=false tag -f latest HEAD
+      prev="$(git tag --list 'v*' --sort=-v:refname | head -n1)"
+      .tangled/scripts/release_helpers.sh notes dontblameme.dontblameme.dev/typo "v$version" "$prev"
+      git -c tag.gpgsign=false tag -a "v$version" -F .release/notes.md
+      git -c tag.gpgsign=false tag -f -a latest -F .release/notes.md
       goat account login -u dontblameme.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
       tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
       git -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "refs/tags/v$version"
@@ -142,3 +144,11 @@ steps:
       notes="-"
       if [ -f "docs/releases/$version.md" ]; then notes="docs/releases/$version.md"; fi
       .tangled/scripts/publish_github_release.sh DontBlameMe99/typo "v$version" "v$version" "$notes" "$apk"
+  - name: Prune old Tangled release artifacts
+    command: |
+      set -eo pipefail
+      if [ "$(cat .release/dry_run 2>/dev/null || echo false)" = "true" ]; then
+        echo "dry run: skipping artifact pruning"
+        exit 0
+      fi
+      .tangled/scripts/release_helpers.sh prune
