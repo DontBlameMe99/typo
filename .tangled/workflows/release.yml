@@ -100,22 +100,7 @@ steps:
       apk="dist/typo-$version.apk"
       .tangled/scripts/build_android.sh true "$apk"
       code="$(cat .release/code)"
-      build_tools="${ANDROID_HOME:-}/build-tools/37.0.0"
-      sdk="$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths --impure --expr '
-      let
-        flake = builtins.getFlake "nixpkgs";
-        pkgs = flake.legacyPackages.x86_64-linux;
-        sdk = pkgs.androidenv.composeAndroidPackages {
-          platformVersions = [ "35" "36" "37" ];
-          buildToolsVersions = [ "35.0.0" "36.0.0" "37.0.0" ];
-          cmakeVersions = [ "3.22.1" ];
-          includeNDK = true;
-          ndkVersion = "28.2.13676358";
-          includeEmulator = false;
-          includeSystemImages = false;
-        };
-      in sdk.androidsdk
-      ')"
+      sdk="$(cat .release/android-sdk)"
       aapt2="$(find "$sdk/libexec/android-sdk/build-tools" -name aapt2 -type f | sort -V | tail -1)"
       [ -n "$aapt2" ] || { echo "aapt2 not found" >&2; exit 1; }
       case "$("$aapt2" dump badging "$apk")" in

@@ -20,6 +20,8 @@ let
   };
 in sdk.androidsdk
 ')"
+mkdir -p .release
+printf '%s\n' "$sdk" > .release/android-sdk
 export ANDROID_HOME="$sdk/libexec/android-sdk"
 export ANDROID_SDK_ROOT="$ANDROID_HOME"
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/37.0.0:$ANDROID_HOME/cmdline-tools/24.0/bin:$PATH"
