@@ -210,12 +210,12 @@
       "updatedAt": "2026-12-17T05:16:13.615Z"
     },
     "workspace/1000-files/unchanged-refresh": {
-      "sha": "7291775aaa689359a0cb3776ce63450cb4623459",
+      "sha": "816f02eb5ff01e8f556682a94afecf14383b60e3",
       "method": 2,
-      "medianMs": 0.061503999999786174,
-      "worstMedianMs": 0.07229899999992995,
+      "medianMs": 0.12884200000007695,
+      "worstMedianMs": 0.14444000000003143,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-17T13:30:59.290Z"
+      "updatedAt": "2026-12-23T12:48:33.140Z"
     },
     "startup/100/first-rows": {
       "sha": "d9ebd87e86322ea79f9ff84418fe875ce5fa4f84",
