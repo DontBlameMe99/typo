@@ -58,7 +58,7 @@ steps:
       while read -r sha; do
         [ -n "$sha" ] || continue
         dir="$PWD/.perf/variants/$sha"
-        git fetch --depth=1 origin "$sha"
+        git fetch --no-tags origin "$sha"
         git worktree add --detach "$dir" FETCH_HEAD
         (cd "$dir" && bun install --frozen-lockfile)
         printf '%s %s\n' "$sha" "$dir" >> .perf/variant-dirs.txt
