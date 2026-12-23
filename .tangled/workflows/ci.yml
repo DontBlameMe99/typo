@@ -1,0 +1,108 @@
+workflows:
+  checks:
+    when:
+      - event: ["push", "pull_request"]
+        branch: ["**"]
+      - event: manual
+    engine: microvm
+    image: nixos
+    dependencies: [git, bun, nodejs, binaryen]
+    steps:
+      - name: Install dependencies
+        command: bun install --frozen-lockfile
+      - name: Typecheck and lint
+        command: |
+          set -eo pipefail
+          bun run typecheck
+          bun run lint
+      - name: Test with coverage
+        command: |
+          set -eo pipefail
+          bun test --coverage --coverage-reporter=lcov --coverage-dir=coverage
+          bun scripts/cobertura.ts
+          if [ "${TANGLED_PIPELINE_KIND:-}" = "pull_request" ]; then
+            baseline="$(mktemp -d)"
+            trap 'rm -rf "$baseline" .baseline-env' EXIT
+            git fetch --depth=1 origin main
+            git worktree add --detach "$baseline" FETCH_HEAD
+            if cmp -s package.json "$baseline/package.json" && cmp -s bun.lock "$baseline/bun.lock"; then
+              ln -s "$PWD/node_modules" "$baseline/node_modules"
+            else
+              (cd "$baseline" && bun install --frozen-lockfile)
+            fi
+            (
+              cd "$baseline"
+              bun test --coverage --coverage-reporter=lcov --coverage-dir=coverage
+              bun scripts/cobertura.ts
+            )
+            printf 'BASELINE_COVERAGE=%s/coverage/cobertura.xml\nBASELINE_SHA=%s\n' "$baseline" "$(git -C "$baseline" rev-parse HEAD)" > .baseline-env
+          fi
+          set +e
+          if [ -f .baseline-env ]; then
+            set -a
+            . ./.baseline-env
+            set +a
+          fi
+          HEAD_SHA="${TANGLED_PR_SOURCE_SHA:-$TANGLED_SHA}" bun scripts/coverage-check.ts coverage/cobertura.xml 75 coverage/comment.md
+          rc=$?
+          set -e
+          if [ "${TANGLED_PIPELINE_KIND:-}" = "pull_request" ] && [ -n "${TANGLED_APP_PASSWORD:-}" ] && [ -s coverage/comment.md ]; then
+            python3 .tangled/scripts/tangled_api.py comment \
+              --marker '<!-- coverage-report -->' --body-file coverage/comment.md
+          fi
+          exit "$rc"
+
+  hooks:
+    when:
+      - event: ["push", "pull_request"]
+        branch: ["**"]
+      - event: manual
+    engine: microvm
+    image: nixos
+    clone:
+      depth: full
+    dependencies: [git, python3Packages.pre-commit-hooks, alejandra, deadnix, flake-checker, comrak, lychee, ripsecrets, typos, shellcheck, gitlint]
+    steps:
+      - name: Repository checks
+        command: |
+          set -eo pipefail
+          if [ -n "${TANGLED_PR_TARGET_BRANCH:-}" ]; then
+            git fetch --no-tags origin "refs/heads/$TANGLED_PR_TARGET_BRANCH"
+            base="$(git merge-base FETCH_HEAD HEAD)"
+            gitlint --commits "$base..HEAD"
+          elif git rev-parse --quiet --verify HEAD^ >/dev/null; then
+            gitlint --commits "HEAD^..HEAD"
+          else
+            gitlint --commit HEAD
+          fi
+          mapfile -t nix_files < <(git ls-files '*.nix')
+          alejandra --check "${nix_files[@]}"
+          deadnix --fail "${nix_files[@]}"
+          flake-checker --no-telemetry --fail-mode
+          mapfile -t markdown_files < <(git ls-files '*.md' | grep -Ev '^\.agents/')
+          lychee --offline --no-progress "${markdown_files[@]}"
+          comrak --inplace --front-matter-delimiter=--- --extension tasklist "${markdown_files[@]}"
+          git diff --exit-code
+          typos --force-exclude
+          ripsecrets --strict-ignore .
+          mapfile -t shell_files < <(git grep -lE --cached '^#!.*sh([[:space:]]|$)')
+          shellcheck "${shell_files[@]}"
+          excluded='^(android/|ios/|\.agents/|bun\.lock$|assets/fonts/|assets/licenses/)'
+          mapfile -t text_files < <(git grep -Il --cached -e '' | grep -Ev "$excluded")
+          mapfile -t non_markdown_files < <(printf '%s\n' "${text_files[@]}" | grep -Ev '\.md$')
+          mapfile -t json_files < <(git ls-files '*.json' | grep -Ev '^bun\.lock$' || true)
+          mapfile -t yaml_files < <(git ls-files '*.yml' '*.yaml')
+          mapfile -t executable_files < <(git ls-files -s | awk '$1=="100755"{sub(/^[^ ]+ [^ ]+ [^ ]+\t/,""); print}')
+          mapfile -t tracked_files < <(git ls-files | grep -Ev "$excluded")
+          check-merge-conflict --assume-in-merge "${text_files[@]}"
+          check-json "${json_files[@]}"
+          check-yaml --multi "${yaml_files[@]}"
+          check-executables-have-shebangs "${executable_files[@]}"
+          check-shebang-scripts-are-executable "${text_files[@]}"
+          check-added-large-files --enforce-all --maxkb=500 "${tracked_files[@]}"
+          if git ls-files -s | grep -q '^160000 '; then
+            echo 'Submodules are not allowed.' >&2
+            exit 1
+          fi
+          trailing-whitespace-fixer "${non_markdown_files[@]}" || true
+          git diff --exit-code
