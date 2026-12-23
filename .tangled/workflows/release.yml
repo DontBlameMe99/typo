@@ -107,8 +107,8 @@ steps:
       .tangled/scripts/build_android.sh true "$apk"
       code="$(cat .release/code)"
       sdk="$(cat .release/android-sdk)"
-      aapt2="$(find "$sdk/libexec/android-sdk/build-tools" -name aapt2 -type f | sort -V | tail -1)"
-      [ -n "$aapt2" ] || { echo "aapt2 not found" >&2; exit 1; }
+      aapt2="$sdk/libexec/android-sdk/build-tools/37.0.0/aapt2"
+      [ -x "$aapt2" ] || { echo "aapt2 not found" >&2; exit 1; }
       case "$("$aapt2" dump badging "$apk")" in
         *"versionCode='$code'"*) ;;
         *) echo "APK versionCode does not match $code" >&2; exit 1 ;;
