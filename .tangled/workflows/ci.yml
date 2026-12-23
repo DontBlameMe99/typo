@@ -94,7 +94,11 @@ workflows:
             gitlint --commit HEAD --ignore body-is-missing
           fi
           mapfile -t nix_files < <(git ls-files '*.nix')
-          alejandra --check "${nix_files[@]}"
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          curl -fsSL -o "$work/alejandra" https://github.com/kamadorueda/alejandra/releases/download/5.0.0/alejandra-x86_64-unknown-linux-musl
+          chmod +x "$work/alejandra"
+          "$work/alejandra" --check "${nix_files[@]}"
           deadnix --fail "${nix_files[@]}"
           flake-checker --no-telemetry --fail-mode
           mapfile -t markdown_files < <(git ls-files '*.md' | grep -Ev '^\.agents/')

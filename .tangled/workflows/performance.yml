@@ -58,7 +58,9 @@ steps:
       while read -r sha; do
         [ -n "$sha" ] || continue
         dir="$PWD/.perf/variants/$sha"
-        git fetch --no-tags origin "$sha"
+        if ! git fetch --no-tags origin "$sha" 2>/dev/null; then
+          git fetch --no-tags https://github.com/DontBlameMe99/typo.git "$sha"
+        fi
         git worktree add --detach "$dir" FETCH_HEAD
         (cd "$dir" && bun install --frozen-lockfile)
         printf '%s %s\n' "$sha" "$dir" >> .perf/variant-dirs.txt
