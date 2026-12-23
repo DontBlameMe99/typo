@@ -66,7 +66,20 @@ workflows:
     image: nixos
     clone:
       depth: full
-    dependencies: [git, python3Packages.pre-commit-hooks, alejandra, deadnix, flake-checker, comrak, lychee, ripsecrets, typos, shellcheck, gitlint]
+    dependencies:
+      [
+        git,
+        python3Packages.pre-commit-hooks,
+        alejandra,
+        deadnix,
+        flake-checker,
+        comrak,
+        lychee,
+        ripsecrets,
+        typos,
+        shellcheck,
+        gitlint,
+      ]
     steps:
       - name: Repository checks
         command: |
