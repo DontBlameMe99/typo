@@ -2,12 +2,12 @@
   "version": 1,
   "metrics": {
     "compiler/1-pages/cold": {
-      "sha": "350c2090b159faf4e4825b6b23ca85cb06cc961a",
+      "sha": "d3d37ccde3ab0039ad7c397a18789fd12dc0af85",
       "method": 2,
-      "medianMs": 1.2677840000001197,
-      "worstMedianMs": 1.3539579999996931,
+      "medianMs": 1.3781000000003587,
+      "worstMedianMs": 2.2966200000000754,
       "budgetMs": 100,
-      "updatedAt": "2026-12-09T05:34:48.622Z"
+      "updatedAt": "2026-12-23T21:34:24.089Z"
     },
     "compiler/1-pages/warm": {
       "sha": "20d4c10b430a9308e89da8917ef23baf7f13344a",
