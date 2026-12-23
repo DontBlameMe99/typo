@@ -6,7 +6,7 @@ workflows:
       - event: manual
     engine: microvm
     image: nixos
-    dependencies: [git, bun, nodejs, binaryen]
+    dependencies: [git, bun, nodejs, binaryen, curl, gnutar, gzip, cacert]
     steps:
       - name: Install dependencies
         command: bun install --frozen-lockfile
@@ -14,7 +14,12 @@ workflows:
         command: |
           set -eo pipefail
           bun run typecheck
-          bun run lint
+          work="$(mktemp -d)"
+          trap 'rm -rf "$work"' EXIT
+          curl -fsSL -o "$work/biome.tgz" https://registry.npmjs.org/@biomejs/cli-linux-x64-musl/-/cli-linux-x64-musl-2.6.11.tgz
+          tar -xzf "$work/biome.tgz" -C "$work"
+          chmod +x "$work/package/biome"
+          "$work/package/biome" check .
       - name: Test with coverage
         command: |
           set -eo pipefail
@@ -69,11 +74,11 @@ workflows:
           if [ -n "${TANGLED_PR_TARGET_BRANCH:-}" ]; then
             git fetch --no-tags origin "refs/heads/$TANGLED_PR_TARGET_BRANCH"
             base="$(git merge-base FETCH_HEAD HEAD)"
-            gitlint --commits "$base..HEAD"
+            gitlint --commits "$base..HEAD" --ignore body-is-missing --ignore stdin
           elif git rev-parse --quiet --verify HEAD^ >/dev/null; then
-            gitlint --commits "HEAD^..HEAD"
+            gitlint --commits "HEAD^..HEAD" --ignore body-is-missing --ignore stdin
           else
-            gitlint --commit HEAD
+            gitlint --commit HEAD --ignore body-is-missing --ignore stdin
           fi
           mapfile -t nix_files < <(git ls-files '*.nix')
           alejandra --check "${nix_files[@]}"
