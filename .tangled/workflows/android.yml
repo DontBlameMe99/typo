@@ -10,7 +10,7 @@ dependencies:
   - bun
   - nodejs
   - binaryen
-  - jdk21
+  - jdk17
   - python3
   - cacert
   - curl
