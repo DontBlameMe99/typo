@@ -218,12 +218,12 @@
       "updatedAt": "2026-12-23T12:48:33.140Z"
     },
     "startup/100/first-rows": {
-      "sha": "d9ebd87e86322ea79f9ff84418fe875ce5fa4f84",
+      "sha": "83873325a28e81d0a109ce708a20ed7a1ac64709",
       "method": 2,
-      "medianMs": 0.2104549999999108,
-      "worstMedianMs": 0.22341700000015408,
+      "medianMs": 0.44527799999923445,
+      "worstMedianMs": 0.49042699999972683,
       "budgetMs": 16.7,
-      "updatedAt": "2026-12-19T04:01:17.551Z"
+      "updatedAt": "2026-12-23T20:58:21.779Z"
     },
     "startup/1000/first-rows": {
       "sha": "00ad791578b114f09d11bf1190ba9c48922272f0",
