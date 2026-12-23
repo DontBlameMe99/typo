@@ -1,0 +1,45 @@
+when:
+  - event: manual
+
+engine: microvm
+image: nixos
+
+dependencies:
+  - git
+  - nix
+  - bun
+  - nodejs
+  - binaryen
+  - jdk21
+  - python3
+  - cacert
+  - curl
+  - jq
+  - gnutar
+  - gzip
+  - unzip
+  - unstable#atproto-goat
+
+steps:
+  - name: Build APK
+    command: |
+      set -eo pipefail
+      signed="$(printf '%s' "${TANGLED_INPUT_SIGNED:-false}" | tr '[:upper:]' '[:lower:]')"
+      case "$signed" in
+        true|1|yes|on) signed=true ;;
+        false|0|no|off|"") signed=false ;;
+        *) echo "invalid signed value" >&2; exit 1 ;;
+      esac
+      apk="dist/typo-android-${TANGLED_SHA}.apk"
+      .tangled/scripts/build_android.sh "$signed" "$apk"
+      mkdir -p .release
+      printf '%s\n' "$apk" > .release/apk
+  - name: Publish commit artifact
+    command: |
+      set -eo pipefail
+      if [ -z "${TANGLED_APP_PASSWORD:-}" ]; then
+        echo "TANGLED_APP_PASSWORD unavailable; skipping artifact upload"
+        exit 0
+      fi
+      apk="$(cat .release/apk)"
+      .tangled/scripts/upload_artifact.sh "$apk" application/vnd.android.package-archive "$(git rev-parse HEAD)" "typo-android-${TANGLED_SHA}.apk"
