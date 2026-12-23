@@ -6,7 +6,7 @@ workflows:
       - event: manual
     engine: microvm
     image: nixos
-    dependencies: [git, bun, nodejs, binaryen, curl, gnutar, gzip, cacert]
+    dependencies: [git, bun, nodejs, python3, binaryen, curl, gnutar, gzip, cacert]
     steps:
       - name: Install dependencies
         command: bun install --frozen-lockfile
