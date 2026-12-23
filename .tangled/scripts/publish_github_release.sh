@@ -35,8 +35,17 @@ else
       '{tag_name:$tag,name:$title,body:$body,draft:false,prerelease:false}')"
   fi
   printf '%s' "$payload" > "$work/create.json"
-  curl -fsS -X POST "${auth[@]}" -H "Content-Type: application/json" \
-    --data-binary @"$work/create.json" "$api/releases" > "$work/release.json"
+  status="$(curl -sS -o "$work/create-response.json" -w '%{http_code}' -X POST "${auth[@]}" -H "Content-Type: application/json" \
+    --data-binary @"$work/create.json" "$api/releases")"
+  if [ "$status" = "201" ]; then
+    cp "$work/create-response.json" "$work/release.json"
+  elif [ "$status" = "422" ]; then
+    curl -fsS "${auth[@]}" "$api/releases/tags/$tag" > "$work/release.json"
+  else
+    echo "failed to create GitHub release $tag (HTTP $status)" >&2
+    cat "$work/create-response.json" >&2
+    exit 1
+  fi
   release_id="$(jq -r '.id' "$work/release.json")"
   existing_assets='[]'
 fi
