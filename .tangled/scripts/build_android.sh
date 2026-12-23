@@ -22,11 +22,15 @@ in sdk.androidsdk
 ')"
 mkdir -p .release
 printf '%s\n' "$sdk" > .release/android-sdk
-export ANDROID_HOME="$sdk/libexec/android-sdk"
-export ANDROID_SDK_ROOT="$ANDROID_HOME"
+ANDROID_HOME="$sdk/libexec/android-sdk"
+export ANDROID_HOME
+ANDROID_SDK_ROOT="$ANDROID_HOME"
+export ANDROID_SDK_ROOT
 export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/37.0.0:$ANDROID_HOME/cmdline-tools/24.0/bin:$PATH"
-export JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
-export EXPO_PUBLIC_TYPO_COMMIT="$(git rev-parse HEAD)"
+JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+export JAVA_HOME
+EXPO_PUBLIC_TYPO_COMMIT="$(git rev-parse HEAD)"
+export EXPO_PUBLIC_TYPO_COMMIT
 mkdir -p "$HOME/.gradle/init.d"
 cp .github/gradle/maven-central-mirror.gradle "$HOME/.gradle/init.d/"
 bun install --frozen-lockfile
@@ -38,8 +42,8 @@ if [ "$signed" = "true" ]; then
   b64=""
   found_chunks=0
   for n in $(env | sed -n 's/^KEYSTORE_BASE64_\([0-9][0-9]*\)=.*/\1/p' | sort -n); do
-    eval "part=\${KEYSTORE_BASE64_$n}"
-    b64="$b64$part"
+    var="KEYSTORE_BASE64_$n"
+    b64="$b64${!var}"
     found_chunks=1
   done
   if [ "$found_chunks" -ne 1 ] && [ -n "${KEYSTORE_BASE64:-}" ]; then
