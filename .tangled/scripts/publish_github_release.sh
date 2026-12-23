@@ -14,6 +14,25 @@ api="https://api.github.com/repos/$repo"
 auth=(-H "Authorization: Bearer $GITHUB_RELEASE_TOKEN" -H "User-Agent: tangled-ci" -H "Accept: application/vnd.github+json")
 work="$(mktemp -d)"
 trap 'rm -rf "$work"' EXIT
+tag_timeout="${GITHUB_RELEASE_TAG_TIMEOUT:-120}"
+tag_interval="${GITHUB_RELEASE_TAG_INTERVAL:-3}"
+deadline=$((SECONDS + tag_timeout))
+while :; do
+  status="$(curl -sS -o "$work/tag-ref.json" -w '%{http_code}' "${auth[@]}" "$api/git/ref/tags/$tag")"
+  if [ "$status" = "200" ]; then
+    break
+  fi
+  if [ "$status" != "404" ]; then
+    echo "failed to look up GitHub tag $tag (HTTP $status)" >&2
+    cat "$work/tag-ref.json" >&2
+    exit 1
+  fi
+  if [ "$SECONDS" -ge "$deadline" ]; then
+    echo "GitHub tag $tag did not appear within ${tag_timeout}s" >&2
+    exit 1
+  fi
+  sleep "$tag_interval"
+done
 existing="$(curl -fsS "${auth[@]}" "$api/releases/tags/$tag" 2>/dev/null || true)"
 if [ -n "$existing" ]; then
   release_id="$(printf '%s' "$existing" | jq -r '.id')"
@@ -47,7 +66,7 @@ else
     exit 1
   fi
   release_id="$(jq -r '.id' "$work/release.json")"
-  existing_assets='[]'
+  existing_assets="$(curl -fsS "${auth[@]}" "$api/releases/$release_id/assets?per_page=100")"
 fi
 for asset in "$@"; do
   [ -f "$asset" ] || { echo "missing asset: $asset" >&2; exit 1; }
