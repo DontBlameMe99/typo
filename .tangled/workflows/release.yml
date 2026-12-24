@@ -95,7 +95,7 @@ steps:
         echo "tag v$version already exists" >&2
         exit 1
       fi
-      goat account login -u dontblameme.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
+      goat account login -u bot.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
       tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
       git -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "HEAD:refs/heads/$branch"
       printf '%s\n' "yes" > .release/bumped
@@ -129,7 +129,7 @@ steps:
       prev="$(git tag --list 'v*' --sort=-v:refname | head -n1)"
       .tangled/scripts/release_helpers.sh notes dontblameme.dontblameme.dev/typo "v$version" "$prev"
       git -c tag.gpgsign=false tag -a "v$version" -F .release/notes.md
-      goat account login -u dontblameme.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
+      goat account login -u bot.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
       tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
       git -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "refs/tags/v$version"
       .tangled/scripts/upload_artifact.sh "$apk" application/vnd.android.package-archive "$(git rev-parse HEAD)"
