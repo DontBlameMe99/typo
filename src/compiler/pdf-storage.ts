@@ -1,6 +1,6 @@
 import { File } from 'expo-file-system'
 import * as FileSystem from 'expo-file-system/legacy'
-import { fingerprint } from './fingerprint'
+import { fingerprint } from '../model/fingerprint'
 import type { PdfRecord } from './workspace'
 
 // Bump when compiler behavior, bundled fonts, or dependency
@@ -40,7 +40,7 @@ function sharedPromise<T>(start: () => Promise<T>): () => Promise<T> {
     }))
 }
 
-export function pdfStorage(vaultUri: string) {
+export function pdfStorage(vaultUri: string, now: () => number = Date.now) {
   if (!FileSystem.cacheDirectory) throw new Error('Private cache storage is unavailable.')
   const directory = `${FileSystem.cacheDirectory}typo-compiled/${CACHE_VERSION}/${fingerprint(vaultUri)}/`
   const manifest = (path: string) => `${directory}${fingerprint(path)}.json`
@@ -87,7 +87,7 @@ export function pdfStorage(vaultUri: string) {
         if (!record) return null
         const stamp = stat(record.uri)
         if (!stamp) return null
-        observed.set(record.uri, { stamp, at: Date.now() })
+        observed.set(record.uri, { stamp, at: now() })
         return record
       } catch {
         return null
@@ -109,7 +109,7 @@ export function pdfStorage(vaultUri: string) {
       const known = observed.get(uri)
       if (known !== undefined) {
         observed.delete(uri)
-        if (Date.now() - known.at < OBSERVED_MAX_AGE) return known.stamp
+        if (now() - known.at < OBSERVED_MAX_AGE) return known.stamp
       }
       return stat(uri)
     },

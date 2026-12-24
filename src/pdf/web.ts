@@ -5,7 +5,7 @@ import type {
   PDFPageProxy,
   RefProxy,
 } from 'pdfjs-dist/types/src/display/api'
-import { localBytes, pdfLocalBytesOptions, send } from '../web-page'
+import { localBytes, pdfLocalBytesOptions, send } from '../runtime/web-page'
 import {
   type Column,
   clampZoom,

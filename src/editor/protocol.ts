@@ -1,5 +1,12 @@
-import { hasLoneSurrogate } from '../text'
-import type { EditorIssue } from './issues'
+import { hasLoneSurrogate } from '../text/text'
+
+export type EditorIssue = {
+  line: number | null
+  column: number | null
+  severity: 'error' | 'warning' | 'hint'
+  message: string
+  path?: string
+}
 
 export type EditorTheme = {
   background: string

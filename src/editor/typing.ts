@@ -1,4 +1,4 @@
-import { hasLoneSurrogate } from '../text'
+import { hasLoneSurrogate } from '../text/text'
 
 type LineEdit = {
   from: number

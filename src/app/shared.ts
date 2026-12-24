@@ -1,9 +1,9 @@
 import { useEffect, useRef } from 'react'
-import type { NoteSort } from '../core'
-import type { IconName } from '../icons'
-import type { FolderRowItem } from '../library-rows'
-import type { Note, SearchResult, Vault } from '../types'
-import type { TrashedNote } from '../vault-trash'
+import type { Note, SearchResult, Vault } from '../model/types'
+import type { IconName } from '../theme/icons'
+import type { NoteSort } from '../vault/core'
+import type { FolderRowItem } from '../vault/library-rows'
+import type { TrashedNote } from '../vault/vault-trash'
 
 export type NoteSession = SearchResult & {
   session: number
@@ -98,7 +98,7 @@ export function useAlive() {
   return alive
 }
 
-export { folderName, parentFolder } from '../core'
+export { folderName, parentFolder } from '../vault/core'
 
 export function folderPathLabel(path: string, vaultName: string): string {
   if (!path) return vaultName

@@ -1,0 +1,282 @@
+import { describe, expect, spyOn, test } from 'bun:test'
+import type { Note } from '../../src/model/types'
+import { createNoteSearch } from '../../src/search/engine'
+import { foldSearchText, isAsciiText } from '../../src/text/text'
+import {
+  buildNoteSource,
+  extractTitle,
+  isRootTemplate,
+  noteFilename,
+  notePreview,
+  reconcileNotes,
+  sortNotes,
+  validateNoteTemplate,
+} from '../../src/vault/core'
+
+const note = (path: string, source: string): Note => ({
+  path,
+  uri: `content://test/${path}`,
+  title: extractTitle(source, path),
+  source,
+  modifiedAt: null,
+})
+const notes = [
+  note('atomic_notes.typ', '#title[Atomic Notes]\nOne concept per note.\nUse LEGO bricks.'),
+  note('uni/math/binary_search.typ', '#title[Binary Search]\nSearch a sorted list.'),
+  note('writing.typ', '#title[Writing]\nBuild a concept from LEGO bricks.'),
+]
+
+describe('vault naming and templates', () => {
+  test('matches the desktop filename convention', () => {
+    expect(noteFilename('  Atomic Notes  ')).toBe('atomic_notes.typ')
+  })
+  test('rejects a lone-surrogate title with the friendly error', () => {
+    expect(() => noteFilename('\uD800abc')).toThrow('Use a shorter title')
+  })
+
+  test('applies portable templates with an escaped title, raw body, and one substitution pass', () => {
+    expect(buildNoteSource('{{body}}', 'Text {{title}}', '{{title}}\n{{body}}')).toBe(
+      '{{body}}\nText {{title}}'
+    )
+  })
+  test('extracts nested and multiline titles without treating code as metadata', () => {
+    expect(extractTitle('#title[An [inner] title]', 'other.typ')).toBe('An [inner] title')
+    expect(extractTitle('#title[Unclosed', 'my_note.typ')).toBe('my note')
+    expect(extractTitle('#title[a\\]b]', 'x.typ')).toBe('a]b')
+    expect(extractTitle('#title[a\\\\]', 'x.typ')).toBe('a\\')
+    expect(extractTitle('#title[]', 'my_note.typ')).toBe('my note')
+    expect(extractTitle('no title', 'template.typ')).toBe('Template')
+  })
+  test('only the root template name counts, and templates must use known placeholders', () => {
+    expect(isRootTemplate('Template.TYP')).toBe(true)
+    expect(isRootTemplate('uni/template.typ')).toBe(false)
+    expect(isRootTemplate('template.typ.bak')).toBe(false)
+    expect(() => validateNoteTemplate('#title[{{title}}]\n{{body}}')).not.toThrow()
+    expect(() => validateNoteTemplate('{{body}}')).toThrow('must include {{title}}')
+    expect(() => validateNoteTemplate('{{title}} {{other}}')).toThrow('unknown placeholder')
+  })
+})
+
+describe('sorting', () => {
+  const sorted = [
+    { ...note('beta.typ', '#title[Beta]'), modifiedAt: 100 },
+    { ...note('alpha.typ', '#title[alpha]'), modifiedAt: 300 },
+    { ...note('ten.typ', '#title[Note 10]'), modifiedAt: null },
+    { ...note('two.typ', '#title[Note 2]'), modifiedAt: 200 },
+  ]
+  const titles = (sort: Parameters<typeof sortNotes>[1]) =>
+    sortNotes(sorted, sort).map((item) => item.title)
+
+  test('sorts by title case-insensitively and numerically', () => {
+    expect(titles('name-asc')).toEqual(['alpha', 'Beta', 'Note 2', 'Note 10'])
+    expect(titles('name-desc')).toEqual(['Note 10', 'Note 2', 'Beta', 'alpha'])
+    expect(sortNotes(sorted, 'name-asc')).not.toBe(sorted)
+  })
+
+  test('a note mutated between sorts is re-sorted by its new fields', () => {
+    const items = sorted.map((item) => ({ ...item }))
+    items[0].title = 'zzzzz'
+    items[0].modifiedAt = 9999
+    expect(sortNotes(items, 'name-asc').at(-1)?.title).toBe('zzzzz')
+    expect(sortNotes(items, 'modified-desc')[0].title).toBe('zzzzz')
+  })
+
+  test('unknown dates sort after the epoch and the maximum date in both directions', () => {
+    const items = [
+      { ...note('a.typ', '#title[A]'), modifiedAt: null },
+      { ...note('b.typ', '#title[B]'), modifiedAt: 0 },
+      { ...note('c.typ', '#title[C]'), modifiedAt: 99999999999999 },
+    ]
+    expect(sortNotes(items, 'modified-desc').map((item) => item.path)).toEqual([
+      'c.typ',
+      'b.typ',
+      'a.typ',
+    ])
+    expect(sortNotes(items, 'modified-asc').map((item) => item.path)).toEqual([
+      'b.typ',
+      'c.typ',
+      'a.typ',
+    ])
+  })
+})
+
+describe('index refresh', () => {
+  test('indexes created, changed, and deleted notes without replacing unchanged rows', async () => {
+    const added = note('new_note.typ', '#title[New note]\nFresh text')
+    const changed = note(notes[1].path, '#title[Changed]\nExternal text')
+    const result = reconcileNotes(notes, [{ ...notes[0] }, changed, added])
+    expect(result).not.toBe(notes)
+    expect(result[0]).toBe(notes[0])
+    expect(result[1]).toBe(changed)
+    const withPdf = [
+      { ...notes[0], pdfUri: 'content://test/out/atomic_notes.pdf' },
+      ...notes.slice(1),
+    ]
+    expect(reconcileNotes(notes, withPdf)[0]).toBe(withPdf[0])
+  })
+})
+
+describe('search', () => {
+  const searchNotes = (items: Note[], query: string, mode: 'all' | 'names' | 'content') =>
+    createNoteSearch(items)(query, mode)
+  test('ranks literal matches before fuzzy matches across modes', async () => {
+    const items = [
+      note('loose.typ', '#title[Loud Evening Golden Oranges]'),
+      note('body.typ', '#title[Body]\nLEGO bricks.'),
+      note('lego.typ', '#title[LEGO]'),
+    ]
+    expect((await searchNotes(items, 'lego', 'all')).map((result) => result.note.path)).toEqual([
+      'lego.typ',
+      'body.typ',
+      'loose.typ',
+    ])
+    expect((await searchNotes(items, 'lego', 'names')).map((result) => result.note.path)).toEqual([
+      'lego.typ',
+      'loose.typ',
+    ])
+  })
+  test('updates the index in place after an autosave', async () => {
+    const first = note('first.typ', '#title[First]\nLEGO bricks.')
+    const second = note('second.typ', '#title[Second]\nNothing here.')
+    const search = createNoteSearch([first, second])
+    expect((await search('lego', 'content'))[0].note).toBe(first)
+    search.update([
+      { ...first, source: '#title[First]\nReplacement text.' },
+      second,
+      note('third.typ', '#title[Third]\nLEGO again.'),
+    ])
+    expect(await search('lego', 'content')).toHaveLength(1)
+    expect((await search('replacement', 'content'))[0].note.path).toBe('first.typ')
+    expect((await search('lego', 'content'))[0].note.path).toBe('third.typ')
+  })
+
+  test('an edit that adds a line above a match reports the new line', async () => {
+    const search = createNoteSearch([note('a.typ', 'line one\nline two\nline three\n')])
+    expect((await search('three', 'content'))[0].line).toBe(3)
+    search.update([note('a.typ', 'line one\n\nline two\nline three\n')])
+    const [result] = await search('three', 'content')
+    expect(result.line).toBe(4)
+    expect(result.snippet).toBe('line three')
+  })
+
+  test('an edit is matched against its folded name and content', async () => {
+    const search = createNoteSearch([
+      note('Papers/alpha.typ', '#title[Papers Alpha]\nLEGO'),
+      note('Papers/beta.typ', '#title[Papers Beta]\nNothing here.'),
+    ])
+    expect((await search('papers alpha', 'names')).map((r) => r.note.path)).toEqual([
+      'Papers/alpha.typ',
+      'Papers/beta.typ',
+    ])
+    search.update([note('Papers/alpha.typ', '#title[Papers Alpha]\nLEGO bricks')])
+    expect(await search('papers alpha', 'all')).toHaveLength(1)
+    expect((await search('bricks', 'content')).map((r) => r.note.path)).toEqual([
+      'Papers/alpha.typ',
+    ])
+    expect((await search('lego bricks', 'content'))[0].note.path).toBe('Papers/alpha.typ')
+  })
+  test('maps folded offsets through characters that change length when folded', async () => {
+    const source = '\uac00\ne\u0301 LEGO'
+    const results = await createNoteSearch([note('a.typ', source)])('lego', 'content')
+    expect(results[0].snippet).toBe('e\u0301 LEGO')
+    expect(results[0].line).toBe(2)
+    const [accent] = await createNoteSearch([
+      note('accent.typ', '#title[Accent]\nfirst\ne\u0301cole here\ne\u0301cole again'),
+    ])('école', 'content')
+    expect(accent.line).toBe(3)
+    expect(accent.snippet).toBe('e\u0301cole here')
+  })
+
+  test('does not reuse a hit when an edit folds to the same text', async () => {
+    const search = createNoteSearch([note('a.typ', 'Café LEGO one')])
+    expect((await search('lego', 'content'))[0].snippet).toBe('Café LEGO one')
+    search.update([note('a.typ', 'Cafe LEGO one')])
+    expect((await search('lego', 'content'))[0].snippet).toBe('Cafe LEGO one')
+  })
+
+  test('folding is mark free and idempotent, and ascii detection survives a long string', () => {
+    expect(foldSearchText('Café Über')).toBe('cafe uber')
+    expect(foldSearchText(foldSearchText('Café Über'))).toBe('cafe uber')
+    expect(foldSearchText('\u0301\u0302')).toBe('')
+    expect(isAsciiText('é'.repeat(300))).toBe(false)
+    expect(isAsciiText('plain text')).toBe(true)
+    expect(isAsciiText('Café')).toBe(false)
+  })
+
+  test('keeps the best line and original line numbers across content chunks', async () => {
+    const items = [
+      note('first.typ', `${'Loud Evening Golden Oranges\n'.repeat(600)}LEGO`),
+      note('second.typ', `${'Nothing here\n'.repeat(256)}Use LEGO bricks.`),
+    ]
+    const results = await createNoteSearch(items)('lego', 'content')
+    expect(results.map((result) => [result.note.path, result.line, result.snippet])).toEqual([
+      ['first.typ', 601, 'LEGO'],
+      ['second.typ', 257, 'Use LEGO bricks.'],
+    ])
+  })
+  test('abandons obsolete queries while sharing the lazily built content index', async () => {
+    const search = createNoteSearch([
+      note('large.typ', `${'Understanding algebra and probability.\n'.repeat(10000)}LEGO`),
+    ])
+    const obsolete = search('algebra', 'content')
+    const latest = search('lego', 'content')
+    expect(await obsolete).toEqual([])
+    expect((await latest)[0].line).toBe(10001)
+    expect(await search('lego', 'content', () => true)).toEqual([])
+  })
+  test('multi-term searches let timers run while scanning nonmatches', async () => {
+    const items = Array.from({ length: 500 }, (_, index) =>
+      note(`n${index}.typ`, 'Understanding algebra and calculus.\n'.repeat(2))
+    )
+    const search = createNoteSearch(items)
+    await search.warm()
+    let tick = 0
+    const now = spyOn(performance, 'now').mockImplementation(() => (tick += 10))
+    let timerRan = false
+    const timer = setTimeout(() => {
+      timerRan = true
+    }, 0)
+    try {
+      await search('probability zzzmissing', 'content')
+      expect(timerRan).toBe(true)
+    } finally {
+      clearTimeout(timer)
+      now.mockRestore()
+    }
+  })
+})
+
+describe('library card copy', () => {
+  test('previews the prose and skips the Typst scaffolding', () => {
+    const entry = note(
+      'card.typ',
+      `#set page(margin: 2.5cm)
+#let title(body) = align(center,
+    text(weight: "bold", body))
+#title[Card]
+// a comment
+= Heading
+Oat milk, *lemons*, and [basil].
+#align(center)[Still here.]`
+    )
+    expect(notePreview(entry)).toBe('Heading Oat milk, lemons, and basil. Still here.')
+  })
+})
+
+describe('multi-term search', () => {
+  const items = [
+    note('weekly.typ', '#title[Weekly Goals]\nPlan the week ahead.'),
+    note('uni/math/tut_woche_1.typ', '#title[Tut Woche 1]\nTutorial for week one.'),
+    note('brag.typ', '#title[Brag Document]\nA document about trust and utility.'),
+    note('deep.typ', '#title[Deep]\nTutorial and week notes.'),
+    note('noise.typ', '#title[Noise]\nThe quick brown fox jumps over the lazy dog.'),
+  ]
+  test('requires a literal term match and ranks full coverage first', async () => {
+    const results = await createNoteSearch(items)('tut week', 'all')
+    expect(results.map((result) => result.note.title)).toEqual([
+      'Tut Woche 1',
+      'Deep',
+      'Weekly Goals',
+    ])
+  })
+})

@@ -1,4 +1,4 @@
-import type { Note, SearchMode } from '../types'
+import type { Note, SearchMode } from '../model/types'
 import type { SearchNote, SearchRequest } from './protocol'
 
 export class SearchTransport {

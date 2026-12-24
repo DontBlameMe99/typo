@@ -1,6 +1,6 @@
 import { Fzf } from 'fzf'
-import { foldSearchText, isAsciiText } from '../text'
-import type { Note, SearchMode, SearchResult } from '../types'
+import type { Note, SearchMode, SearchResult } from '../model/types'
+import { foldSearchText, isAsciiText } from '../text/text'
 
 type NameEntry = {
   note: Note

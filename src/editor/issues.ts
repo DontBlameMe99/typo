@@ -6,15 +6,7 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from '@codemirror/view'
-import type { EditorTheme } from './protocol'
-
-export type EditorIssue = {
-  line: number | null
-  column: number | null
-  severity: 'error' | 'warning' | 'hint'
-  message: string
-  path?: string
-}
+import type { EditorIssue, EditorTheme } from './protocol'
 
 type IssueState = { issues: EditorIssue[]; decorations: DecorationSet }
 

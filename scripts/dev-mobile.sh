@@ -239,7 +239,7 @@ build_dist() {
     [[ -f $root/dist/compiler.wasm ]] || force=1
   fi
   if [[ $force -eq 0 && -f $stamp ]]; then
-    if ! find src/editor src/compiler src/pdf src/search src/core.ts src/web-runtime.ts scripts/build-web.ts \
+    if ! find src scripts/build-web.ts \
       package.json bun.lock -newer "$stamp" -print -quit 2>/dev/null | grep -q .; then
       echo "dist is up to date."
       return

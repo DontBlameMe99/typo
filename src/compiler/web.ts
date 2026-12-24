@@ -1,5 +1,5 @@
-import { deferred } from '../deferred'
-import { localBytes, send } from '../web-page'
+import { deferred } from '../model/deferred'
+import { localBytes, send } from '../runtime/web-page'
 import type { CompileRequest } from './protocol'
 
 declare global {

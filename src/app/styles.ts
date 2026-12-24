@@ -1,9 +1,9 @@
 import { useMemo } from 'react'
 import { StyleSheet } from 'react-native'
-import { CARD_HEIGHT, CHIP_HEIGHT, COMPACT_CARD_HEIGHT, ROW_GAP } from '../library-rows'
-import { useQuickFonts } from '../quick-sheet'
-import type { ThemeColors } from '../theme'
-import { useTheme } from '../theme'
+import type { ThemeColors } from '../theme/theme'
+import { useTheme } from '../theme/theme'
+import { CARD_HEIGHT, CHIP_HEIGHT, COMPACT_CARD_HEIGHT, ROW_GAP } from '../vault/library-rows'
+import { useQuickFonts } from './quick/quick-sheet'
 import {
   DOCK_INSET,
   LIBRARY_LIST_TOP,

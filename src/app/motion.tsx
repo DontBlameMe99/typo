@@ -16,8 +16,8 @@ import Reanimated, {
   withTiming,
 } from 'react-native-reanimated'
 import Svg, { Defs, LinearGradient, Rect, Stop } from 'react-native-svg'
-import { Icon, type IconName } from '../icons'
-import { useTheme } from '../theme'
+import { Icon, type IconName } from '../theme/icons'
+import { useTheme } from '../theme/theme'
 import { useStyles } from './styles'
 
 export const SLIDE_TIMING = { duration: 250, easing: Easing.bezier(0.22, 1, 0.36, 1) }

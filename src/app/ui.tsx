@@ -30,8 +30,8 @@ import Reanimated, {
   useSharedValue,
 } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { Icon, type IconName } from '../icons'
-import { useTheme } from '../theme'
+import { Icon, type IconName } from '../theme/icons'
+import { useTheme } from '../theme/theme'
 import { spring, timing } from './motion'
 import { DOCK_INSET, keyboardBehavior, SWIPE_SPRING } from './shared'
 import { useStyles } from './styles'

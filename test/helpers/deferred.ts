@@ -1,1 +1,1 @@
-export { deferred } from '../../src/deferred'
+export { deferred } from '../../src/model/deferred'

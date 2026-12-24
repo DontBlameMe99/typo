@@ -11,19 +11,18 @@ import {
   ViewPlugin,
   type ViewUpdate,
 } from '@codemirror/view'
-import { localBytes, send } from '../web-page'
+import { localBytes, send } from '../runtime/web-page'
 import { dismissGhost, ghostText, mapSyntaxRanges, recheckGhost, setSyntaxRanges } from './ghost'
 import { HighlightQueue, type HighlightResponse } from './highlight-queue'
 import {
   applyIssues,
-  type EditorIssue,
   hideIssuePopup,
   issueMarks,
   restyleIssuePopup,
   revealIssue as revealEditorIssue,
   seedIssues,
 } from './issues'
-import type { EditorConfig, EditorTheme } from './protocol'
+import type { EditorConfig, EditorIssue, EditorTheme } from './protocol'
 import type { Highlight } from './syntax'
 import { trackTouchGestures } from './touch'
 import { autoEdit } from './typing'

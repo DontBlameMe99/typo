@@ -4,7 +4,11 @@ type GestureReport = { type: 'back'; editing: boolean } | { type: 'focus'; focus
 
 export function trackTouchGestures(
   view: EditorView,
-  { enabled, send }: { enabled: () => boolean; send: (report: GestureReport) => void }
+  {
+    enabled,
+    send,
+    now = () => performance.now(),
+  }: { enabled: () => boolean; send: (report: GestureReport) => void; now?: () => number }
 ) {
   // The gesture root hands Android back-gesture touches to this
   // page as ordinary input. Report Back only on release.
@@ -66,7 +70,7 @@ export function trackTouchGestures(
     if (Math.abs(touch.clientX - touched.x) < 8 || !inward(touched.x, touch.clientX)) return
     const selection = view.state.selection.main
     if (!selection.empty) view.dispatch({ selection: { anchor: selection.head } })
-    backSwipeAt = performance.now()
+    backSwipeAt = now()
     // Chromium restores the focus from touch start, so blur and
     // report only after the gesture ends.
     requestAnimationFrame(() => {
@@ -81,7 +85,7 @@ export function trackTouchGestures(
   window.addEventListener(
     'click',
     (event) => {
-      if (performance.now() - backSwipeAt < 300) stopBackTouch(event)
+      if (now() - backSwipeAt < 300) stopBackTouch(event)
     },
     { capture: true }
   )

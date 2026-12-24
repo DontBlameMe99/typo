@@ -1,4 +1,4 @@
-import { runtimeErrorScript } from '../runtime-errors'
+import { runtimeErrorScript } from '../runtime/runtime-errors'
 
 export function pdfHtml(): string {
   return `<!doctype html>

@@ -1,5 +1,5 @@
-import type { Note } from '../types'
-import { send } from '../web-page'
+import type { Note } from '../model/types'
+import { send } from '../runtime/web-page'
 import { createNoteSearch } from './engine'
 import type { SearchRequest } from './protocol'
 

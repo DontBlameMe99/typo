@@ -1,4 +1,4 @@
-import type { Note, SearchMode } from '../types'
+import type { Note, SearchMode } from '../model/types'
 
 export type SearchNote = Pick<Note, 'path' | 'title'> & { source?: string }
 type SearchHit = { path: string; line?: number; snippet?: string }

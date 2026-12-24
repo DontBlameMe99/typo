@@ -1,10 +1,10 @@
 import { registerRootComponent } from 'expo'
 import { useRef, useState } from 'react'
 import { Button, ScrollView, Text } from 'react-native'
-import { NoteSearch } from '../src/NoteSearch'
-import type { Note, SearchResult } from '../src/types'
-import { pickVault, scanVaultLibrary } from '../src/vault'
-import { loadCompileFiles } from '../src/vault-pdf'
+import type { Note, SearchResult } from '../src/model/types'
+import { NoteSearch } from '../src/search/NoteSearch'
+import { pickVault, scanVaultLibrary } from '../src/vault/vault'
+import { loadCompileFiles } from '../src/vault/vault-pdf'
 
 type Sample = { name: string; ms: number; count?: number; maxTimerGapMs?: number }
 

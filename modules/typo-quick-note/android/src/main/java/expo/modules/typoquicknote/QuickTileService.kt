@@ -39,7 +39,7 @@ abstract class QuickTileService : TileService() {
   protected open fun available(): Boolean = hasVault()
 
   // Null when the tile can work. Otherwise the typo:// setup path a tap lands on.
-  // JS reads it back in src/setup-route.ts.
+  // JS reads it back in src/app/library/setup-route.ts.
   protected open fun setupRoute(): String? =
     if (hasVault()) null else routeVaultSetup
 

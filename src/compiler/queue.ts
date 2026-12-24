@@ -1,4 +1,4 @@
-import { type Deferred, deferred } from '../deferred'
+import { type Deferred, deferred } from '../model/deferred'
 
 type Request = { version: number; source: string }
 

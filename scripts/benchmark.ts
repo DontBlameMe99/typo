@@ -1,18 +1,18 @@
 import { type ChangeSet, EditorState } from '@codemirror/state'
 import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api'
 import { createCompiler, initializeCompiler } from '../src/compiler/engine'
-import { fingerprint } from '../src/compiler/fingerprint'
 import { PdfWorkspace } from '../src/compiler/workspace'
-import { notePreview, noteTime, sortNotes } from '../src/core'
 import { mapSyntaxRanges, setSyntaxRanges } from '../src/editor/ghost'
 import { isLiteralPosition } from '../src/editor/literal'
 import { applyEditorChange, editorMessage } from '../src/editor/protocol'
 import { TypstSyntax, typstLanguage } from '../src/editor/syntax'
-import { parseVaultIndex, serializeVaultIndex } from '../src/library-index'
-import { sortedNoteRows } from '../src/library-rows'
+import { fingerprint } from '../src/model/fingerprint'
+import type { Note } from '../src/model/types'
 import { createNoteSearch } from '../src/search/engine'
 import { SearchTransport } from '../src/search/transport'
-import type { Note } from '../src/types'
+import { notePreview, noteTime, sortNotes } from '../src/vault/core'
+import { parseVaultIndex, serializeVaultIndex } from '../src/vault/library-index'
+import { sortedNoteRows } from '../src/vault/library-rows'
 
 export const METHOD = 2
 

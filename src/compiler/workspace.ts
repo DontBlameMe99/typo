@@ -1,6 +1,6 @@
-import { deferred } from '../deferred'
-import { hasCurrentPdf, type Note } from '../types'
-import { fingerprint, fingerprintAsync, sharedFingerprint } from './fingerprint'
+import { deferred } from '../model/deferred'
+import { fingerprint, fingerprintAsync, sharedFingerprint } from '../model/fingerprint'
+import { hasCurrentPdf, type Note } from '../model/types'
 import { CompilerInputs } from './inputs'
 import { type CompileInput, type CompileResult, isDiagnosticsFailure, isFontFile } from './protocol'
 

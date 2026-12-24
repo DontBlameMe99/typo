@@ -1,4 +1,4 @@
-import type { Note } from '../../src/types'
+import type { Note } from '../../src/model/types'
 
 export function makeNote(overrides: Partial<Note> = {}): Note {
   return {
