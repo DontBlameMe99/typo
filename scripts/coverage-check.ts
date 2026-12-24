@@ -44,12 +44,10 @@ ${rows}
 
 </details>`
 
-const repository = process.env.GITHUB_REPOSITORY
-const server = process.env.GITHUB_SERVER_URL ?? 'https://github.com'
 const commit = (sha: string | undefined) => {
   if (!sha) return ''
   const short = sha.slice(0, 7)
-  return repository ? `[\`${short}\`](${server}/${repository}/commit/${sha})` : `\`${short}\``
+  return `\`${short}\``
 }
 const baselineSha = commit(process.env.BASELINE_SHA)
 const headSha = commit(process.env.HEAD_SHA)
@@ -87,10 +85,6 @@ ${summary}
 
 await mkdir(dirname(output), { recursive: true })
 await Bun.write(output, body)
-
-if (process.env.GITHUB_STEP_SUMMARY) {
-  await Bun.write(process.env.GITHUB_STEP_SUMMARY, `${body}\n`, { createPath: true })
-}
 
 console.log(body)
 process.exit(passed ? 0 : 1)

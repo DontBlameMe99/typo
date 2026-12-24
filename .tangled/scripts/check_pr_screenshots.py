@@ -158,17 +158,13 @@ def changed_code_files(path):
 
 
 def report_missing_media(code_files):
-    """Warn on the log and tell the workflow to comment on the pull request."""
+    """Warn on the log when the PR description has no showcase media."""
     print("::warning::No before/after showcase found in the PR description.")
     print("There are no before/after images, GIFs or videos in this PR.")
     print("If there is any user-facing change, include them in the description.")
     print("Source files changed:")
     for name in code_files:
         print(f"  {name}")
-    output = os.environ.get("GITHUB_OUTPUT")
-    if output:
-        with open(output, "a", encoding="utf-8") as stream:
-            stream.write("missing=true\n")
 
 
 def main():
@@ -188,7 +184,7 @@ def main():
         return 0
 
     report_missing_media(code_files)
-    return 0
+    return 3
 
 
 if __name__ == "__main__":

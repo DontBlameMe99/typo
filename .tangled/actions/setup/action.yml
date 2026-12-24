@@ -28,7 +28,7 @@ runs:
       shell: bash
       run: |
         mkdir -p "$HOME/.gradle/init.d"
-        cp .github/gradle/maven-central-mirror.gradle "$HOME/.gradle/init.d/"
+        cp .tangled/gradle/maven-central-mirror.gradle "$HOME/.gradle/init.d/"
 
     - name: Install dependencies
       shell: bash

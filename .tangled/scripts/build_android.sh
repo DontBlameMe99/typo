@@ -34,7 +34,7 @@ export EXPO_PUBLIC_TYPO_COMMIT
 GRADLE_USER_HOME="$PWD/.cache/gradle"
 export GRADLE_USER_HOME
 mkdir -p "$GRADLE_USER_HOME/init.d"
-cp .github/gradle/maven-central-mirror.gradle "$GRADLE_USER_HOME/init.d/"
+cp .tangled/gradle/maven-central-mirror.gradle "$GRADLE_USER_HOME/init.d/"
 bun install --frozen-lockfile
 bun run build:web
 bunx expo prebuild -p android --clean

@@ -44,9 +44,9 @@ steps:
       floor=".perf/floor.json"
       rm -f "$floor"
       if git fetch --depth=1 origin floors 2>/dev/null; then
-        git show FETCH_HEAD:.github/performance-floor.json > "$floor" || rm -f "$floor"
+        git show FETCH_HEAD:.tangled/performance-floor.json > "$floor" || rm -f "$floor"
       fi
-      node .github/scripts/performance-floor.cjs plan \
+      node .tangled/scripts/performance-floor.cjs plan \
         --floor "$floor" --head "$head" --base "$base" --kind "$kind" --meta performance/meta.json \
         > .perf/anchor-shas.txt
       shas=".perf/shard-shas.txt"
@@ -89,17 +89,17 @@ steps:
       if [ -n "$(ls -A performance/raw-anchors 2>/dev/null || true)" ]; then
         bun scripts/performance-aggregate.ts performance/raw-anchors performance 2
       fi
-      node .github/scripts/performance-shard.cjs filter \
+      node .tangled/scripts/performance-shard.cjs filter \
         --meta performance/meta.json --report "performance/$head.json" \
         --shards 1 --index 0 --out performance/partial-head-0.json
       rm -f "performance/$head.json"
       if [ -n "$base" ]; then
-        node .github/scripts/performance-shard.cjs filter \
+        node .tangled/scripts/performance-shard.cjs filter \
           --meta performance/meta.json --report "performance/$base.json" \
           --shards 1 --index 0 --out performance/partial-base-0.json
         rm -f "performance/$base.json"
       fi
-      node .github/scripts/performance-shard.cjs merge \
+      node .tangled/scripts/performance-shard.cjs merge \
         --dir performance --shards 1 --base "$base"
   - name: Publish report or floors
     command: |
@@ -113,7 +113,7 @@ steps:
         exit 0
       fi
       if [ "$kind" = "push" ] && [ "${TANGLED_PIPELINE_KIND:-}" = "push" ] && [ "${TANGLED_REF_NAME:-main}" = "${TANGLED_REPO_DEFAULT_BRANCH:-main}" ]; then
-        node .github/scripts/performance-floor.cjs update \
+        node .tangled/scripts/performance-floor.cjs update \
           --floor .perf/floor.json --meta performance/meta.json --dir performance \
           --out .perf/next-floor.json --marker .perf/changed.txt
         if [ "$(cat .perf/changed.txt 2>/dev/null || echo unchanged)" = "changed" ]; then
@@ -127,9 +127,9 @@ steps:
           else
             git worktree add --detach "$floors" HEAD
           fi
-          mkdir -p "$floors/.github"
-          cp .perf/next-floor.json "$floors/.github/performance-floor.json"
-          git -C "$floors" add .github/performance-floor.json
+          mkdir -p "$floors/.tangled"
+          cp .perf/next-floor.json "$floors/.tangled/performance-floor.json"
+          git -C "$floors" add .tangled/performance-floor.json
           if git -C "$floors" diff --cached --quiet; then
             echo "performance floor unchanged"
           else
@@ -144,7 +144,7 @@ steps:
         fi
         exit 0
       fi
-      node .github/scripts/performance-report.cjs \
+      node .tangled/scripts/performance-report.cjs \
         --dir performance --out .perf/comment.md --result .perf/result.txt
       cat .perf/comment.md
       if [ -n "${TANGLED_APP_PASSWORD:-}" ]; then

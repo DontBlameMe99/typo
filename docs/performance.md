@@ -60,7 +60,7 @@ system folder picker, so every measurement covers the same saved folder and
 cached library.
 
 The `Startup` workflow runs the same steps on a pull request. The `Audit`
-workflow compares the result with `.github/startup-floor.json` from the `floors`
+workflow compares the result with `.tangled/startup-floor.json` from the `floors`
 branch, which also holds the performance ceilings. The headline number is the
 fastest of the launches, because contention can only add time. A run fails the
 `Startup audit` check when that number grows past the floor by more than 50%

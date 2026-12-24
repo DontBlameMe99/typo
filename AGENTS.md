@@ -83,7 +83,7 @@ doc files.
   an **After** screenshot. Label both images so reviewers know which is which.
 - Motion or timing needs a short video.
 - Upload PR evidence to GitHub. Never commit PR-only screenshots or assets such
-  as `.github/pr-assets/`.
+  as `.tangled/pr-assets/`.
 
 ## Response Rules
 
