@@ -28,7 +28,7 @@ sed -i '/^org\.gradle\.jvmargs=/d' android/gradle.properties
 cat >> android/gradle.properties <<'EOF'
 
 # Keep Gradle and native compilation within the 4 GiB release VM.
-org.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8
+org.gradle.jvmargs=-Xmx1280m -Dfile.encoding=UTF-8
 EOF
 export CMAKE_BUILD_PARALLEL_LEVEL=1
 if [ "$signed" = "true" ]; then
@@ -49,7 +49,7 @@ if [ "$signed" = "true" ]; then
   trap 'rm -rf "$work"' EXIT
   printf '%s' "$b64" | base64 -d > "$work/release.keystore"
   sed -i '/signingConfig signingConfigs.debug/d' android/app/build.gradle
-  (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a --console=plain --no-daemon --parallel --max-workers=2 -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
+  (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a --console=plain --no-daemon --parallel --max-workers=3 -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
   mkdir -p "$(dirname "$out")"
   build_tools="$ANDROID_HOME/build-tools/37.0.0"
   "$build_tools/apksigner" sign \
@@ -61,7 +61,7 @@ if [ "$signed" = "true" ]; then
     android/app/build/outputs/apk/release/app-release-unsigned.apk
   "$build_tools/apksigner" verify --print-certs "$out" | head -2
 else
-  (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a,x86_64 --console=plain --no-daemon --parallel --max-workers=2 -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
+  (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a,x86_64 --console=plain --no-daemon --parallel --max-workers=3 -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
   mkdir -p "$(dirname "$out")"
   cp android/app/build/outputs/apk/release/app-release.apk "$out"
 fi

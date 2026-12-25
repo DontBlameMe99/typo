@@ -132,13 +132,30 @@ function regression(
   return null
 }
 
-function assess({ after, reference, budget }) {
+const SCALED_FIELDS = [
+  'medianMs',
+  'worstMedianMs',
+  'p95Ms',
+  'worstP95Ms',
+  'maxTimerGapMs',
+  'worstTimerGapMs',
+]
+
+function scaleReference(reference, scale) {
+  if (!(scale > 0) || scale === 1) return reference
+  const scaled = { ...reference }
+  for (const key of SCALED_FIELDS) if (typeof scaled[key] === 'number') scaled[key] *= scale
+  return scaled
+}
+
+function assess({ after, reference, budget, scale = 1 }) {
+  const target = reference ? scaleReference(reference, scale) : null
   const findings = []
   if (typeof after.criterion !== 'string' || !after.criterion)
     findings.push({ kind: 'criterion', status: 'fail', note: 'no criterion declared' })
   if (!(budget > 0)) findings.push({ kind: 'budget', status: 'fail', note: 'no budget declared' })
   else if (after.medianMs > budget * (1 + BUDGET_MARGIN)) {
-    const judgeable = reference ? reference.medianMs <= budget : false
+    const judgeable = target ? target.medianMs <= budget : false
     findings.push({
       kind: 'budget',
       status: judgeable ? 'fail' : 'warn',
@@ -148,7 +165,7 @@ function assess({ after, reference, budget }) {
     })
   }
   if (budget > 0 && after.maxTimerGapMs > budget * (1 + BUDGET_MARGIN)) {
-    const judgeable = reference ? reference.maxTimerGapMs <= budget : false
+    const judgeable = target ? target.maxTimerGapMs <= budget : false
     findings.push({
       kind: 'budget',
       status: judgeable ? 'fail' : 'warn',
@@ -157,22 +174,22 @@ function assess({ after, reference, budget }) {
         : `p99 operation ${precise(after.maxTimerGapMs)} > budget ${precise(budget)}, and so is the ceiling on this runner`,
     })
   }
-  if (reference)
+  if (target)
     findings.push(
       ...[
         regression(
           'median',
           after.medianMs,
-          reference.medianMs,
-          reference.worstMedianMs,
+          target.medianMs,
+          target.worstMedianMs,
           after.medianMs,
           after.worstMedianMs
         ),
         regression(
           'p95',
           after.p95Ms,
-          reference.p95Ms,
-          reference.worstP95Ms,
+          target.p95Ms,
+          target.worstP95Ms,
           after.p95Ms,
           after.worstP95Ms,
           false
@@ -180,8 +197,8 @@ function assess({ after, reference, budget }) {
         regression(
           'p99 operation',
           after.maxTimerGapMs,
-          reference.maxTimerGapMs,
-          reference.worstTimerGapMs,
+          target.maxTimerGapMs,
+          target.worstTimerGapMs,
           after.maxTimerGapMs,
           after.worstTimerGapMs,
           false
@@ -215,9 +232,19 @@ function referenceFor({ floor, variants, base, baseSha, method }) {
   return reference
 }
 
-function compare({ reference, current, base = null, budgets = {} }) {
+function compare({
+  reference,
+  current,
+  base = null,
+  budgets = {},
+  cachedBase = null,
+  baseSha = null,
+}) {
   const currentByName = new Map(current.results.map((result) => [result.name, result]))
   const baseByName = new Map((base?.results ?? []).map((result) => [result.name, result]))
+  const cachedBaseByName = new Map(
+    (cachedBase?.results ?? []).map((result) => [result.name, result])
+  )
   const names = [
     ...new Set([...reference.keys(), ...baseByName.keys(), ...currentByName.keys()]),
   ].sort()
@@ -253,10 +280,23 @@ function compare({ reference, current, base = null, budgets = {} }) {
       row.status = 'missing'
       row.findings = [{ kind: 'missing', status: 'fail', note: 'not measured in this PR' }]
     } else {
+      let scale = 1
+      const cachedBaseResult = cachedBaseByName.get(name)
+      if (
+        ceiling?.comparable &&
+        ceiling.sha !== baseSha &&
+        main &&
+        cachedBaseResult &&
+        cachedBase?.method === base?.method &&
+        main.medianMs > 0 &&
+        cachedBaseResult.medianMs > 0
+      )
+        scale = Math.min(Math.max(main.medianMs / cachedBaseResult.medianMs, 0.25), 4)
       row.findings = assess({
         after,
         reference: ceiling?.comparable ? ceiling.result : null,
         budget,
+        scale,
       }).findings
       if (trusted !== null && declared !== null && declared > trusted)
         row.findings.unshift({
@@ -434,6 +474,8 @@ function main() {
   const current = variant(meta.headSha)
   if (meta.kind === 'pull_request' && !meta.baseSha) fail('meta.json is missing baseSha')
   const base = meta.baseSha ? variant(meta.baseSha) : null
+  const cachedBase =
+    args.cachedBase && fs.existsSync(args.cachedBase) ? load(args.cachedBase) : null
   for (const sha of new Set(Object.values(meta.floor))) variant(sha)
   const reference = referenceFor({
     floor: meta.floor,
@@ -442,7 +484,14 @@ function main() {
     baseSha: meta.baseSha,
     method: current.method,
   })
-  const compared = compare({ reference, current, base, budgets: meta.budgets ?? {} })
+  const compared = compare({
+    reference,
+    current,
+    base,
+    budgets: meta.budgets ?? {},
+    cachedBase,
+    baseSha: meta.baseSha,
+  })
   const methodChanged = Boolean(base) && base.method !== current.method
   const comment = markdown({ rows: compared.rows, failed: compared.failed, methodChanged })
   fs.writeFileSync(args.out, `${comment}\n`)

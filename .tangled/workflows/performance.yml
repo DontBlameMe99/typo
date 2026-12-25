@@ -68,11 +68,11 @@ steps:
           done
         fi
       fi
-      if [ "$floors_fetched" = true ] && [ -n "$base" ] && [ ! -f "performance/$base.json" ]; then
-        git show "FETCH_HEAD:.tangled/performance-aggregates/$base.json" > "performance/$base.json" 2>/dev/null || rm -f "performance/$base.json"
+      rm -f .perf/cached-base.json .perf/measure-base
+      if [ "$floors_fetched" = true ] && [ -n "$base" ]; then
+        git show "FETCH_HEAD:.tangled/performance-aggregates/$base.json" > .perf/cached-base.json 2>/dev/null || rm -f .perf/cached-base.json
       fi
-      rm -f .perf/measure-base
-      if [ -n "$base" ] && [ ! -f "performance/$base.json" ]; then
+      if [ -n "$base" ]; then
         printf 'yes\n' > .perf/measure-base
       fi
       node .tangled/scripts/performance-floor.cjs plan \
@@ -184,8 +184,11 @@ steps:
         fi
         exit 0
       fi
-      node .tangled/scripts/performance-report.cjs \
-        --dir performance --out .perf/comment.md --result .perf/result.txt
+      report_args=(--dir performance --out .perf/comment.md --result .perf/result.txt)
+      if [ -f .perf/cached-base.json ]; then
+        report_args+=(--cached-base .perf/cached-base.json)
+      fi
+      node .tangled/scripts/performance-report.cjs "${report_args[@]}"
       cat .perf/comment.md
       if [ -n "${TANGLED_APP_PASSWORD:-}" ]; then
         python3 .tangled/scripts/tangled_api.py comment \
