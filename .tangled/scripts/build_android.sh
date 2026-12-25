@@ -120,14 +120,14 @@ if [ "$signed" = "true" ]; then
   (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a --console=plain --no-daemon --parallel --max-workers=3 -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
   mkdir -p "$(dirname "$out")"
   build_tools="$ANDROID_HOME/build-tools/37.0.0"
-  "$build_tools/apksigner" sign \
+  bash "$build_tools/apksigner" sign \
     --ks "$work/release.keystore" \
     --ks-key-alias "$KEY_ALIAS" \
     --ks-pass env:KEYSTORE_PASSWORD \
     --key-pass env:KEYSTORE_PASSWORD \
     --out "$out" \
     android/app/build/outputs/apk/release/app-release-unsigned.apk
-  "$build_tools/apksigner" verify --print-certs "$out" | head -2
+  bash "$build_tools/apksigner" verify --print-certs "$out" | head -2
 else
   (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a,x86_64 --console=plain --no-daemon --parallel --max-workers=3 -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
   mkdir -p "$(dirname "$out")"
