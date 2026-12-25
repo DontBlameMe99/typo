@@ -10,6 +10,7 @@ clone:
 
 dependencies:
   - git
+  - curl
   - nodejs
   - python3
   - cacert
@@ -83,3 +84,5 @@ steps:
       tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
       git -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "HEAD:refs/heads/$branch"
       git -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "refs/tags/v$version"
+      python3 .tangled/scripts/tangled_api.py trigger \
+        --revision "$(git rev-parse HEAD)" --ref main --workflow release -i "TAG=v$version"

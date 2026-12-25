@@ -1,18 +1,53 @@
 #!/usr/bin/env bash
 set -eo pipefail
-signed="${1:-false}"
-out="${2:-dist/typo.apk}"
-case "$signed" in true|false) ;; *) echo "signed must be true or false" >&2; exit 1 ;; esac
-sdk="$(.tangled/scripts/android-sdk.sh)"
+mode="${1:-false}"
+case "$mode" in
+  warm)
+    warm=true
+    signed=false
+    out=""
+    ;;
+  true|false)
+    warm=false
+    signed="$mode"
+    out="${2:-dist/typo.apk}"
+    ;;
+  *)
+    echo "usage: $0 <warm|true|false> [out]" >&2
+    exit 1
+    ;;
+esac
+JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
+export JAVA_HOME
+sdk="$PWD/.cache/android-sdk"
+if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
+  rm -rf "$sdk"
+  mkdir -p "$sdk/cmdline-tools"
+  work="$(mktemp -d)"
+  trap 'rm -rf "$work"' EXIT
+  curl -fsSL -o "$work/cmdline-tools.zip" \
+    https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip
+  unzip -q "$work/cmdline-tools.zip" -d "$sdk/cmdline-tools"
+  mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
+  set +o pipefail
+  yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" --licenses >/dev/null
+  yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" --sdk_root="$sdk" \
+    "platform-tools" \
+    "platforms;android-37.0" \
+    "build-tools;37.0.0" \
+    "cmake;3.22.1" \
+    "ndk;28.2.13676358" >/dev/null
+  set -o pipefail
+  rm -rf "$work"
+  trap - EXIT
+fi
 mkdir -p .release
 printf '%s\n' "$sdk" > .release/android-sdk
-ANDROID_HOME="$sdk/libexec/android-sdk"
+ANDROID_HOME="$sdk"
 export ANDROID_HOME
 ANDROID_SDK_ROOT="$ANDROID_HOME"
 export ANDROID_SDK_ROOT
-export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/37.0.0:$ANDROID_HOME/cmdline-tools/24.0/bin:$PATH"
-JAVA_HOME="$(dirname "$(dirname "$(readlink -f "$(command -v java)")")")"
-export JAVA_HOME
+export PATH="$ANDROID_HOME/platform-tools:$ANDROID_HOME/build-tools/37.0.0:$ANDROID_HOME/cmdline-tools/latest/bin:$PATH"
 EXPO_PUBLIC_TYPO_COMMIT="$(git rev-parse HEAD)"
 export EXPO_PUBLIC_TYPO_COMMIT
 GRADLE_USER_HOME="$PWD/.cache/gradle"
@@ -22,8 +57,10 @@ export BUN_INSTALL_CACHE_DIR
 mkdir -p "$GRADLE_USER_HOME/init.d"
 cp .tangled/gradle/maven-central-mirror.gradle "$GRADLE_USER_HOME/init.d/"
 bun install --frozen-lockfile
-bun run build:web
-bunx expo prebuild -p android
+if [ "$warm" != "true" ]; then
+  bun run build:web
+fi
+bunx expo prebuild -p android --no-install
 sed -i '/^org\.gradle\.jvmargs=/d' android/gradle.properties
 cat >> android/gradle.properties <<'EOF'
 
@@ -31,6 +68,10 @@ cat >> android/gradle.properties <<'EOF'
 org.gradle.jvmargs=-Xmx1280m -Dfile.encoding=UTF-8
 EOF
 export CMAKE_BUILD_PARALLEL_LEVEL=1
+if [ "$warm" = "true" ]; then
+  (cd android && ./gradlew help --no-daemon --parallel --max-workers=3 -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
+  exit 0
+fi
 if [ "$signed" = "true" ]; then
   : "${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD secret is missing}"
   : "${KEY_ALIAS:?KEY_ALIAS secret is missing}"

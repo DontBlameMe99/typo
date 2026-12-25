@@ -6,7 +6,6 @@ image: nixos
 
 dependencies:
   - git
-  - nix
   - bun
   - nodejs
   - binaryen

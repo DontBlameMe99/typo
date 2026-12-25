@@ -1,96 +1,121 @@
-# Builds and publishes a tagged release. Kept separate from the manual bump
-# workflow so a cold Android build gets the whole CI timeout.
+workflows:
+  cache:
+    when:
+      - event: push
+        branch: ["main"]
+      - event: manual
+    engine: microvm
+    image: nixos
+    dependencies:
+      - git
+      - bun
+      - nodejs
+      - binaryen
+      - jdk17
+      - python3
+      - cacert
+      - curl
+      - jq
+      - gnutar
+      - gzip
+      - unzip
+      - unstable#atproto-goat
+    cache:
+      - key: typo-android-gradle
+        hash: [package.json, bun.lock]
+        fallback: true
+        paths: [.cache/bun, .cache/gradle, node_modules, android]
+        when: always
+    steps:
+      - name: Warm Android build
+        command: |
+          set -eo pipefail
+          .tangled/scripts/build_android.sh warm
 
-when:
-  - event: push
-    tag: ["v*"]
-
-engine: microvm
-image: nixos
-
-clone:
-  depth: full
-  tags: true
-
-dependencies:
-  - git
-  - nix
-  - bun
-  - nodejs
-  - binaryen
-  - jdk17
-  - python3
-  - cacert
-  - curl
-  - jq
-  - gnutar
-  - gzip
-  - unzip
-  - unstable#atproto-goat
-
-cache:
-  - key: typo-android-gradle
-    hash: [package.json, bun.lock]
-    fallback: true
-    paths: [.cache/bun, .cache/gradle, node_modules, android]
-    when: always
-
-steps:
-  - name: Build and sign APK
-    command: |
-      set -eo pipefail
-      tag="${TANGLED_REF_NAME:-}"
-      if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
-        echo "invalid release tag: $tag" >&2
-        exit 1
-      fi
-      git fetch --tags --force --quiet
-      if ! git rev-parse --quiet --verify "refs/tags/$tag^{commit}" >/dev/null; then
-        echo "tag $tag does not exist" >&2
-        exit 1
-      fi
-      git checkout --detach "${tag}^{commit}"
-      oid="$(git rev-parse HEAD)"
-      version="${tag#v}"
-      if [ "$(node -p 'require("./app.json").expo.version')" != "$version" ]; then
-        echo "tag $tag does not match app.json version" >&2
-        exit 1
-      fi
-      code="$(node -p 'require("./app.json").expo.android.versionCode')"
-      apk="dist/typo-$version.apk"
-      .tangled/scripts/build_android.sh true "$apk"
-      sdk="$(cat .release/android-sdk)"
-      aapt2="$sdk/libexec/android-sdk/build-tools/37.0.0/aapt2"
-      [ -x "$aapt2" ] || { echo "aapt2 not found" >&2; exit 1; }
-      case "$("$aapt2" dump badging "$apk")" in
-        *"versionCode='$code'"*) ;;
-        *) echo "APK versionCode does not match $code" >&2; exit 1 ;;
-      esac
-      mkdir -p .release
-      printf '%s\n' "$tag" > .release/tag
-      printf '%s\n' "$version" > .release/version
-      printf '%s\n' "$oid" > .release/commit
-      printf '%s\n' "$apk" > .release/apk
-  - name: Publish release
-    command: |
-      set -eo pipefail
-      tag="$(cat .release/tag)"
-      version="$(cat .release/version)"
-      oid="$(cat .release/commit)"
-      apk="$(cat .release/apk)"
-      : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
-      .tangled/scripts/upload_artifact.sh "$apk" application/vnd.android.package-archive "$oid"
-      notes="-"
-      if [ -f "docs/releases/$version.md" ]; then notes="docs/releases/$version.md"; fi
-      .tangled/scripts/publish_github_release.sh DontBlameMe99/typo "$tag" "$tag" "$notes" "$apk"
-      goat account login -u bot.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
-      tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
-      git -c tag.gpgsign=false tag -f -a latest -m "Typo $tag" "$oid"
-      old_latest="$(git ls-remote "$TANGLED_REPO_URL" refs/tags/latest | cut -f1)"
-      if [ -n "$old_latest" ]; then
-        git -c http.extraHeader="Authorization: Bearer $tok" push \
-          --force-with-lease="refs/tags/latest:$old_latest" "$TANGLED_REPO_URL" "refs/tags/latest"
-      else
-        git -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "refs/tags/latest"
-      fi
-      .tangled/scripts/release_helpers.sh prune
+  release:
+    when:
+      - event: manual
+    engine: microvm
+    image: nixos
+    clone:
+      depth: full
+      tags: true
+    dependencies:
+      - git
+      - bun
+      - nodejs
+      - binaryen
+      - jdk17
+      - python3
+      - cacert
+      - curl
+      - jq
+      - gnutar
+      - gzip
+      - unzip
+      - unstable#atproto-goat
+    cache:
+      - key: typo-android-gradle
+        hash: [package.json, bun.lock]
+        fallback: true
+        paths: [.cache/bun, .cache/gradle, node_modules, android]
+        when: always
+    steps:
+      - name: Build and sign APK
+        command: |
+          set -eo pipefail
+          tag="${TANGLED_INPUT_TAG:-${TANGLED_REF_NAME:-}}"
+          if [[ ! "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "invalid release tag: $tag" >&2
+            exit 1
+          fi
+          git fetch --tags --force --quiet
+          if ! git rev-parse --quiet --verify "refs/tags/$tag^{commit}" >/dev/null; then
+            echo "tag $tag does not exist" >&2
+            exit 1
+          fi
+          git checkout --detach "${tag}^{commit}"
+          oid="$(git rev-parse HEAD)"
+          version="${tag#v}"
+          if [ "$(node -p 'require("./app.json").expo.version')" != "$version" ]; then
+            echo "tag $tag does not match app.json version" >&2
+            exit 1
+          fi
+          code="$(node -p 'require("./app.json").expo.android.versionCode')"
+          apk="dist/typo-$version.apk"
+          .tangled/scripts/build_android.sh true "$apk"
+          sdk="$(cat .release/android-sdk)"
+          aapt2="$sdk/build-tools/37.0.0/aapt2"
+          [ -x "$aapt2" ] || { echo "aapt2 not found" >&2; exit 1; }
+          case "$("$aapt2" dump badging "$apk")" in
+            *"versionCode='$code'"*) ;;
+            *) echo "APK versionCode does not match $code" >&2; exit 1 ;;
+          esac
+          mkdir -p .release
+          printf '%s\n' "$tag" > .release/tag
+          printf '%s\n' "$version" > .release/version
+          printf '%s\n' "$oid" > .release/commit
+          printf '%s\n' "$apk" > .release/apk
+      - name: Publish release
+        command: |
+          set -eo pipefail
+          tag="$(cat .release/tag)"
+          version="$(cat .release/version)"
+          oid="$(cat .release/commit)"
+          apk="$(cat .release/apk)"
+          : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
+          .tangled/scripts/upload_artifact.sh "$apk" application/vnd.android.package-archive "$oid"
+          notes="-"
+          if [ -f "docs/releases/$version.md" ]; then notes="docs/releases/$version.md"; fi
+          .tangled/scripts/publish_github_release.sh DontBlameMe99/typo "$tag" "$tag" "$notes" "$apk"
+          goat account login -u bot.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
+          tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
+          git -c tag.gpgsign=false tag -f -a latest -m "Typo $tag" "$oid"
+          old_latest="$(git ls-remote "$TANGLED_REPO_URL" refs/tags/latest | cut -f1)"
+          if [ -n "$old_latest" ]; then
+            git -c http.extraHeader="Authorization: Bearer $tok" push \
+              --force-with-lease="refs/tags/latest:$old_latest" "$TANGLED_REPO_URL" "refs/tags/latest"
+          else
+            git -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "refs/tags/latest"
+          fi
+          .tangled/scripts/release_helpers.sh prune
