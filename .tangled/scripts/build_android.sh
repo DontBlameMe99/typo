@@ -3,23 +3,7 @@ set -eo pipefail
 signed="${1:-false}"
 out="${2:-dist/typo.apk}"
 case "$signed" in true|false) ;; *) echo "signed must be true or false" >&2; exit 1 ;; esac
-export NIXPKGS_ALLOW_UNFREE=1
-export NIXPKGS_ACCEPT_ANDROID_SDK_LICENSE=1
-sdk="$(nix --extra-experimental-features 'nix-command flakes' build --no-link --print-out-paths --impure --expr '
-let
-  flake = builtins.getFlake "nixpkgs";
-  pkgs = flake.legacyPackages.x86_64-linux;
-  sdk = pkgs.androidenv.composeAndroidPackages {
-    platformVersions = [ "35" "36" "37" ];
-    buildToolsVersions = [ "35.0.0" "36.0.0" "37.0.0" ];
-    cmakeVersions = [ "3.22.1" ];
-    includeNDK = true;
-    ndkVersion = "28.2.13676358";
-    includeEmulator = false;
-    includeSystemImages = false;
-  };
-in sdk.androidsdk
-')"
+sdk="$(.tangled/scripts/android-sdk.sh)"
 mkdir -p .release
 printf '%s\n' "$sdk" > .release/android-sdk
 ANDROID_HOME="$sdk/libexec/android-sdk"
@@ -40,6 +24,13 @@ cp .tangled/gradle/maven-central-mirror.gradle "$GRADLE_USER_HOME/init.d/"
 bun install --frozen-lockfile
 bun run build:web
 bunx expo prebuild -p android
+sed -i '/^org\.gradle\.jvmargs=/d' android/gradle.properties
+cat >> android/gradle.properties <<'EOF'
+
+# Keep Gradle and native compilation within the 4 GiB release VM.
+org.gradle.jvmargs=-Xmx1536m -Dfile.encoding=UTF-8
+EOF
+export CMAKE_BUILD_PARALLEL_LEVEL=1
 if [ "$signed" = "true" ]; then
   : "${KEYSTORE_PASSWORD:?KEYSTORE_PASSWORD secret is missing}"
   : "${KEY_ALIAS:?KEY_ALIAS secret is missing}"
@@ -58,7 +49,7 @@ if [ "$signed" = "true" ]; then
   trap 'rm -rf "$work"' EXIT
   printf '%s' "$b64" | base64 -d > "$work/release.keystore"
   sed -i '/signingConfig signingConfigs.debug/d' android/app/build.gradle
-  (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a --console=plain --no-daemon --parallel -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
+  (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a --console=plain --no-daemon --parallel --max-workers=2 -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
   mkdir -p "$(dirname "$out")"
   build_tools="$ANDROID_HOME/build-tools/37.0.0"
   "$build_tools/apksigner" sign \
@@ -70,7 +61,7 @@ if [ "$signed" = "true" ]; then
     android/app/build/outputs/apk/release/app-release-unsigned.apk
   "$build_tools/apksigner" verify --print-certs "$out" | head -2
 else
-  (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a,x86_64 --console=plain --no-daemon --parallel -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
+  (cd android && ./gradlew assembleRelease --build-cache -PreactNativeArchitectures=arm64-v8a,x86_64 --console=plain --no-daemon --parallel --max-workers=2 -Pandroid.aapt2FromMavenOverride="$ANDROID_HOME/build-tools/37.0.0/aapt2")
   mkdir -p "$(dirname "$out")"
   cp android/app/build/outputs/apk/release/app-release.apk "$out"
 fi
