@@ -38,6 +38,25 @@ if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
     "cmake;3.22.1" \
     "ndk;28.2.13676358" >/dev/null
   set -o pipefail
+  ld="$(gcc -print-file-name=ld-linux-x86-64.so.2)"
+  libc_lib="$(dirname "$(gcc -print-file-name=libc.so.6)")"
+  gcc_lib="$(dirname "$(gcc -print-file-name=libgcc_s.so.1)")"
+  rpath="\$ORIGIN:\$ORIGIN/../lib:\$ORIGIN/../lib64:$libc_lib:$gcc_lib"
+  find \
+    "$sdk/cmake/3.22.1/bin" \
+    "$sdk/build-tools/37.0.0" \
+    "$sdk/platform-tools" \
+    "$sdk/cmdline-tools/latest/bin" \
+    "$sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/bin" \
+    "$sdk/ndk/28.2.13676358/toolchains/llvm/prebuilt/linux-x86_64/lib" \
+    -maxdepth 1 -type f -print0 | while IFS= read -r -d '' bin; do
+    if file "$bin" | grep -q 'ELF'; then
+      patchelf --set-rpath "$rpath" "$bin" 2>/dev/null || true
+      if patchelf --print-interpreter "$bin" >/dev/null 2>&1; then
+        patchelf --set-interpreter "$ld" "$bin"
+      fi
+    fi
+  done
   rm -rf "$work"
   trap - EXIT
 fi

@@ -14,7 +14,7 @@ generate_notes() {
   prev_tag="${3:-}"
   mkdir -p .release
   if [ -z "$prev_tag" ]; then
-    prev_tag="$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | grep -vx latest | sort -V | tail -n1)"
+    prev_tag="$(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | sort -V | tail -n1)"
   fi
   if [ -n "$prev_tag" ]; then
     range="$prev_tag..HEAD"
@@ -58,7 +58,7 @@ prune_artifacts() {
     false|0|no|off|"") dry_run=false ;;
     *) echo "invalid PRUNE_DRY_RUN: $dry_run" >&2; exit 1 ;;
   esac
-  mapfile -t tags < <(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | grep -vx latest | sort -Vr)
+  mapfile -t tags < <(git tag --list | grep -E '^v?[0-9]+\.[0-9]+\.[0-9]+([+-].*)?$' | sort -Vr)
   if [ "${#tags[@]}" -le "$keep" ]; then
     echo "prune: only ${#tags[@]} release tags, keeping $keep"
     return 0

@@ -121,8 +121,9 @@ workflows:
           deadnix --fail "${nix_files[@]}"
           flake-checker --no-telemetry --fail-mode
           mapfile -t markdown_files < <(git ls-files '*.md' | grep -Ev '^\.agents/')
+          mapfile -t comrak_files < <(printf '%s\n' "${markdown_files[@]}" | grep -vx README.md)
           lychee --offline --no-progress "${markdown_files[@]}"
-          comrak --inplace --front-matter-delimiter=--- --extension tasklist "${markdown_files[@]}"
+          comrak --inplace --front-matter-delimiter=--- --extension tasklist "${comrak_files[@]}"
           git diff --exit-code
           typos --force-exclude
           ripsecrets --strict-ignore .

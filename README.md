@@ -14,12 +14,12 @@ app-specific sync layer.
 ## Install
 
 Typo ships as an APK on
-[Tangled releases](https://tangled.org/dontblameme.dontblameme.dev/typo/tags/latest). It needs
+[Tangled releases](https://tangled.org/dontblameme.dontblameme.dev/typo/tags). It needs
 Android 7.0 or newer and a 64-bit ARM phone.
 
 ### Obtainium (recommended)
 
-[Add Typo to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22org.dontblameme.typo%22%2C%22url%22%3A%22https%3A%2F%2Ftangled.org%2Fdontblameme.dontblameme.dev%2Ftypo%2Ftags%2Flatest%22%2C%22author%22%3A%22DontBlameMe%22%2C%22name%22%3A%22Typo%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22customLinkFilterRegex%5C%22%3A%5C%22%5C%5C%5C%5C.apk%28%3F%21%5C%5C%5C%5C.%29%5C%22%2C%5C%22filterByLinkText%5C%22%3Atrue%2C%5C%22versionExtractWholePage%5C%22%3Atrue%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22typo-%28%5C%5C%5C%5Cd%2B%5C%5C%5C%5C.%5C%5C%5C%5Cd%2B%5C%5C%5C%5C.%5C%5C%5C%5Cd%2B%29%5B%5E%5C%5C%5C%5Cs%5C%5C%5C%5C%5C%5C%5C%22%3C%3E%5D%2A%5C%5C%5C%5C.apk%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%241%5C%22%2C%5C%22defaultPseudoVersioningMethod%5C%22%3A%5C%22APKLinkHash%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22appName%5C%22%3A%5C%22Typo%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22DontBlameMe%5C%22%7D%22%2C%22overrideSource%22%3A%22HTML%22%7D)
+[Add Typo to Obtainium](https://apps.obtainium.imranr.dev/redirect?r=obtainium://app/%7B%22id%22%3A%22org.dontblameme.typo%22%2C%22url%22%3A%22https%3A%2F%2Ftangled.org%2Fdontblameme.dontblameme.dev%2Ftypo%2Ftags%22%2C%22author%22%3A%22tangled.org%22%2C%22name%22%3A%22Typo%22%2C%22preferredApkIndex%22%3A0%2C%22additionalSettings%22%3A%22%7B%5C%22customLinkFilterRegex%5C%22%3A%5C%22%5C%5C%5C%5C.apk(%3F!%5C%5C%5C%5C.)%5C%22%2C%5C%22filterByLinkText%5C%22%3Atrue%2C%5C%22versionExtractWholePage%5C%22%3Atrue%2C%5C%22versionExtractionRegEx%5C%22%3A%5C%22typo-(%5C%5C%5C%5Cd%2B%5C%5C%5C%5C.%5C%5C%5C%5Cd%2B%5C%5C%5C%5C.%5C%5C%5C%5Cd%2B)(.*)%5C%5C%5C%5C.apk%5C%22%2C%5C%22matchGroupToUse%5C%22%3A%5C%22%241%5C%22%2C%5C%22defaultPseudoVersioningMethod%5C%22%3A%5C%22APKLinkHash%5C%22%2C%5C%22autoApkFilterByArch%5C%22%3Atrue%2C%5C%22appName%5C%22%3A%5C%22Typo%5C%22%2C%5C%22appAuthor%5C%22%3A%5C%22DontBlameMe%5C%22%7D%22%2C%22overrideSource%22%3A%22HTML%22%7D)
 
 Install [Obtainium](https://github.com/ImranR98/Obtainium) from
 [F-Droid](https://f-droid.org/packages/dev.imranr.obtainium.fdroid/) or its
@@ -29,7 +29,7 @@ Obtainium link above.
 ### Manual
 
 Download `typo-<version>.apk` from the
-[latest release](https://tangled.org/dontblameme.dontblameme.dev/typo/tags/latest) and
+[releases](https://tangled.org/dontblameme.dontblameme.dev/typo/tags) and
 open it. Android may ask you to allow installs from your browser or file
 manager.
 
