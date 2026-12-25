@@ -26,7 +26,7 @@ if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
   work="$(mktemp -d)"
   trap 'rm -rf "$work"' EXIT
   curl -fsSL -o "$work/cmdline-tools.zip" \
-    https://dl.google.com/android/repository/commandlinetools-linux-16111833_latest.zip
+    https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
   unzip -q "$work/cmdline-tools.zip" -d "$sdk/cmdline-tools"
   mv "$sdk/cmdline-tools/cmdline-tools" "$sdk/cmdline-tools/latest"
   set +o pipefail
