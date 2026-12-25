@@ -41,7 +41,15 @@ if [ ! -x "$sdk/cmdline-tools/latest/bin/sdkmanager" ]; then
   ld="$(gcc -print-file-name=ld-linux-x86-64.so.2)"
   libc_lib="$(dirname "$(gcc -print-file-name=libc.so.6)")"
   gcc_lib="$(dirname "$(gcc -print-file-name=libgcc_s.so.1)")"
-  rpath="\$ORIGIN:\$ORIGIN/../lib:\$ORIGIN/../lib64:$libc_lib:$gcc_lib"
+  zlib_lib=""
+  for candidate in /nix/store/*-zlib-*/lib/libz.so.1; do
+    if [ -e "$candidate" ]; then
+      zlib_lib="$(dirname "$candidate")"
+      break
+    fi
+  done
+  [ -n "$zlib_lib" ] || { echo "zlib not found" >&2; exit 1; }
+  rpath="\$ORIGIN:\$ORIGIN/../lib:\$ORIGIN/../lib64:$libc_lib:$gcc_lib:$zlib_lib"
   find \
     "$sdk/cmake/3.22.1/bin" \
     "$sdk/build-tools/37.0.0" \

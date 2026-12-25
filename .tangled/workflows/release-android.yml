@@ -19,6 +19,7 @@ dependencies:
   - gcc
   - binutils
   - patchelf
+  - zlib
   - bun
   - nodejs
   - binaryen
