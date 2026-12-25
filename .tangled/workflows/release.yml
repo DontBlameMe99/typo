@@ -27,7 +27,8 @@ dependencies:
 cache:
   - key: typo-android-gradle
     hash: [package.json, bun.lock]
-    paths: [.cache/gradle, node_modules, android]
+    fallback: true
+    paths: [.cache/bun, .cache/gradle, node_modules, android]
     when: always
 
 steps:

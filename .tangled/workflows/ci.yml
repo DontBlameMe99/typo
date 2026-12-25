@@ -7,9 +7,23 @@ workflows:
     engine: microvm
     image: nixos
     dependencies: [git, bun, nodejs, python3, binaryen, curl, gnutar, gzip, cacert]
+    cache:
+      - key: typo-bun-deps
+        hash: [package.json, bun.lock]
+        fallback: true
+        paths: [node_modules]
+        when: always
+      - key: typo-bun-cache
+        hash: [bun.lock]
+        fallback: true
+        paths: [.cache/bun]
+        when: always
     steps:
       - name: Install dependencies
-        command: bun install --frozen-lockfile
+        command: |
+          set -eo pipefail
+          export BUN_INSTALL_CACHE_DIR="$PWD/.cache/bun"
+          bun install --frozen-lockfile
       - name: Typecheck and lint
         command: |
           set -eo pipefail
@@ -20,9 +34,14 @@ workflows:
           tar -xzf "$work/biome.tgz" -C "$work"
           chmod +x "$work/package/biome"
           "$work/package/biome" check .
+      - name: Test performance scripts
+        command: |
+          set -eo pipefail
+          node --test .tangled/scripts/*.test.cjs
       - name: Test with coverage
         command: |
           set -eo pipefail
+          export BUN_INSTALL_CACHE_DIR="$PWD/.cache/bun"
           bun test --coverage --coverage-reporter=lcov --coverage-dir=coverage
           bun scripts/cobertura.ts
           if [ "${TANGLED_PIPELINE_KIND:-}" = "pull_request" ]; then
@@ -128,3 +147,46 @@ workflows:
           fi
           trailing-whitespace-fixer "${non_markdown_files[@]}" || true
           git diff --exit-code
+
+  links:
+    when:
+      - event: ["push", "pull_request"]
+        branch: ["**"]
+      - event: manual
+    engine: microvm
+    image: nixos
+    dependencies: [git, lychee, cacert]
+    steps:
+      - name: Links
+        command: |
+          set -eo pipefail
+          mapfile -t markdown_files < <(git ls-files '*.md' | grep -Ev '^\.agents/')
+          lychee --no-progress "${markdown_files[@]}"
+
+  audit:
+    when:
+      - event: ["push", "pull_request"]
+        branch: ["**"]
+      - event: manual
+    engine: microvm
+    image: nixos
+    dependencies: [git, bun, cacert]
+    steps:
+      - name: Dependency audit
+        command: |
+          set -eo pipefail
+          # css-what and domutils come through react-native-svg's css-select,
+          # and minimatch through @expo/fingerprint. None allows the fixed major
+          # yet; drop each ignore when its parent widens the range.
+          bun audit \
+            --ignore=GHSA-2xp8-p559-r942 \
+            --ignore=GHSA-4x64-245j-54h4 \
+            --ignore=GHSA-9j36-46c5-8qff \
+            --ignore=GHSA-42h4-gpjh-8xhf \
+            --ignore=GHSA-67qx-9g9r-35qr \
+            --ignore=GHSA-5pwf-qwq7-cwxj \
+            --ignore=GHSA-f3vc-4w2g-4762 \
+            --ignore=GHSA-pvqx-4ghw-x6gp \
+            --ignore=GHSA-qx47-vpjg-465w \
+            --ignore=GHSA-c859-jr93-m5j4 \
+            --ignore=GHSA-g3hv-75wg-m249

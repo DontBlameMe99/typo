@@ -11,6 +11,18 @@ image: nixos
 clone:
   depth: full
 
+cache:
+  - key: typo-performance-deps
+    hash: [package.json, bun.lock]
+    fallback: true
+    paths: [node_modules]
+    when: always
+  - key: typo-performance-bun-cache
+    hash: [bun.lock]
+    fallback: true
+    paths: [.cache/bun]
+    when: always
+
 dependencies:
   - git
   - bun
@@ -25,6 +37,7 @@ steps:
   - name: Plan and measure performance
     command: |
       set -eo pipefail
+      export BUN_INSTALL_CACHE_DIR="$PWD/.cache/bun"
       rm -rf performance .perf
       mkdir -p performance/raw performance/raw-anchors .perf
       head="$(git rev-parse HEAD)"
@@ -43,18 +56,39 @@ steps:
       printf '%s\n' "$dry_run" > .perf/dry_run
       floor=".perf/floor.json"
       rm -f "$floor"
+      floors_fetched=false
       if git fetch --depth=1 origin floors 2>/dev/null; then
+        floors_fetched=true
         git show FETCH_HEAD:.tangled/performance-floor.json > "$floor" || rm -f "$floor"
+        if [ -f "$floor" ]; then
+          for sha in $(jq -r '.metrics[].sha' "$floor" | sort -u); do
+            if ! git show "FETCH_HEAD:.tangled/performance-aggregates/$sha.json" > "performance/$sha.json" 2>/dev/null; then
+              rm -f "performance/$sha.json"
+            fi
+          done
+        fi
+      fi
+      if [ "$floors_fetched" = true ] && [ -n "$base" ] && [ ! -f "performance/$base.json" ]; then
+        git show "FETCH_HEAD:.tangled/performance-aggregates/$base.json" > "performance/$base.json" 2>/dev/null || rm -f "performance/$base.json"
+      fi
+      rm -f .perf/measure-base
+      if [ -n "$base" ] && [ ! -f "performance/$base.json" ]; then
+        printf 'yes\n' > .perf/measure-base
       fi
       node .tangled/scripts/performance-floor.cjs plan \
         --floor "$floor" --head "$head" --base "$base" --kind "$kind" --meta performance/meta.json \
         > .perf/anchor-shas.txt
-      shas=".perf/shard-shas.txt"
-      : > "$shas"
-      if [ -n "$base" ]; then printf '%s\n' "$base" >> "$shas"; fi
-      cat .perf/anchor-shas.txt >> "$shas"
-      sort -u "$shas" -o "$shas"
+      variant_shas=".perf/variant-shas.txt"
+      : > "$variant_shas"
+      if [ -f .perf/measure-base ]; then printf '%s\n' "$base" >> "$variant_shas"; fi
+      sort -u .perf/anchor-shas.txt | while read -r sha; do
+        [ -n "$sha" ] || continue
+        [ "$sha" = "$base" ] && continue
+        [ -f "performance/$sha.json" ] || printf '%s\n' "$sha"
+      done >> "$variant_shas"
+      sort -u "$variant_shas" -o "$variant_shas"
       : > .perf/variant-dirs.txt
+      bun install --frozen-lockfile
       while read -r sha; do
         [ -n "$sha" ] || continue
         dir="$PWD/.perf/variants/$sha"
@@ -62,10 +96,13 @@ steps:
           git fetch --no-tags https://github.com/DontBlameMe99/typo.git "$sha"
         fi
         git worktree add --detach "$dir" FETCH_HEAD
-        (cd "$dir" && bun install --frozen-lockfile)
+        if cmp -s package.json "$dir/package.json" && cmp -s bun.lock "$dir/bun.lock"; then
+          ln -s "$PWD/node_modules" "$dir/node_modules"
+        else
+          (cd "$dir" && bun install --frozen-lockfile)
+        fi
         printf '%s %s\n' "$sha" "$dir" >> .perf/variant-dirs.txt
-      done < "$shas"
-      bun install --frozen-lockfile
+      done < "$variant_shas"
       measure() { ( cd "$1" && bun scripts/benchmark.ts --json ) > "$2"; }
       : > .perf/anchor-dirs.txt
       while read -r sha dir; do
@@ -80,7 +117,7 @@ steps:
       }
       for run in 1 2 3; do
         measure "$PWD" "performance/raw/$head-$run.json"
-        if [ -n "$base" ]; then
+        if [ -f .perf/measure-base ]; then
           measure "$PWD/.perf/variants/$base" "performance/raw/$base-$run.json"
         fi
         if [ "$run" -lt 3 ]; then anchor_round "$run"; fi
@@ -93,7 +130,7 @@ steps:
         --meta performance/meta.json --report "performance/$head.json" \
         --shards 1 --index 0 --out performance/partial-head-0.json
       rm -f "performance/$head.json"
-      if [ -n "$base" ]; then
+      if [ -n "$base" ] && [ -f "performance/$base.json" ]; then
         node .tangled/scripts/performance-shard.cjs filter \
           --meta performance/meta.json --report "performance/$base.json" \
           --shards 1 --index 0 --out performance/partial-base-0.json
@@ -115,32 +152,35 @@ steps:
       if [ "$kind" = "push" ] && [ "${TANGLED_PIPELINE_KIND:-}" = "push" ] && [ "${TANGLED_REF_NAME:-main}" = "${TANGLED_REPO_DEFAULT_BRANCH:-main}" ]; then
         node .tangled/scripts/performance-floor.cjs update \
           --floor .perf/floor.json --meta performance/meta.json --dir performance \
-          --out .perf/next-floor.json --marker .perf/changed.txt
-        if [ "$(cat .perf/changed.txt 2>/dev/null || echo unchanged)" = "changed" ]; then
-          floors="$(mktemp -d)"
-          set +e
-          git fetch --depth=1 origin floors
-          status=$?
-          set -e
-          if [ "$status" -eq 0 ]; then
-            git worktree add --detach "$floors" FETCH_HEAD
-          else
-            git worktree add --detach "$floors" HEAD
-          fi
-          mkdir -p "$floors/.tangled"
-          cp .perf/next-floor.json "$floors/.tangled/performance-floor.json"
-          git -C "$floors" add .tangled/performance-floor.json
-          if git -C "$floors" diff --cached --quiet; then
-            echo "performance floor unchanged"
-          else
-            : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
-            git -C "$floors" config user.name "DontBlameMe"
-            git -C "$floors" config user.email "contact@dontblameme.dev"
-            git -C "$floors" commit -m "ci: update performance floors"
-            goat account login -u bot.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
-            tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
-            git -C "$floors" -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "HEAD:refs/heads/floors"
-          fi
+          --out .perf/next-floor.json
+        floors="$(mktemp -d)"
+        set +e
+        git fetch --depth=1 origin floors
+        status=$?
+        set -e
+        if [ "$status" -eq 0 ]; then
+          git worktree add --detach "$floors" FETCH_HEAD
+        else
+          git worktree add --detach "$floors" HEAD
+        fi
+        mkdir -p "$floors/.tangled/performance-aggregates"
+        cp .perf/next-floor.json "$floors/.tangled/performance-floor.json"
+        for report in performance/*.json; do
+          name="$(basename "$report")"
+          [[ "$name" =~ ^[0-9a-f]{40}\.json$ ]] || continue
+          cp "$report" "$floors/.tangled/performance-aggregates/$name"
+        done
+        git -C "$floors" add .tangled/performance-floor.json .tangled/performance-aggregates
+        if git -C "$floors" diff --cached --quiet; then
+          echo "performance floors and aggregates unchanged"
+        else
+          : "${TANGLED_APP_PASSWORD:?TANGLED_APP_PASSWORD secret is missing}"
+          git -C "$floors" config user.name "DontBlameMe"
+          git -C "$floors" config user.email "contact@dontblameme.dev"
+          git -C "$floors" commit -m "ci: update performance floors"
+          goat account login -u bot.dontblameme.dev -p "$TANGLED_APP_PASSWORD" >/dev/null
+          tok="$(goat account service-auth --aud "$TANGLED_REPO_REPO_DID" --lxm org.tangled.git.receivePack)"
+          git -C "$floors" -c http.extraHeader="Authorization: Bearer $tok" push "$TANGLED_REPO_URL" "HEAD:refs/heads/floors"
         fi
         exit 0
       fi

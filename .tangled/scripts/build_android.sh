@@ -33,6 +33,8 @@ EXPO_PUBLIC_TYPO_COMMIT="$(git rev-parse HEAD)"
 export EXPO_PUBLIC_TYPO_COMMIT
 GRADLE_USER_HOME="$PWD/.cache/gradle"
 export GRADLE_USER_HOME
+BUN_INSTALL_CACHE_DIR="$PWD/.cache/bun"
+export BUN_INSTALL_CACHE_DIR
 mkdir -p "$GRADLE_USER_HOME/init.d"
 cp .tangled/gradle/maven-central-mirror.gradle "$GRADLE_USER_HOME/init.d/"
 bun install --frozen-lockfile

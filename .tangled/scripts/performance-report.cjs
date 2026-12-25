@@ -98,7 +98,7 @@ function percent(base, value) {
   return (value / base - 1) * 100
 }
 
-// A loaded runner can shift both sides by more than 5%.
+// Runner speed can shift a workload by more than 5%.
 // The ceiling gate therefore has a 20% floor.
 const BUDGET_MARGIN = 0.05
 const CEILING_MARGIN = 0.2
@@ -405,7 +405,7 @@ ${table.join('\n')}
 
 ${ceilingLine}
 
-Every workload has a criterion and a budget: the time it may take on this runner, at the median and for every single operation. A workload fails when its best of three runs exceeds the ceiling's worst run at the median by more than ${JITTER_MS} ms, ${(CEILING_MARGIN * 100).toFixed(0)}% of that worst run, or either side's spread between rounds, whichever is largest, or when its median or slowest operation is over budget while the ceiling is not. The p95 and p99 operation only warn against the ceiling, because one scheduler stall moves the slowest of a handful of operations past the margin while the median holds. Budgets can only be tightened. Ceilings are the best merged measurement of each workload, re-measured on this runner in the same session, so runner speed cancels out. Native vault timings are not part of this report.${methodLine}${missingLine}
+Every workload has a criterion and a budget: the time it may take on this runner, at the median and for every single operation. A workload fails when its best of three runs exceeds the ceiling's worst run at the median by more than ${JITTER_MS} ms, ${(CEILING_MARGIN * 100).toFixed(0)}% of that worst run, or either side's spread between rounds, whichever is largest, or when its median or slowest operation is over budget while the ceiling is not. The p95 and p99 operation only warn against the ceiling, because one scheduler stall moves the slowest of a handful of operations past the margin while the median holds. Budgets can only be tightened. Ceilings are the best merged measurement of each workload from the commit that set them, and the ${(CEILING_MARGIN * 100).toFixed(0)}% margin absorbs runner speed differences. Native vault timings are not part of this report.${methodLine}${missingLine}
 `
 }
 
